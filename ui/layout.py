@@ -167,8 +167,8 @@ def render_theoretical_limits_pwr(*, key_suffix: str = "pwr") -> None:
 
 
 def _helion_limit_groups() -> list[tuple[str, list[tuple[str, str]]]]:
-    """Helion FRC design limits from helion/config (illustrative, not proprietary)."""
-    from helion.config import (
+    """Helion FRC design limits from config.py (illustrative, not proprietary)."""
+    from config import (
         DPA_COIL_LIMIT,
         HELION_B_MAX_T,
         HELION_T_BURN_KEV,

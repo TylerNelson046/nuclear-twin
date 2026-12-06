@@ -32,7 +32,6 @@ include = [
     "cache*",
     "ui*",
     "scenarios*",
-    "helion*",
 ]
 
 [tool.pytest.ini_options]

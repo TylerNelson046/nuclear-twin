@@ -603,6 +603,19 @@ B_EOC_RESIDUAL_PPM: float = 25.0           # EOC boron residual [ppm]
 
 
 # ======================================================================
+# Helion FRC — side-panel display limits (migrated from legacy helion/config.py)
+# Phase 1 excision: ui/layout.py previously imported these from helion.config.
+# Illustrative design-limit labels only — NOT FaithfulHelionSpec §5 engine anchors.
+# Sources: SPEC.md Part II legacy / helion/config.py comments (Eq II.2.6 dpa;
+# peak pulsed magnet ~20 T; 50/50 D–He³ Z_eff≈1.67; design burn T=100 keV).
+# ======================================================================
+HELION_T_BURN_KEV: float = 100.0      # design burn temperature label [keV]
+HELION_B_MAX_T: float = 20.0          # peak magnet field β=1 limit label [T]
+HELION_Z_EFF_0: float = 1.67          # initial Z_eff for 50/50 D–He³ [—]
+DPA_COIL_LIMIT: float = 10.0          # first-wall / coil dpa mission limit [dpa]
+
+
+# ======================================================================
 # Helion FRC — FaithfulHelionSpec.md §5 reference constants
 # All new Helion physics in physics/helion/ imports from this block only.
 # Values transcribed exactly from §5 and [H-12]; no literals elsewhere.
