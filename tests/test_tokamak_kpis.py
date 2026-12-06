@@ -541,19 +541,23 @@ def test_component_limited_life_is_not_a_summary_tile():
         labels = [c.label for c in _lifetime_summary_cards(_lt(machine), 0.0)]
         assert "Component-limited life" not in labels
         assert labels == [
-            "Lifetime energy", "Design life remaining", "Tritium burned", "CO₂ avoided",
+            "Lifetime energy", "Plant life remaining", "Tritium burned", "CO₂ avoided",
         ]
 
 
 @pytest.mark.parametrize("machine_key", MACHINES)
 def test_tritium_burned_summary_tile_matches_burn_rate(machine_key):
     """
-    [T-19]: the burned-tritium tile is burn rate × years — accurate for both machines, no
-    calibration knobs. It is informational (a consumption counter), so it never trips.
+    [T-19]: the burned-tritium tile is burn rate × capped years — accurate for both machines,
+    no calibration knobs. Accrual stops at the binding end-of-plant (magnet life for SPARC),
+    matching Lifetime energy / CO₂. Informational: it never trips.
     """
     lt = _lt(machine_key)
-    card = _card(_lifetime_summary_cards(lt, 12.0), "Tritium burned")
-    assert card.value == pytest.approx(lt["t_burn_kg_per_yr"] * 12.0, rel=1e-9)
+    _, life_end = _binding_component(lt)
+    year = 12.0
+    cap_year = min(year, life_end)
+    card = _card(_lifetime_summary_cards(lt, year), "Tritium burned")
+    assert card.value == pytest.approx(lt["t_burn_kg_per_yr"] * cap_year, rel=1e-9)
     assert card.value > 0.0
     assert card.status is StatusLevel.NORMAL
     # cumulative through the year: zero at startup, monotone increasing
@@ -695,11 +699,15 @@ def test_lifetime_energy_is_cumulative_through_the_selected_year():
 
 
 def test_design_life_remaining_counts_down_to_the_horizon():
+    """
+    "Plant life remaining" counts down to the binding end-of-plant — design horizon for
+    ITER, magnet EOL for SPARC ([T-20]) — not always TOK_LIFETIME_YEARS.
+    """
     lt = _lt()
-    at0 = _card(_lifetime_summary_cards(lt, 0.0), "Design life remaining")
-    at_eol = _card(_lifetime_summary_cards(lt, float(cfg.TOK_LIFETIME_YEARS)),
-                   "Design life remaining")
-    assert at0.value == pytest.approx(float(cfg.TOK_LIFETIME_YEARS))
+    _, life_end = _binding_component(lt)
+    at0 = _card(_lifetime_summary_cards(lt, 0.0), "Plant life remaining")
+    at_eol = _card(_lifetime_summary_cards(lt, life_end), "Plant life remaining")
+    assert at0.value == pytest.approx(life_end)
     assert at_eol.value == pytest.approx(0.0)
 
 

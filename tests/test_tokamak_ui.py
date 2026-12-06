@@ -95,12 +95,18 @@ def test_compare_both_exposes_every_operating_slider():
     assert at.slider(key="tok_b0_frac").value == 100
 
 
-def test_lifetime_compare_machines_renders():
-    """Compare-both overlays ITER and SPARC across every lifetime chart."""
+def test_lifetime_compare_not_available():
+    """
+    Compare-both is transient-only (app.py). Lifetime re-projects a single machine;
+    a leftover COMPARE selection must fall back to ITER (mirrors MSR fuel-cycle guard).
+    """
     at = _run(tok_active_tab="lifetime", tok_machine=c.TOK_MACHINE_COMPARE)
     _assert_on_tokamak_page(at)
-    body = " ".join(m.value for m in at.markdown)
-    assert c.TOK_MACHINE_ITER in body and c.TOK_MACHINE_SPARC in body
+    machine_radios = [r for r in at.radio if r.label == "Machine"]
+    assert machine_radios
+    assert c.TOK_MACHINE_COMPARE not in machine_radios[0].options
+    assert at.session_state["tok_machine"] == c.TOK_MACHINE_ITER
+
 
 
 def test_lifetime_renders_with_draining_tritium():

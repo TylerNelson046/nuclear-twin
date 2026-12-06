@@ -8,18 +8,15 @@
 
 ## 1. Project Identity
 
-This is a **multi-timescale nuclear reactor digital twin** supporting two reactor types:
-- **PWR** — Generic pressurized water reactor, 60-year lifetime simulation
-- **Helion FRC** — Field-reversed configuration D-He3 fusion reactor, 1-year core lifetime
+This is a **Streamlit multi-reactor digital twin / teaching simulator** with four families:
+- **PWR** — Generic pressurized water reactor (`SPEC.md`, Eqs `I.x`) — ODE twin in `models/pwr/`
+- **MSR** — Molten salt reactor (`MSRSpec.md`, `[M-n]`) — `physics/msr/`
+- **Tokamak** — Magnetic-confinement fusion (`TokamakSpec.md`, `[T-n]`) — `physics/tokamak/`
+- **Helion FRC** — D–He3 field-reversed configuration (`FaithfulHelionSpec.md` `[H-n]`; UI/fidelity in `HelionTwoModeSpec.md`) — canonical physics in `physics/helion/`
 
-Physics specifications are reactor-specific:
-- **PWR** — **`SPEC.md`** (equations `I.x`, phases 0–8)
-- **Helion FRC physics** — **`FaithfulHelionSpec.md`** (equations `[H-n]`, 10-step gated build)
-- **Helion FRC UI / fidelity modes** — **`HelionTwoModeSpec.md`** (Faithful vs Exploration, levers L1–L4; does not redefine `[H-n]`)
+Active product campaign: **`Refinement.md`** (teaching-first excision/repair). Where process/scope conflict, `Refinement.md` wins for the campaign; the physics invariants below remain binding unless a refinement phase explicitly directs otherwise.
 
-This file tells you how to implement them. It does not repeat either spec.
-
-> **Helion physics rewrite (active):** The Helion physics core lives in **`physics/helion/`** per **`FaithfulHelionSpec.md`**. UI fidelity modes (Faithful vs Exploration, levers L1–L4) are specified in **`HelionTwoModeSpec.md`** — read it before any `helion_modes.py` or `ui/helion_panel.py` work. The existing **`helion/`** package implements an older spec (`SPEC.md` Phase 6–7) and is **frozen legacy** — do not extend or modify it. Every new file in `physics/helion/` must cite its governing equation label `[H-n]` in its docstring. Respect the **10-step gated build order** in `FaithfulHelionSpec.md` — do not write Step N+1 code until Step N's gate test passes.
+> **Helion:** Canonical core is **`physics/helion/`** per **`FaithfulHelionSpec.md`**. UI fidelity (Faithful vs Exploration, levers) is **`HelionTwoModeSpec.md`**. Legacy **`helion/`** is frozen and scheduled for excision — do not extend it. Cite `[H-n]` in every `physics/helion/` docstring.
 
 ---
 
@@ -27,11 +24,11 @@ This file tells you how to implement them. It does not repeat either spec.
 
 Before writing any code, in any session, you must:
 
-1. **Read the governing spec** — `SPEC.md` (PWR) or `FaithfulHelionSpec.md` + `HelionTwoModeSpec.md` (Helion) — or at minimum the sections relevant to what you are implementing
-2. **Check which Phase / Step you are in** — PWR: Phase 0–8 in `SPEC.md`; Helion physics: Steps 0–10 in `FaithfulHelionSpec.md`; Helion UI/fidelity: `HelionTwoModeSpec.md` §8 build gates
-3. **Confirm Phase 0 is already running** before implementing any PWR physics (if not, implement Phase 0 first)
-4. **Identify the exact equation labels** you will implement (e.g., `I.1.1a` for PWR; `[H-6]` for Helion)
-5. **Do not invent equations** — if a physical relationship is not in the spec, flag it and ask before implementing
+1. **Check `Refinement.md`** if the campaign is active — which phase/gate you are in; do not start the next phase without approval
+2. **Read the governing spec** — `SPEC.md` (PWR), `MSRSpec.md` (MSR), `TokamakSpec.md` (Tokamak), or `FaithfulHelionSpec.md` + `HelionTwoModeSpec.md` (Helion) — at least the relevant sections
+3. **Identify the exact equation labels** you will implement (e.g., `I.1.1a`, `[M-n]`, `[T-n]`, `[H-6]`)
+4. **Do not invent equations** — if a physical relationship is not in the spec, flag it and ask before implementing
+5. **UI never owns physics** — no `solve_ivp`, worth curves, or feedback computation inside `ui/` (move behind model/solver APIs)
 
 ---
 
@@ -39,74 +36,50 @@ Before writing any code, in any session, you must:
 
 ```
 Language:     Python 3.10+
-UI:           Streamlit
+UI:           Streamlit (pinned — see requirements.txt / pyproject.toml)
 ODE Solver:   scipy.integrate.solve_ivp  — method='Radau' ONLY, rtol=1e-6, atol=1e-9
-Numerics:     NumPy, SciPy
+Numerics:     NumPy >=2 (np.trapezoid), SciPy
 Plotting:     Plotly (not matplotlib, not altair)
-Caching:      SQLite via SQLAlchemy (Phase 5+ baseline cache)
-Config:       All physical constants live exclusively in config.py
+Caching:      st.session_state baselines (no SQLAlchemy)
+Config:       All physical constants live in config.py / physics/constants.py
 ```
 
-**No other ODE solvers. No other plotting libraries. No hardcoded constants outside config.py.**
+**No other ODE solvers. No other plotting libraries. No hardcoded physics constants outside the vault.**
 
 ---
 
-## 4. Project Structure — Do Not Deviate
+## 4. Project Structure — Matches the Live Tree
+
+Repo root **is** the package root (no `nuclear_twin/` subdirectory). See also `docs/PROJECT_STATE.md`.
 
 ```
-nuclear_twin/
-├── app.py                      # Streamlit entry point only — no physics here
-├── config.py                   # ALL physical constants — single source of truth
-├── requirements.txt
-├── SPEC.md                     # PWR physics specification — READ BEFORE PWR CODING
-├── FaithfulHelionSpec.md       # Helion [H-n] physics — READ BEFORE physics/helion/ CODING
-├── HelionTwoModeSpec.md        # Helion Faithful/Exploration UI architecture — READ BEFORE fidelity/UI work
-├── CLAUDE.md                   # This file
-├── cursorrules.md              # Cursor IDE rules (mirrors this file)
+NUCLEARTWIN/   # = repo root
+├── app.py                 # Streamlit entry — routes four twins + Compare (slim in Refinement Phase 4)
+├── config.py              # Constants vault (re-exports physics/constants + calibrations)
+├── conftest.py            # pytest + AppTest APP_PATH harness
+├── requirements.txt / pyproject.toml
+├── Refinement.md          # Active teaching-first refinement brief
+├── SPEC.md, MSRSpec.md, TokamakSpec.md, FaithfulHelionSpec.md, HelionTwoModeSpec.md
 │
 ├── physics/
-│   ├── pwr/                    # PWR physics (spec-aligned)
-│   └── helion/                 # NEW Helion physics core ([H-n] per FaithfulHelionSpec)
+│   ├── constants.py, steady_state.py, reactivity.py, thermal_hydraulics.py, transient.py
+│   ├── helion/            # Canonical Helion [H-n] core
+│   ├── msr/               # MSR [M-n] core
+│   └── tokamak/           # Tokamak [T-n] core
+│   # NOTE: there is NO physics/pwr/ — PWR ODE modules live under models/pwr/
 │
-├── models/
-│   └── pwr/
-│       ├── __init__.py
-│       ├── kinetics.py         # Eqs I.1.1a-c — Point kinetics ODEs
-│       ├── thermal.py          # Eqs I.1.4a-b — Thermal node ODEs
-│       ├── xenon.py            # Eqs I.1.5a-c — Xe/I Bateman
-│       ├── samarium.py         # Eqs I.1.6a-c — Sm/Pm Bateman (Sm is STABLE)
-│       ├── burnup.py           # Eqs I.2.1a-c, I.2.4 — Burnup + boron letdown
-│       ├── efficiency.py       # Eqs I.2.5a-c — Rankine / lumped η_SG
-│       ├── refueling.py        # Section I.3 — Full 30-day outage sequence
-│       └── materials.py        # Eqs I.4.1–I.4.4 — Embrittlement, η_SG decay, cladding
-│
-├── helion/                     # FROZEN LEGACY — older SPEC.md Phase 6–7 implementation; do not modify
-│
-├── solvers/
-│   ├── __init__.py
-│   ├── short_scale.py          # solve_ivp Radau wrapper — 13-state PWR vector
-│   └── long_scale.py           # Quasi-static stepper — burnup, aging, refueling events
-│
-├── events/
-│   ├── __init__.py
-│   └── scheduler.py            # User event injection — LOAD_FOLLOW, FLOW_RATE, etc.
-│
-├── ui/
-│   ├── __init__.py
-│   ├── timeline.py             # Timescale zoom widget — MICRO through YEARLY
-│   ├── event_editor.py         # UI for scheduling user events on timeline
-│   ├── pwr_dashboard.py        # PWR plots and controls
-│   └── helion_dashboard.py     # Helion plots and controls
-│
-└── cache/
-    ├── __init__.py
-    └── baseline.py             # Pre-compute and cache 60-yr baseline run (Phase 5+)
+├── models/pwr/            # kinetics, thermal, xenon, samarium (+ burnup/refueling/materials until Phase 3)
+├── solvers/               # short_scale, long_scale, zoom, msr_*, tokamak_*, helion_zoom
+├── events/                # PWR lifetime event scheduler (Phase 3 excision target)
+├── cache/                 # baseline + scenarios
+├── scenarios/             # Transient scenario library
+├── ui/                    # Active Streamlit dashboards (all families)
+├── helion/                # FROZEN LEGACY — Phase 1 excision target; do not extend
+├── helion_*.py            # Root Helion orchestration (modes/params live; sweeps Phase 1 targets)
+└── tests/
 ```
 
-> **Helion path convention:** All **new** Helion physics modules go in **`physics/helion/`**
-> (not `helion/physics/` and not anywhere inside the legacy `helion/` package).
-> The legacy `helion/` tree (`helion/core/`, `helion/physics/`, `helion/app/`, etc.) remains
-> in the repo for reference and existing UI hooks but is **frozen** — do not add or modify files there.
+> **Helion path:** All **new** Helion physics goes in **`physics/helion/`**. Legacy `helion/` is frozen.
 
 ---
 

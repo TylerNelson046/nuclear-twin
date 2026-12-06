@@ -5,10 +5,10 @@
 ## MANDATORY: Read Before Every Coding Session
 
 Before touching any code, read:
-1. `SPEC.md` — PWR physics equations, constants, assumptions (authoritative for PWR)
-2. `FaithfulHelionSpec.md` — Helion `[H-n]` physics, 10-step gated build (authoritative for `physics/helion/`)
-3. `HelionTwoModeSpec.md` — Helion Faithful/Exploration modes, levers L1–L4, UI gates (authoritative for fidelity/UI; does not redefine `[H-n]`)
-4. `CLAUDE.md` — Implementation rules, structure, standards (this file mirrors it)
+1. `Refinement.md` — if the teaching-first campaign is active (phase gates, excision order)
+2. The governing physics spec for the family you touch: `SPEC.md` (PWR), `MSRSpec.md` (MSR), `TokamakSpec.md` (Tokamak), `FaithfulHelionSpec.md` + `HelionTwoModeSpec.md` (Helion)
+3. `CLAUDE.md` — Implementation rules, structure, standards (this file mirrors it)
+4. `docs/PROJECT_STATE.md` — live tree inventory
 
 If you have not read those files, do not write code.
 
@@ -18,54 +18,61 @@ If you have not read those files, do not write code.
 
 ## Project Overview
 
-Multi-timescale nuclear reactor digital twin.
-- PWR: pressurized water reactor, 60-year lifetime
-- Helion FRC: D-He3 field-reversed configuration fusion reactor, 1-year core lifetime
-- Timescales: MICRO (seconds) through YEARLY (decades), full zoom hierarchy
+Streamlit multi-reactor digital twin / teaching simulator (four families):
+- PWR (`SPEC.md`) — ODE twin in `models/pwr/`
+- MSR (`MSRSpec.md`) — `physics/msr/`
+- Tokamak (`TokamakSpec.md`) — `physics/tokamak/`
+- Helion FRC (`FaithfulHelionSpec.md` + `HelionTwoModeSpec.md`) — `physics/helion/`
+
+Active campaign: **`Refinement.md`** (teaching-first excision/repair). Process/scope conflicts → Refinement wins; physics invariants below remain binding unless a phase directs otherwise.
 
 ---
 
 ## Stack — Fixed, No Deviations
 
 - Language: Python 3.10+
-- UI: Streamlit only
+- UI: Streamlit only (version pinned in `requirements.txt` / `pyproject.toml`)
 - ODE solver: scipy.integrate.solve_ivp, method='Radau', rtol=1e-6, atol=1e-9
 - Plotting: Plotly only (no matplotlib, no altair, no seaborn)
-- Numerics: NumPy, SciPy
-- Constants: config.py only — never hardcode physical constants in model files
+- Numerics: NumPy >=2 (`np.trapezoid`), SciPy
+- Constants: `config.py` / `physics/constants.py` only — never hardcode physics constants elsewhere
+- No SQLAlchemy (unused; removed from manifest)
 
 ---
 
-## Directory Structure — Do Not Modify Without Discussion
+## Directory Structure — Matches the Live Tree
+
+Repo root is the package root (no `nuclear_twin/` subdirectory). Full inventory: `docs/PROJECT_STATE.md`.
 
 ```
-nuclear_twin/
-├── app.py                 # Entry point only — no physics
-├── config.py              # ALL constants — single source of truth
-├── SPEC.md                # PWR physics spec
-├── FaithfulHelionSpec.md  # Helion [H-n] physics spec
-├── HelionTwoModeSpec.md   # Helion Faithful/Exploration UI + fidelity spec
-├── CLAUDE.md
-├── cursorrules.md
+NUCLEARTWIN/
+├── app.py                 # Entry — four twins + Compare (slim in Refinement Phase 4)
+├── config.py              # Constants vault
+├── conftest.py            # AppTest APP_PATH harness
+├── Refinement.md          # Active refinement brief
+├── SPEC.md, MSRSpec.md, TokamakSpec.md, FaithfulHelionSpec.md, HelionTwoModeSpec.md
 ├── physics/
-│   ├── pwr/               # PWR physics modules
-│   └── helion/            # NEW Helion physics core — all new Helion code here
-├── helion/                # FROZEN LEGACY — do not add or modify files
-├── models/pwr/            # kinetics, thermal, xenon, samarium, burnup, efficiency, refueling, materials
-├── solvers/               # short_scale.py, long_scale.py
-├── events/                # scheduler.py
-├── ui/                    # timeline, event_editor, pwr_dashboard, helion_dashboard
-├── cache/                 # baseline.py
-└── tests/                 # one test file per physics module
+│   ├── constants.py, steady_state.py, reactivity.py, thermal_hydraulics.py, transient.py
+│   ├── helion/            # Canonical Helion [H-n]
+│   ├── msr/               # MSR [M-n]
+│   └── tokamak/           # Tokamak [T-n]
+│   # NO physics/pwr/ — PWR ODE modules are under models/pwr/
+├── models/pwr/            # kinetics, thermal, xenon, samarium (+ lifetime modules until Phase 3)
+├── solvers/               # short_scale, long_scale, zoom, msr_*, tokamak_*, helion_zoom
+├── events/                # PWR lifetime scheduler (Phase 3 target)
+├── cache/                 # baselines / scenarios
+├── scenarios/             # Transient scenario library
+├── ui/                    # Active dashboards (all families)
+├── helion/                # FROZEN LEGACY — Phase 1 excision; do not extend
+├── helion_*.py            # Root orchestration (modes/params live; sweeps Phase 1)
+└── tests/
 ```
 
 ### Helion Path Rules
-- **New Helion physics:** `physics/helion/` only — cite `[H-n]` equation labels from `FaithfulHelionSpec.md` in every function docstring
-- **Helion fidelity / UI modes:** `HelionTwoModeSpec.md` — Faithful vs Exploration, levers L1–L4; does not redefine `[H-n]`
-- **Legacy `helion/` package:** frozen — do not extend, do not modify
-- **Code migration:** `helion_modes.py` still uses `polaris`/`experimental` keys; target is `faithful`/`exploration` per `HelionTwoModeSpec.md` §6.1
-- **No magic numbers** in `physics/helion/` — all constants come from `config.py`
-- **Gated build:** do not write Step N+1 code until Step N's gate test passes (`FaithfulHelionSpec.md` §9)
+- **New Helion physics:** `physics/helion/` only — cite `[H-n]` from `FaithfulHelionSpec.md`
+- **Helion fidelity / UI modes:** `HelionTwoModeSpec.md`
+- **Legacy `helion/` package:** frozen — do not extend; scheduled for deletion in Refinement Phase 1
+- **No magic numbers** in `physics/helion/` — constants from `config.py`
 
 ---
 
