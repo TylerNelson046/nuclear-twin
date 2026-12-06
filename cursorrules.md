@@ -52,7 +52,7 @@ NUCLEARTWIN/
 ├── Refinement.md          # Active refinement brief
 ├── SPEC.md, MSRSpec.md, TokamakSpec.md, FaithfulHelionSpec.md, HelionTwoModeSpec.md
 ├── physics/
-│   ├── constants.py, steady_state.py, reactivity.py, thermal_hydraulics.py, transient.py
+│   ├── constants.py, reactivity.py, thermal_hydraulics.py, transient.py
 │   ├── helion/            # Canonical Helion [H-n]
 │   ├── msr/               # MSR [M-n]
 │   └── tokamak/           # Tokamak [T-n]

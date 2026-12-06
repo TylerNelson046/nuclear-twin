@@ -1,56 +1,36 @@
-"""Critical-power search for electrical / DNBR KPIs (ui/transient.py)."""
+"""Critical-power search for electrical / DNBR KPIs (ui/transient.py) — ODE path."""
 
 from __future__ import annotations
 
 import pytest
 
-from config import RHO_EXCESS_BOC_PCM
 from ui import transient as tr
 from ui.kpi_card import KPICard, StatusLevel, _build_card_html
 
 
-@pytest.fixture
-def rho_excess_dk_k() -> float:
-    return RHO_EXCESS_BOC_PCM / 1e5
-
-
-def test_net_rho_differs_above_rated_when_supercritical(rho_excess_dk_k: float) -> None:
+def test_net_rho_differs_above_rated_when_supercritical() -> None:
     """Trial power > 1 must not be clamped to rated for the critical search."""
-    kwargs = dict(
-        rod_worth_pcm=0.0,
-        boron_ppm=1050.0,
-        flow_frac=1.0,
-        rod_frac=0.0,
-        rho_excess_dk_k=rho_excess_dk_k,
-    )
+    kwargs = dict(boron_ppm=1050.0, flow_frac=1.0, rod_frac=0.0)
     rho_rated = tr._net_rho_pcm_at_power(1.0, **kwargs)
     rho_above = tr._net_rho_pcm_at_power(1.25, **kwargs)
     assert rho_rated > 0.0
     assert rho_above < rho_rated
 
 
-def test_critical_power_resolves_above_rated_not_pegged_at_125(rho_excess_dk_k: float) -> None:
+def test_critical_power_resolves_above_rated_not_pegged_at_125() -> None:
     crit, capped = tr._find_critical_power_fraction(
-        rod_worth_pcm=0.0,
-        boron_ppm=1050.0,
-        flow_frac=1.0,
-        rod_frac=0.0,
-        rho_excess_dk_k=rho_excess_dk_k,
+        boron_ppm=1050.0, flow_frac=1.0, rod_frac=0.0,
     )
     assert 1.0 < crit < 1.25
     assert capped is False
-    assert abs(tr._net_rho_pcm_at_power(crit, rod_worth_pcm=0.0, boron_ppm=1050.0,
-                                       flow_frac=1.0, rod_frac=0.0,
-                                       rho_excess_dk_k=rho_excess_dk_k)) < 5.0
+    assert abs(tr._net_rho_pcm_at_power(
+        crit, boron_ppm=1050.0, flow_frac=1.0, rod_frac=0.0,
+    )) < 5.0
 
 
-def test_deeply_supercritical_boron_zero_flags_search_cap(rho_excess_dk_k: float) -> None:
+def test_deeply_supercritical_boron_zero_flags_search_cap() -> None:
     crit, capped = tr._find_critical_power_fraction(
-        rod_worth_pcm=0.0,
-        boron_ppm=0.0,
-        flow_frac=1.0,
-        rod_frac=0.0,
-        rho_excess_dk_k=rho_excess_dk_k,
+        boron_ppm=0.0, flow_frac=1.0, rod_frac=0.0,
     )
     assert crit == tr._PWR_CRIT_SEARCH_MAX
     assert capped is True
@@ -76,64 +56,44 @@ def test_electrical_meta_supercritical_at_zero_boron() -> None:
     assert status == StatusLevel.TRIP
 
 
-def test_kpi_criticality_aligned_at_operating_power(rho_excess_dk_k: float) -> None:
+def test_kpi_criticality_aligned_at_operating_power() -> None:
     """k, rho, and electrical status share the same operating-power snapshot."""
-    boron = 1000.0
+    # Coastdown region: critical power < commanded → op = p_crit, ρ ≈ 0.
+    boron = 1100.0
     crit, _ = tr._find_critical_power_fraction(
-        rod_worth_pcm=0.0,
-        boron_ppm=boron,
-        flow_frac=1.0,
-        rod_frac=0.0,
-        rho_excess_dk_k=rho_excess_dk_k,
+        boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
     )
     op, sup = tr._operating_power_fraction(1.0, crit)
+    assert not sup
+    assert op < 1.0
     rho = tr._net_rho_pcm_at_power(
-        op,
-        rod_worth_pcm=0.0,
-        boron_ppm=boron,
-        flow_frac=1.0,
-        rod_frac=0.0,
-        rho_excess_dk_k=rho_excess_dk_k,
+        op, boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
     )
     stat = tr._criticality_status_from_rho(rho)
     _, elec_stat = tr._electrical_snapshot_meta(
-        power_frac=1.0,
-        power_pct=100,
-        operating_power_frac=op,
-        crit_power_frac=crit,
-        crit_search_capped=False,
-        rho_pcm=rho,
-        eta_thermal=0.33,
-        supercritical=sup,
+        power_frac=1.0, power_pct=100, operating_power_frac=op,
+        crit_power_frac=crit, crit_search_capped=False,
+        rho_pcm=rho, eta_thermal=0.33, supercritical=sup,
     )
-    assert abs(rho) > 400.0
-    assert stat == StatusLevel.TRIP
-    assert elec_stat == StatusLevel.TRIP
+    assert abs(rho) < 50.0
+    assert stat in (None, StatusLevel.NORMAL)
+    assert elec_stat in (None, StatusLevel.NORMAL)
 
 
-def test_mwe_rises_with_boron_before_rated_cap(rho_excess_dk_k: float) -> None:
+def test_mwe_rises_with_boron_before_rated_cap() -> None:
     """Lowering boron raises MWe until critical power hits rated."""
     from config import P_RATED_TH
 
-    mwe_hi = tr._electric_mwe(
-        tr._operating_power_fraction(1.0, tr._find_critical_power_fraction(
-            rod_worth_pcm=0.0, boron_ppm=1200.0, flow_frac=1.0,
-            rod_frac=0.0, rho_excess_dk_k=rho_excess_dk_k,
-        )[0])[0],
-        1.0,
-        tr._outlet_temp_from_power(P_RATED_TH, 1.0),
-        0.43,
-    )
-    mwe_mid = tr._electric_mwe(
-        tr._operating_power_fraction(1.0, tr._find_critical_power_fraction(
-            rod_worth_pcm=0.0, boron_ppm=1080.0, flow_frac=1.0,
-            rod_frac=0.0, rho_excess_dk_k=rho_excess_dk_k,
-        )[0])[0],
-        1.0,
-        tr._outlet_temp_from_power(P_RATED_TH, 1.0),
-        0.43,
-    )
-    assert mwe_mid > mwe_hi + 100.0
+    def _mwe_at(boron: float) -> float:
+        crit, _ = tr._find_critical_power_fraction(
+            boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
+        )
+        op, _ = tr._operating_power_fraction(1.0, crit)
+        return tr._electric_mwe(
+            op, 1.0, tr._outlet_temp_from_power(op * P_RATED_TH, 1.0), 0.43,
+        )
+
+    assert _mwe_at(1100.0) > _mwe_at(1200.0) + 100.0
 
 
 def test_trip_electrical_card_shows_trip_label_and_red_bar() -> None:
@@ -158,43 +118,21 @@ def test_trip_electrical_card_shows_trip_label_and_red_bar() -> None:
     assert "#e74c3c" in html
 
 
-def test_coastdown_kpis_reflect_commanded_subcriticality(rho_excess_dk_k: float) -> None:
+def test_coastdown_kpis_reflect_commanded_subcriticality() -> None:
     """High boron at 100 % command: ρ and k_eff show subcriticality at commanded power."""
-    from config import K_XE, K_SM, P_RATED_TH
-    from physics.reactivity import reactivity_components_pcm
-    from physics.steady_state import run_pwr
-    from ui.kpi_card import KPICard, StatusLevel, electric_power_display_max_mwe, make_keff_card, make_reactivity_card
+    from config import P_RATED_TH
+    from ui.kpi_card import electric_power_display_max_mwe, make_keff_card, make_reactivity_card
 
-    boron = 1080.0
+    boron = 1200.0
     crit, _ = tr._find_critical_power_fraction(
-        rod_worth_pcm=0.0, boron_ppm=boron, flow_frac=1.0,
-        rod_frac=0.0, rho_excess_dk_k=rho_excess_dk_k,
+        boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
     )
     op, sup = tr._operating_power_fraction(1.0, crit)
     assert not sup
     assert op < 0.98
-    result = run_pwr({
-        "power_fraction": 1.0,
-        "control_rod_worth_pcm": 0.0,
-        "boron_ppm": boron,
-        "coolant_flow_fraction": 1.0,
-        "burnup_MWd_tU": 0.0,
-        "time_since_scram_s": None,
-    })
-    xe = -result["xenon_pcm"] / (K_XE * 1e5)
-    sm = -result["samarium_pcm"] / (K_SM * 1e5)
-    comps = reactivity_components_pcm(
-        T_fuel_C=result["fuel_temp_C"],
-        T_mod_C=result["core_outlet_temp_C"],
-        void_fraction=0.0,
-        B_ppm=boron,
-        rod_fraction_inserted=0.0,
-        Xe=xe,
-        Sm=sm,
-        burnup_MWdtU=0.0,
-        rho_excess_dk_k=rho_excess_dk_k,
+    rho = tr._net_rho_pcm_at_power(
+        1.0, boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
     )
-    rho = float(comps["total"])
     assert rho < -50.0
     k = tr._k_eff_from_rho_pcm(rho)
     assert k < 1.0
@@ -218,26 +156,27 @@ def test_coastdown_kpis_reflect_commanded_subcriticality(rho_excess_dk_k: float)
     assert elec.status == StatusLevel.NORMAL
 
 
-def test_operating_power_respects_command_not_rated_cap(rho_excess_dk_k: float) -> None:
+def test_operating_power_respects_command_not_rated_cap() -> None:
     """Sustainable power must be min(command, critical), not min(critical, 1.0)."""
     crit, _ = tr._find_critical_power_fraction(
-        rod_worth_pcm=0.0, boron_ppm=1200.0, flow_frac=1.0,
-        rod_frac=0.0, rho_excess_dk_k=rho_excess_dk_k,
+        boron_ppm=1200.0, flow_frac=1.0, rod_frac=0.0,
     )
     op, _ = tr._operating_power_fraction(0.70, crit)
     assert op == pytest.approx(min(0.70, crit), rel=1e-6)
     assert op <= 0.70
 
 
-def test_dnbr_tracks_boron_in_coastdown_region(rho_excess_dk_k: float) -> None:
+def test_dnbr_tracks_boron_in_coastdown_region() -> None:
     """Lowering boron raises sustainable power and worsens DNBR until command is reached."""
-    from config import P_RATED_TH, SAT_TEMP_PRIMARY_C, SAT_LIQUID_ENTHALPY_KJ_KG, CP_COOLANT, PRIMARY_PRESSURE_PSIA
+    from config import (
+        CP_COOLANT, P_RATED_TH, PRIMARY_PRESSURE_PSIA,
+        SAT_LIQUID_ENTHALPY_KJ_KG, SAT_TEMP_PRIMARY_C,
+    )
     from physics.thermal_hydraulics import dnbr
 
     def _dnbr_at_boron(boron: float) -> float:
         crit, _ = tr._find_critical_power_fraction(
-            rod_worth_pcm=0.0, boron_ppm=boron, flow_frac=1.0,
-            rod_frac=0.0, rho_excess_dk_k=rho_excess_dk_k,
+            boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
         )
         op, sup = tr._operating_power_fraction(1.0, crit)
         assert not sup
@@ -252,15 +191,17 @@ def test_dnbr_tracks_boron_in_coastdown_region(rho_excess_dk_k: float) -> None:
     assert d_hi > d_mid > d_lo
 
 
-def test_dnbr_worsens_with_boron_in_supercritical_region(rho_excess_dk_k: float) -> None:
+def test_dnbr_worsens_with_boron_in_supercritical_region() -> None:
     """At 100 % command, lowering boron raises critical power and tightens DNBR."""
-    from config import P_RATED_TH, SAT_TEMP_PRIMARY_C, SAT_LIQUID_ENTHALPY_KJ_KG, CP_COOLANT, PRIMARY_PRESSURE_PSIA
+    from config import (
+        CP_COOLANT, P_RATED_TH, PRIMARY_PRESSURE_PSIA,
+        SAT_LIQUID_ENTHALPY_KJ_KG, SAT_TEMP_PRIMARY_C,
+    )
     from physics.thermal_hydraulics import dnbr
 
     def _dnbr_at_boron(boron: float) -> float:
         crit, _ = tr._find_critical_power_fraction(
-            rod_worth_pcm=0.0, boron_ppm=boron, flow_frac=1.0,
-            rod_frac=0.0, rho_excess_dk_k=rho_excess_dk_k,
+            boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
         )
         _, sup = tr._operating_power_fraction(1.0, crit)
         assert sup
@@ -277,43 +218,18 @@ def test_dnbr_worsens_with_boron_in_supercritical_region(rho_excess_dk_k: float)
     assert d_1050 != d_150
 
 
-def test_kpi_rho_matches_ledger_and_keff_formula(rho_excess_dk_k: float) -> None:
-    """Net ρ KPI must equal ledger total; k_eff must follow k = 1/(1 − ρ)."""
-    from config import K_XE, K_SM
-    from physics.reactivity import reactivity_components_pcm
-    from physics.steady_state import run_pwr
+def test_kpi_rho_matches_ledger_and_keff_formula() -> None:
+    """Net ρ KPI must equal ODE ledger total; k_eff must follow k = 1/(1 − ρ)."""
+    from solvers.short_scale import ode_steady_snapshot
 
-    for boron in (1200.0, 1000.0, 800.0):
-        result = run_pwr({
-            "power_fraction": 1.0,
-            "control_rod_worth_pcm": 0.0,
-            "boron_ppm": boron,
-            "coolant_flow_fraction": 1.0,
-            "burnup_MWd_tU": 0.0,
-            "time_since_scram_s": None,
-        })
-        xe = -result["xenon_pcm"] / (K_XE * 1e5)
-        sm = -result["samarium_pcm"] / (K_SM * 1e5)
-        comps = reactivity_components_pcm(
-            T_fuel_C=result["fuel_temp_C"],
-            T_mod_C=result["core_outlet_temp_C"],
-            void_fraction=0.0,
-            B_ppm=boron,
-            rod_fraction_inserted=0.0,
-            Xe=xe,
-            Sm=sm,
-            burnup_MWdtU=0.0,
-            rho_excess_dk_k=rho_excess_dk_k,
+    for boron in (1200.0, 1067.0, 1000.0):
+        snap = ode_steady_snapshot(
+            1.0, B_ppm=boron, rod_fraction=0.0, force_critical=False,
         )
-        rho = float(comps["total"])
+        rho = float(snap.comps_pcm()["total"])
         rho_net = tr._net_rho_pcm_at_power(
-            1.0,
-            rod_worth_pcm=0.0,
-            boron_ppm=boron,
-            flow_frac=1.0,
-            rod_frac=0.0,
-            rho_excess_dk_k=rho_excess_dk_k,
+            1.0, boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
         )
-        assert rho == pytest.approx(rho_net, abs=0.5)
-        k = tr._k_eff_from_rho_pcm(rho)
-        assert k == pytest.approx(1.0 / (1.0 - rho / 1e5), rel=1e-9)
+        assert rho_net == pytest.approx(rho, abs=0.5)
+        k = tr._k_eff_from_rho_pcm(rho_net)
+        assert k == pytest.approx(1.0 / (1.0 - rho_net / 1e5), rel=1e-9)

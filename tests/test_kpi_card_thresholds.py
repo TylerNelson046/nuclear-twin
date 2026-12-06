@@ -5,8 +5,8 @@ from __future__ import annotations
 import config as cfg
 from physics.msr import efficiency as msr_eff
 from physics.msr import kinetics as msr_kin
-from physics.steady_state import run_pwr
 from physics.thermal_hydraulics import clad_outer_surface_temp
+from solvers.short_scale import ode_steady_snapshot
 from ui.kpi_card import (
     KPICard,
     StatusLevel,
@@ -74,21 +74,15 @@ def test_msr_nominal_transient_kpis_are_normal():
 
 
 def test_pwr_nominal_transient_kpis_are_normal():
-    """PWR snapshot KPIs stay green at full-power, nominal chemistry."""
-    result = run_pwr({
-        "power_fraction": 1.0,
-        "control_rod_worth_pcm": 0.0,
-        "boron_ppm": 1000.0,
-        "coolant_flow_fraction": 1.0,
-        "burnup_MWd_tU": 0.0,
-        "time_since_scram_s": None,
-    })
+    """PWR snapshot KPIs stay green at full-power, critical boron (ODE path)."""
+    boron = float(cfg.PWR_DEFAULT_BORON_PPM)
+    snap = ode_steady_snapshot(1.0, B_ppm=boron, rod_fraction=0.0, force_critical=False)
     power_frac = 1.0
     eta = 0.33
     mwe = power_frac * (float(cfg.P_RATED_TH) / 1e6) * eta
     rated = (float(cfg.P_RATED_TH) / 1e6) * eta
     q_lin = (cfg.P_RATED_TH / 1e3) / (cfg.N_FUEL_RODS * cfg.ACTIVE_FUEL_HEIGHT_M)
-    t_clad = clad_outer_surface_temp(q_lin, result["core_outlet_temp_C"]).value
+    t_clad = clad_outer_surface_temp(q_lin, snap.T_cool_C).value
     margin = float(cfg.SAT_TEMP_PRIMARY_C) - t_clad
 
     cards = [
@@ -223,18 +217,14 @@ def test_transient_reactivity_subcritical_stays_normal():
 
 def test_boron_monotone_at_commanded_power() -> None:
     """Lowering boron must increase net ρ at the commanded power setpoint."""
-    from config import RHO_EXCESS_BOC_PCM
     from ui import transient as tr
 
-    rho_excess_dk_k = RHO_EXCESS_BOC_PCM / 1e5
     prev = tr._net_rho_pcm_at_power(
-        1.0, rod_worth_pcm=0.0, boron_ppm=1200.0, flow_frac=1.0,
-        rod_frac=0.0, rho_excess_dk_k=rho_excess_dk_k,
+        1.0, boron_ppm=1200.0, flow_frac=1.0, rod_frac=0.0,
     )
     for boron in (1100.0, 1000.0, 900.0):
         rho = tr._net_rho_pcm_at_power(
-            1.0, rod_worth_pcm=0.0, boron_ppm=boron, flow_frac=1.0,
-            rod_frac=0.0, rho_excess_dk_k=rho_excess_dk_k,
+            1.0, boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
         )
         assert rho > prev
         prev = rho

@@ -422,7 +422,7 @@ RHO_BURNUP_PCM_PER_MWDTU = -0.05   # burnup reactivity coefficient [pcm / MWd/tU
 # Cold zero-power reference temperature for temperature defect calculation (Eq LF.2)
 T_COLD_ZERO_POWER_C = 20.0          # cold shutdown reference temperature [°C]
 
-# Fuel excess reactivity calibration — mirrors physics/steady_state.py so both modules
+# Fuel excess reactivity calibration — shared with solvers/short_scale force_critical=False path so
 # share one formula. Eq I.2.4: the BOC excess offsets equilibrium Xe+Sm+boron so the
 # reactor is exactly critical at HFP, B=B_BOC=1200 ppm, rods withdrawn, burnup=0.
 #   excess(BU) = RHO_EXCESS_BOC_PCM - RHO_EXCESS_SWING_PCM * (BU / BU_EOC)

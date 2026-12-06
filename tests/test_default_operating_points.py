@@ -27,18 +27,14 @@ from ui.transient import (  # noqa: E402
     _operating_status,
 )
 
-_RHO_EXCESS_BOC_DK_K: float = c.RHO_EXCESS_BOC_PCM / 1e5
-
 
 def _pwr_rho_at_default(boron_ppm: float, power_frac: float = 1.0) -> float:
     """Net reactivity [pcm] at the default PWR operating point (rods out, rated flow)."""
     return _net_rho_pcm_at_power(
         power_frac,
-        rod_worth_pcm=0.0,
         boron_ppm=boron_ppm,
         flow_frac=c.PWR_DEFAULT_COOLANT_FLOW_PCT / 100.0,
         rod_frac=c.PWR_DEFAULT_ROD_INSERTION_PCT / 100.0,
-        rho_excess_dk_k=_RHO_EXCESS_BOC_DK_K,
     )
 
 
@@ -77,11 +73,9 @@ def test_pwr_defaults_reach_rated_power():
     screen showed a reactor that could not reach the power it was commanded to.
     """
     crit_power_frac, capped = _find_critical_power_fraction(
-        rod_worth_pcm=0.0,
         boron_ppm=float(c.PWR_DEFAULT_BORON_PPM),
         flow_frac=c.PWR_DEFAULT_COOLANT_FLOW_PCT / 100.0,
         rod_frac=c.PWR_DEFAULT_ROD_INSERTION_PCT / 100.0,
-        rho_excess_dk_k=_RHO_EXCESS_BOC_DK_K,
     )
     assert not capped
     commanded = c.PWR_DEFAULT_POWER_PCT / 100.0
