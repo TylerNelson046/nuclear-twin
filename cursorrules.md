@@ -1,0 +1,311 @@
+# .cursorrules — Nuclear Reactor Digital Twin
+# Cursor IDE Rules — Read Before Implementing Any Code
+# These rules apply to every file in this project without exception.
+
+## MANDATORY: Read Before Every Coding Session
+
+Before touching any code, read:
+1. `SPEC.md` — PWR physics equations, constants, assumptions (authoritative for PWR)
+2. `FaithfulHelionSpec.md` — Helion `[H-n]` physics, 10-step gated build (authoritative for `physics/helion/`)
+3. `HelionTwoModeSpec.md` — Helion Faithful/Exploration modes, levers L1–L4, UI gates (authoritative for fidelity/UI; does not redefine `[H-n]`)
+4. `CLAUDE.md` — Implementation rules, structure, standards (this file mirrors it)
+
+If you have not read those files, do not write code.
+
+> **Helion rewrite:** All **new** Helion physics lives in **`physics/helion/`** (not `helion/physics/` or anywhere inside the legacy `helion/` package). The legacy `helion/` package is **frozen** — do not add files, do not modify existing files.
+
+---
+
+## Project Overview
+
+Multi-timescale nuclear reactor digital twin.
+- PWR: pressurized water reactor, 60-year lifetime
+- Helion FRC: D-He3 field-reversed configuration fusion reactor, 1-year core lifetime
+- Timescales: MICRO (seconds) through YEARLY (decades), full zoom hierarchy
+
+---
+
+## Stack — Fixed, No Deviations
+
+- Language: Python 3.10+
+- UI: Streamlit only
+- ODE solver: scipy.integrate.solve_ivp, method='Radau', rtol=1e-6, atol=1e-9
+- Plotting: Plotly only (no matplotlib, no altair, no seaborn)
+- Numerics: NumPy, SciPy
+- Constants: config.py only — never hardcode physical constants in model files
+
+---
+
+## Directory Structure — Do Not Modify Without Discussion
+
+```
+nuclear_twin/
+├── app.py                 # Entry point only — no physics
+├── config.py              # ALL constants — single source of truth
+├── SPEC.md                # PWR physics spec
+├── FaithfulHelionSpec.md  # Helion [H-n] physics spec
+├── HelionTwoModeSpec.md   # Helion Faithful/Exploration UI + fidelity spec
+├── CLAUDE.md
+├── cursorrules.md
+├── physics/
+│   ├── pwr/               # PWR physics modules
+│   └── helion/            # NEW Helion physics core — all new Helion code here
+├── helion/                # FROZEN LEGACY — do not add or modify files
+├── models/pwr/            # kinetics, thermal, xenon, samarium, burnup, efficiency, refueling, materials
+├── solvers/               # short_scale.py, long_scale.py
+├── events/                # scheduler.py
+├── ui/                    # timeline, event_editor, pwr_dashboard, helion_dashboard
+├── cache/                 # baseline.py
+└── tests/                 # one test file per physics module
+```
+
+### Helion Path Rules
+- **New Helion physics:** `physics/helion/` only — cite `[H-n]` equation labels from `FaithfulHelionSpec.md` in every function docstring
+- **Helion fidelity / UI modes:** `HelionTwoModeSpec.md` — Faithful vs Exploration, levers L1–L4; does not redefine `[H-n]`
+- **Legacy `helion/` package:** frozen — do not extend, do not modify
+- **Code migration:** `helion_modes.py` still uses `polaris`/`experimental` keys; target is `faithful`/`exploration` per `HelionTwoModeSpec.md` §6.1
+- **No magic numbers** in `physics/helion/` — all constants come from `config.py`
+- **Gated build:** do not write Step N+1 code until Step N's gate test passes (`FaithfulHelionSpec.md` §9)
+
+---
+
+## Physics Rules
+
+### Equation Citations Required
+Every physics function must cite its governing equation in its docstring:
+- **PWR:** equation number from `SPEC.md` (e.g., `Eqs I.1.5a-b`)
+- **Helion (`physics/helion/`):** equation label from `FaithfulHelionSpec.md` (e.g., `[H-12]`)
+
+```python
+def xenon_bateman(I, Xe, phi, Sigma_f):
+    """
+    Xenon-135 / Iodine-135 Bateman equations. Eqs I.1.5a-b
+    Returns dI_dt, dXe_dt.
+    """
+```
+
+```python
+def bosch_hale_reactivity(T_keV: float) -> float:
+    """
+    D-He3 fusion reactivity. [H-12]
+    Returns <sigma*v> [m³/s].
+    """
+```
+
+### ODE Solver — Non-Negotiable
+```python
+# ALWAYS
+sol = solve_ivp(rhs, t_span, y0, method='Radau', rtol=1e-6, atol=1e-9, dense_output=True)
+if not sol.success:
+    raise RuntimeError(f"ODE integration failed: {sol.message}")
+
+# NEVER
+sol = solve_ivp(rhs, t_span, y0, method='RK45')   # wrong solver
+sol = solve_ivp(rhs, t_span, y0)                   # default solver = wrong
+```
+
+### PWR Short-Scale ODE State Vector — Length 13, Fixed Order
+```python
+y = [n, C1, C2, C3, C4, C5, C6, T_fuel, T_cool, I, Xe, Pm, Sm]
+#    0   1   2   3   4   5   6   7       8       9  10  11  12
+```
+
+### Helion Short-Scale ODE State Vector — Length 11, Fixed Order (`FaithfulHelionSpec.md` §2a)
+```python
+y = [n_D, n_He3, n_T, T_i, T_e, r_s, l_s, psi_p, E_fus_cum, N_n_cum, N_T_cum]
+#    0    1      2    3    4    5    6    7       8         9        10
+```
+The legacy 8-state vector in `helion/core/pulse_solver.py` is not the reference for new work.
+
+### Timescale Equation Switching — Never Mix Sets
+| Scale | Kinetics | Xe/Sm | Burnup | Materials |
+|-------|----------|-------|--------|-----------|
+| MICRO/MESO | Full ODE [I.1.1] | Full Bateman | Frozen | Frozen |
+| DAILY | Quasi-static | Analytic eq [I.2.2, I.2.3] | ODE | Frozen |
+| MONTHLY | Quasi-static | Analytic eq | ODE | Frozen |
+| YEARLY | Quasi-static | Analytic eq | ODE | ODE |
+
+### Samarium-149 Is a Stable Isotope
+- When phi = 0: dSm/dt = lambda_Pm * Pm (production only — NO removal term)
+- Sm will build up over ~2 weeks after shutdown. This is physically correct behavior.
+- Never add a decay term to Sm-149.
+
+### Refueling Outage — 4-Phase 30-Day Sequence
+```
+Phase 1 (Day 0–2):   Shutdown. P → 0. Xe/Sm transients run.
+Phase 2 (Day 2–22):  Fuel replacement. 1/3 new fuel. Boron/Sm reset per spec Eqs I.3.3a-c.
+Phase 3 (Day 22–24): Physics tests at <5% power.
+Phase 4 (Day 24–30): Power ascension at 1%/hr (RAMP_RATE = 2.78e-6 fraction/second).
+```
+This sequence is NEVER compressed into an instantaneous reset.
+
+### Helion η_direct — Always User Input
+```python
+# CORRECT — slider with disclaimer
+eta_direct = st.slider("η_direct (user-supplied)", 0.0, 1.0, 0.0)
+st.caption("⚠ Helion direct energy conversion efficiency is proprietary. This is hypothetical.")
+
+# WRONG — never do this
+ETA_DIRECT = 0.6  # anywhere in the codebase
+```
+
+---
+
+## Constants — config.py Is The Only Source
+
+```python
+# CORRECT
+from config import ALPHA_DOPPLER, LAMBDA_XE, SIGMA_XE
+
+# WRONG — will be rejected
+lambda_xe = 2.09e-5  # hardcoded in xenon.py
+alpha_D = -2.5e-5    # hardcoded in kinetics.py
+```
+
+---
+
+## Units Convention — Document in Every Function Signature
+
+| Quantity | Unit | Display |
+|---------|------|---------|
+| Reactivity | dimensionless Δk/k | ×1e5 for pcm |
+| Temperature (thermal) | °C | °C |
+| Temperature (efficiency) | K | K |
+| Temperature (plasma) | keV | keV |
+| Time (internal) | seconds | convert for display |
+| Power | Watts | display as MW |
+| Burnup | MWd/tU | MWd/tU |
+| Flux | n/cm²·s | n/cm²·s |
+| Boron | ppm | ppm |
+| Mass flow | kg/s | kg/s |
+| Fluence | n/cm² | n/cm² |
+
+---
+
+## Code Style Standards
+
+### Function Docstring Template — Physics Functions
+```python
+def function_name(arg1: type, arg2: type) -> type:
+    """
+    One-sentence physical description.
+    Eq I.1.1a from SPEC.md          # PWR
+    [H-6] from FaithfulHelionSpec.md  # Helion
+
+    Args:
+        arg1: description [unit]
+        arg2: description [unit]
+
+    Returns:
+        result: description [unit]
+    """
+```
+
+### No Physics in UI Files
+```python
+# CORRECT — ui calls solver which calls model
+# ui/pwr_dashboard.py
+from solvers.short_scale import run_pwr_short
+
+# WRONG — physics in UI
+# ui/pwr_dashboard.py
+n_new = n + (rho - beta) / Lambda * n * dt  # never
+```
+
+### No Matplotlib
+```python
+import matplotlib.pyplot as plt  # NEVER — use Plotly
+import plotly.graph_objects as go  # CORRECT
+```
+
+### ODE Integration Success Check — Always
+```python
+sol = solve_ivp(...)
+if not sol.success:
+    raise RuntimeError(f"Integration failed at t={sol.t[-1]:.3f}s: {sol.message}")
+```
+
+---
+
+## Validation Tests — Required Per Phase
+
+Each Phase has a specific numerical validation in the spec. Implement as pytest tests:
+
+| Phase | Key Validation |
+|-------|---------------|
+| 1 | +20 pcm step → power settles ~110% initial; ρ_Xe_eq ≈ −2500 pcm; ρ_Sm_eq ≈ −600 pcm |
+| 2 | 540-day cycle boron → ~0 ppm at EOC; CF ≈ 93–94%; startup ramp ≈ 96 h |
+| 3 | Year 40: ΔDBTT 20–80°C; η_SG degraded ~1.5–2% absolute |
+| 4 | LOAD_FOLLOW 80% shows Xe transient; FLOW_RATE 0.95 → P_elec drops ~1.5% |
+| 5 | Yr 30 boron reflects 30-yr cycle count; zoom to second shows rod step kinetics |
+| 6 | At T=100 keV: <σv>_DHe3 ≈ 3×10⁻¹⁷ cm³/s; 10→100 keV requires ε ≈ 31.6 |
+| 7 | He3 consumption consistent with fusion power; Z_eff > 1.0 by end of year |
+
+---
+
+## Streamlit Architecture
+
+```python
+# app.py — correct pattern
+import streamlit as st
+from ui.pwr_dashboard import render_pwr
+from ui.helion_dashboard import render_helion
+
+reactor = st.sidebar.selectbox("Reactor", ["PWR", "Helion FRC"])
+if reactor == "PWR":
+    render_pwr()
+else:
+    render_helion()
+```
+
+- Baseline 60-yr PWR run: pre-computed at startup, stored in `st.session_state['baseline_pwr']`
+- Short-scale runs: computed on demand when user zooms in
+- All state between widget interactions: `st.session_state`
+- All plots: Plotly figures with labeled axes including units
+
+---
+
+## Event Injection — Rules
+
+```python
+# Events modify parameters, not ODE structure
+# CORRECT
+mdot = scheduler.get_param('mdot', t_years, default=MDOT_RATED)
+rhs_result = thermal_ode(T_f, T_c, P, mdot, ...)  # mdot is time-varying
+
+# WRONG — never modify the ODE function itself based on events
+def thermal_ode_load_following(...):  # separate ODE for load following
+    ...
+```
+
+---
+
+## Common Mistakes to Avoid
+
+1. **Using RK45 instead of Radau** — stiff nuclear ODEs will diverge
+2. **Hardcoding any constant** — always `from config import X`
+3. **Instantaneous refueling reset** — always 4-phase 30-day sequence
+4. **Adding radioactive decay to Sm-149** — it is stable, no decay
+5. **Calling full kinetics ODE at DAILY timescale** — use quasi-static
+6. **Using matplotlib** — Plotly only
+7. **Physics logic in app.py or ui/ files** — models/ and solvers/ only
+8. **Missing sol.success check** — always verify ODE integration succeeded
+9. **Eta_direct hardcoded** — always user slider with disclaimer
+10. **Missing equation citation in docstring** — every physics function needs it
+11. **Wrong temperature unit in efficiency calc** — must be Kelvin, not Celsius
+12. **Reactivity in pcm internally** — internal units are dimensionless Δk/k; pcm is display only
+
+---
+
+## Before Marking Any Task Complete
+
+- [ ] Read relevant spec section(s) for what was implemented
+- [ ] All equations cite spec equation numbers in docstrings
+- [ ] All constants from config.py — zero inline values
+- [ ] Units documented in all function signatures
+- [ ] Phase validation test passes
+- [ ] `streamlit run app.py` runs without errors or warnings
+- [ ] No matplotlib imports anywhere
+- [ ] No physics in app.py or ui/ files
+- [ ] ODE sol.success checked after every solve_ivp call
+- [ ] η_direct is user slider, never hardcoded

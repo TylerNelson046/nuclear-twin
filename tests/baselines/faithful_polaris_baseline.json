@@ -1,0 +1,57 @@
+{
+  "metadata": {
+    "purpose": "Regression baseline \u2014 Polaris (D-He3) Faithful single-pulse KPI set, captured BEFORE any two-mode work. Diff against this to detect drift.",
+    "profile": "POLARIS (Faithful)",
+    "operating_mode": "single_pulse (Mode A)",
+    "preset_key": "nominal",
+    "preset_name": "Polaris Reference",
+    "spec_section": "FaithfulHelionSpec.md \u00a72c KPIs; [H-12..H-17]",
+    "kpi_seam": "ui.helion_panel.extract_burn_peak_diagnostics -> cycle_budget_for",
+    "generated_at_utc": "2026-06-29T11:09:21.447389+00:00",
+    "python_version": "3.14.5 (main, May 14 2026, 22:59:45) [Clang 14.0.3 (clang-1403.0.22.14.1)]",
+    "platform": "macOS-13.4-arm64-arm-64bit-Mach-O",
+    "q_eng_updated_2026_07_04": "Q_eng raised from 0.032261206435632898 to 0.032262163043113752 (+9.566e-07) when the [H-15] charged-fusion coupling E_fus_charged_coupled was activated (CHARGED_FUSION_RECOVERY_COUPLING 0->1). Physics change per project owner: fusion energy the reversible-adiabat W_exp discards is now credited into recovery. Q_sci and all trajectory KPIs unchanged."
+  },
+  "params": {
+    "fill_density": 0.7,
+    "magnet_strength_T": 8.0,
+    "pulse_speed_mps": 635000.0,
+    "pulse_offset": 0.9,
+    "compression_hold_s": 4e-05,
+    "n_points": 300
+  },
+  "constants_2d": {
+    "r_w": 0.5,
+    "E_cap": 5000000.0,
+    "eta_DEC": 0.8,
+    "T_preheat": 1.0
+  },
+  "integration": {
+    "success": true,
+    "message": "partitioned Radau OK",
+    "burn_peak_t_s": 5.010033444816054e-05,
+    "envelope_warnings": []
+  },
+  "kpis": {
+    "Q_eng": 0.03226216304311375,
+    "Q_sci": 3.2026593725064746e-05,
+    "T_i_keV": 13.376086337440022,
+    "T_e_keV": 5.019925806029594,
+    "T_i_over_T_e": 2.6645984132621194,
+    "lawson_m3_keV_s": 4.787369942855614e+18,
+    "P_fus_Wm3": 42956394.12861409,
+    "P_brem_Wm3": 253995065.11030468,
+    "P_ei_Wm3": 20020032428.488235,
+    "P_trans_Wm3": 793223797058.6426,
+    "E_fus_cum_J": 6.457607734570087,
+    "neutron_rate_s": 8978702274804413.0,
+    "tritium_per_pulse": 1188525656394.0798,
+    "n_e_m3": 1.1275532184977005e+22,
+    "beta_avg": 0.98875,
+    "x_s": 0.15,
+    "rho_i_m": 0.00295352329011282,
+    "tau_E_s": 4.7612626069601216e-05,
+    "s_star": 25.393400570453977,
+    "elongation": 3.0314331330207964
+  }
+}

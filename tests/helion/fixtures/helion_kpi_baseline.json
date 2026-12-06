@@ -1,0 +1,119 @@
+{
+  "metadata": {
+    "purpose": "Pre-change Helion Mode A characterization baseline. Diff KPI blocks after physics or orchestrator edits to detect unintended drift.",
+    "spec_section": "FaithfulHelionSpec.md \u00a72c",
+    "generated_at_utc": "2026-07-06T08:08:08.148781+00:00",
+    "python_version": "3.14.5 (main, May 14 2026, 22:59:45) [Clang 14.0.3 (clang-1403.0.22.14.1)]",
+    "platform": "macOS-13.4-arm64-arm-64bit-Mach-O",
+    "kpi_fields": [
+      "T_i_keV",
+      "T_e_keV",
+      "T_i_over_T_e",
+      "n_e_m3",
+      "beta_avg",
+      "x_s",
+      "rho_i_m",
+      "tau_E_s",
+      "P_fus_Wm3",
+      "P_brem_Wm3",
+      "P_trans_Wm3",
+      "P_ei_Wm3",
+      "lawson",
+      "Q_sci",
+      "Q_eng",
+      "neutron_rate_s",
+      "tritium_per_pulse",
+      "s_star",
+      "elongation",
+      "E_fus_J"
+    ],
+    "notes": "nominal_design uses helion_presets nominal (n_points=300). current_inputs uses explicit \u00a72b sliders with UI-default n_points=500. Slider values are identical at baseline; integration grids differ.",
+    "regen_rationale": "Regenerated 2026-06-25 after Step-10 calibration. The prior baseline had nominal burn-peak T_i = 40.2 keV \u2014 an over-heated artifact of the old nominal operating point (v_merge \u2248 1.2e6 m/s, preserved as the current_inputs scenario). Nominal v_merge was retuned 1.2e6 \u2192 6.35e5 m/s to the \u00a78 Polaris anchor; since merge KE T_i,0 \u221d v_merge\u00b2, the 3.57\u00d7 energy ratio accounts for the bulk of the 40 \u2192 13.4 keV move. The prior baseline's nominal \u03c4_E (2.75e-5 s) was 31% off the Trenta anchor (4e-5 s); the recalibrated model reproduces Trenta to \u22641.5% (see test_trenta_anchor). transport.py/calibration.py (C_\u03c4 / [H-4] re-anchoring) supplied a smaller secondary correction (~+20% T_i at fixed v_merge). The new fixture captures correct, \u00a78-anchored physics; the old fixture was the error. Diagnosis verdict (a)."
+  },
+  "scenarios": {
+    "nominal_design": {
+      "key": "nominal_design",
+      "label": "Polaris Reference",
+      "source": "preset:nominal",
+      "params": {
+        "fill_density": 0.7,
+        "magnet_strength": 8.0,
+        "pulse_speed": 635000.0,
+        "pulse_offset": 0.9,
+        "compression_hold_s": 4e-05,
+        "compression_hold_us": 40.0,
+        "n_points": 300
+      },
+      "integration": {
+        "success": true,
+        "message": "partitioned Radau OK",
+        "preset_key": "nominal",
+        "burn_peak_t_s": 5.010033444816054e-05
+      },
+      "kpis": {
+        "T_i_keV": 13.376086337440022,
+        "T_e_keV": 5.019925806029594,
+        "T_i_over_T_e": 2.6645984132621194,
+        "n_e_m3": 1.1275532184977005e+22,
+        "beta_avg": 0.98875,
+        "x_s": 0.15,
+        "rho_i_m": 0.00295352329011282,
+        "tau_E_s": 4.7612626069601216e-05,
+        "P_fus_Wm3": 42956394.12861409,
+        "P_brem_Wm3": 253995065.11030468,
+        "P_trans_Wm3": 793223797058.6426,
+        "P_ei_Wm3": 20020032428.488235,
+        "lawson": 4.787369942855614e+18,
+        "Q_sci": 3.2026593725064746e-05,
+        "Q_eng": 0.03226216304311375,
+        "neutron_rate_s": 8978702274804413.0,
+        "tritium_per_pulse": 1188525656394.0798,
+        "s_star": 25.393400570453977,
+        "elongation": 3.0314331330207964,
+        "E_fus_J": 6.457607734570087
+      }
+    },
+    "current_inputs": {
+      "key": "current_inputs",
+      "label": "Current input set",
+      "source": "explicit:current_inputs",
+      "params": {
+        "fill_density": 0.7,
+        "magnet_strength": 8.0,
+        "pulse_speed": 1200000.0,
+        "pulse_offset": 0.9,
+        "compression_hold_s": 4e-05,
+        "compression_hold_us": 40.0,
+        "n_points": 500
+      },
+      "integration": {
+        "success": true,
+        "message": "partitioned Radau OK",
+        "preset_key": null,
+        "burn_peak_t_s": 5.0220440881763535e-05
+      },
+      "kpis": {
+        "T_i_keV": 49.52117070057809,
+        "T_e_keV": 5.465609142443555,
+        "T_i_over_T_e": 9.060503488260458,
+        "n_e_m3": 4.0839863451616994e+21,
+        "beta_avg": 0.98875,
+        "x_s": 0.15,
+        "rho_i_m": 0.005682917085977708,
+        "tau_E_s": 2.4745214099108472e-05,
+        "P_fus_Wm3": 328916590.9359728,
+        "P_brem_Wm3": 34768854.300538756,
+        "P_trans_Wm3": 1526253435819.862,
+        "P_ei_Wm3": 12677766978.41233,
+        "lawson": 3.336377170478551e+18,
+        "Q_sci": 0.0001555219715864079,
+        "Q_eng": 0.05697289715407427,
+        "neutron_rate_s": 7111969639595296.0,
+        "tritium_per_pulse": 865679136634.1818,
+        "s_star": 13.197447519524518,
+        "elongation": 3.0314331330207964,
+        "E_fus_J": 31.26772055604884
+      }
+    }
+  }
+}
