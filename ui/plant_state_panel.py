@@ -40,6 +40,7 @@ from config import (
     T_INLET,
     T_MOD_REF,
 )
+from models.pwr.rods import invert_rod_worth_pcm, rod_diff_worth_pcm_per_pct
 from ui.info_blurbs import blurb
 from ui.theme import COLORS
 
@@ -144,52 +145,20 @@ def rod_insertion_fraction(rod_worth_pcm: float) -> float:
     """
     Invert the cosine-integral S-curve to recover insertion fraction from rod worth.
 
-    S-curve (physics/reactivity.py _rod_worth_s_curve_pcm):
-        W(f) = ROD_WORTH_TOTAL_PCM × [f − sin(2π f) / (2π)]
-
-    Monotone increasing on [0, 1]; solved by 52-iteration bisection (no scipy needed).
+    Delegates to ``models.pwr.rods.invert_rod_worth_pcm`` (Eq I.1.1c).
 
     Args:
-        rod_worth_pcm: magnitude of rod reactivity worth [pcm], ≥ 0
+        rod_worth_pcm: rod reactivity [pcm] (signed or magnitude)
 
     Returns:
         f: insertion fraction [0 = fully withdrawn, 1 = fully inserted]
     """
-    target = abs(float(rod_worth_pcm))
-    if target <= 0.0:
-        return 0.0
-    if target >= float(ROD_WORTH_TOTAL_PCM):
-        return 1.0
-
-    lo, hi = 0.0, 1.0
-    for _ in range(52):
-        mid = (lo + hi) * 0.5
-        w = float(ROD_WORTH_TOTAL_PCM) * (mid - math.sin(2.0 * math.pi * mid) / (2.0 * math.pi))
-        if w < target:
-            lo = mid
-        else:
-            hi = mid
-    return (lo + hi) * 0.5
+    return invert_rod_worth_pcm(-abs(float(rod_worth_pcm)))
 
 
 def _rod_diff_worth_pcm_per_pct(insertion_frac: float) -> float:
-    """
-    Differential rod worth at given insertion fraction [pcm per 1 % insertion].
-
-    Analytic derivative of the S-curve:
-        dW/df = ROD_WORTH_TOTAL × (1 − cos(2π f))
-
-    Peak at f = 0.5 (mid-core, highest neutron importance).
-
-    Args:
-        insertion_frac: rod bank insertion fraction [0–1]
-
-    Returns:
-        dW per 1 %: [pcm / 1 % insertion], ≥ 0
-    """
-    f = float(max(0.0, min(1.0, insertion_frac)))
-    dw_df = float(ROD_WORTH_TOTAL_PCM) * (1.0 - math.cos(2.0 * math.pi * f))
-    return dw_df * 0.01   # convert fraction → per-1 %
+    """Differential rod worth [pcm per 1 % insertion]. Eq I.1.1c via models.pwr.rods."""
+    return rod_diff_worth_pcm_per_pct(insertion_frac)
 
 
 def compute_live_dnbr(power_frac: float, flow_frac: float) -> float | None:

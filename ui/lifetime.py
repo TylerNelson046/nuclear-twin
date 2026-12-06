@@ -53,14 +53,14 @@ from config import (
     RATED_FLUX,
     RHO_EXCESS_BOC_PCM,
     RHO_EXCESS_SWING_PCM,
-    ROD_WORTH_TOTAL_PCM,
     SECONDS_PER_DAY,
     SPECIFIC_POWER_MW_PER_TU,
     T_INLET,
 )
-from physics.reactivity import find_critical_boron
-from physics.steady_state import run_pwr
+from physics.reactivity import find_critical_boron, reactivity_components_pcm
 from models.pwr.kinetics import doppler_feedback, moderator_feedback
+from models.pwr.rods import rod_worth_pcm as _rod_s_curve_worth_pcm
+from solvers.short_scale import ode_steady_snapshot
 from models.pwr.samarium import (
     promethium_equilibrium,
     promethium_samarium_bateman,
@@ -87,13 +87,13 @@ from ui.kpi_card import (
     render_kpi_grid,
 )
 from ui.transient import (
+    _PWR_CRIT_SEARCH_MAX,
     _electric_mwe,
-    _find_critical_power_fraction,
     _k_eff_from_rho_pcm,
-    _net_rho_pcm_at_power,
     _operating_power_fraction,
     _outlet_temp_from_power,
 )
+from scipy.optimize import brentq
 from ui.theme import COLORS
 
 # Steady-state reactivity band — matches transient operating snapshot (|ρ| ≤ 50 pcm).
@@ -1360,23 +1360,21 @@ def _recommended_boron_ppm(
     rod_frac = float(rod_insertion_pct) / 100.0
     rho_excess = _rho_excess_dk_k(delta_bu)
 
-    trial = run_pwr({
-        "power_fraction": power_frac,
-        "control_rod_worth_pcm": _rod_worth_pcm(rod_insertion_pct),
-        "boron_ppm": float(snap["B"]),
-        "coolant_flow_fraction": flow_frac,
-        "burnup_MWd_tU": delta_bu,
-        "time_since_scram_s": None,
-    })
-    xe = -trial["xenon_pcm"] / (K_XE * 1e5)
-    sm = -trial["samarium_pcm"] / (K_SM * 1e5)
+    # Temps / Xe / Sm from the ODE twin; burnup excess via display reactivity helper.
+    ode = ode_steady_snapshot(
+        power_frac,
+        B_ppm=float(snap["B"]),
+        mdot_kg_s=flow_frac * MDOT_RATED,
+        rod_fraction=rod_frac,
+        force_critical=False,
+    )
     b_crit, status = find_critical_boron(
-        T_fuel_C=trial["fuel_temp_C"],
-        T_mod_C=trial["core_outlet_temp_C"],
+        T_fuel_C=ode.T_fuel_C,
+        T_mod_C=ode.T_cool_C,
         void_fraction=0.0,
         rod_fraction_inserted=rod_frac,
-        Xe=xe,
-        Sm=sm,
+        Xe=ode.Xe,
+        Sm=ode.Sm,
         burnup_MWdtU=delta_bu,
         rho_excess_dk_k=rho_excess,
     )
@@ -1412,9 +1410,73 @@ def recommended_operating_boron(
 
 def _rod_worth_pcm(rod_insertion_pct: float) -> float:
     """S-curve control-rod worth from insertion fraction. Eq I.1.1c"""
-    rod_frac = rod_insertion_pct / 100.0
-    return -(float(ROD_WORTH_TOTAL_PCM)
-              * (rod_frac - math.sin(2.0 * math.pi * rod_frac) / (2.0 * math.pi)))
+    return _rod_s_curve_worth_pcm(float(rod_insertion_pct) / 100.0)
+
+
+def _lifetime_net_rho_pcm(
+    power_frac: float,
+    *,
+    boron_ppm: float,
+    flow_frac: float,
+    rod_frac: float,
+    burnup_MWdtU: float,
+    rho_excess_dk_k: float,
+) -> float:
+    """
+    Lifetime-tab net ρ [pcm] at trial power — ODE temps/poisons + burnup excess display.
+
+    Burnup excess is not in the short-scale ODE state; ``reactivity_components_pcm``
+    (display layer) supplies the cycle ΔBU term until Phase 3 removes lifetime.
+    """
+    pf = max(0.0, float(power_frac))
+    ode = ode_steady_snapshot(
+        pf,
+        B_ppm=float(boron_ppm),
+        mdot_kg_s=float(flow_frac) * MDOT_RATED,
+        rod_fraction=float(rod_frac),
+        force_critical=False,
+    )
+    comps = reactivity_components_pcm(
+        T_fuel_C=ode.T_fuel_C,
+        T_mod_C=ode.T_cool_C,
+        void_fraction=0.0,
+        B_ppm=float(boron_ppm),
+        rod_fraction_inserted=float(rod_frac),
+        Xe=ode.Xe,
+        Sm=ode.Sm,
+        burnup_MWdtU=float(burnup_MWdtU),
+        rho_excess_dk_k=float(rho_excess_dk_k),
+    )
+    return float(comps["total"])
+
+
+def _lifetime_critical_power_fraction(
+    *,
+    boron_ppm: float,
+    flow_frac: float,
+    rod_frac: float,
+    burnup_MWdtU: float,
+    rho_excess_dk_k: float,
+) -> tuple[float, bool]:
+    """Critical thermal power fraction for the lifetime tab (burnup-aware)."""
+
+    def _residual(p: float) -> float:
+        return _lifetime_net_rho_pcm(
+            p,
+            boron_ppm=boron_ppm,
+            flow_frac=flow_frac,
+            rod_frac=rod_frac,
+            burnup_MWdtU=burnup_MWdtU,
+            rho_excess_dk_k=rho_excess_dk_k,
+        )
+
+    if _residual(0.0) <= 0.0:
+        return 0.0, False
+    if _residual(1.0) <= 0.0:
+        return float(brentq(_residual, 0.0, 1.0, xtol=1e-4)), False
+    if _residual(_PWR_CRIT_SEARCH_MAX) <= 0.0:
+        return float(brentq(_residual, 1.0, _PWR_CRIT_SEARCH_MAX, xtol=1e-4)), False
+    return float(_PWR_CRIT_SEARCH_MAX), True
 
 
 def _rho_excess_dk_k(delta_bu_mwd_tu: float) -> float:
@@ -1775,11 +1837,9 @@ def _assess_lifetime_operating_point(
     power_frac = float(inputs["power_pct"]) / 100.0
     flow_frac = float(inputs["coolant_flow_pct"]) / 100.0
     rod_frac = float(inputs.get("rod_insertion_pct", 0.0)) / 100.0
-    rod_worth = _rod_worth_pcm(float(inputs.get("rod_insertion_pct", 0.0)))
     boron_ppm = float(inputs["boron_ppm"])
-    # Cycle-relative burnup (resets each reload) drives excess reactivity, boron
-    # worth, and the Doppler/depletion terms — same contract as the Transient tab
-    # (reactivity_components_pcm: burnup_MWdtU is "since last refueling reset").
+    # Cycle-relative burnup (resets each reload) drives excess reactivity —
+    # short-scale ODE has no burnup; display helper supplies ΔBU excess.
     delta_bu = float(snap.get("delta_BU", snap["BU"]))
     baseline_pf = float(snap.get("power_frac", 1.0))
     rho_excess = _rho_excess_dk_k(delta_bu)
@@ -1792,13 +1852,12 @@ def _assess_lifetime_operating_point(
             {},
         )
 
-    crit_power_frac, crit_search_capped = _find_critical_power_fraction(
-        rod_worth_pcm=rod_worth,
+    crit_power_frac, crit_search_capped = _lifetime_critical_power_fraction(
         boron_ppm=boron_ppm,
         flow_frac=flow_frac,
         rod_frac=rod_frac,
-        rho_excess_dk_k=rho_excess,
         burnup_MWdtU=delta_bu,
+        rho_excess_dk_k=rho_excess,
     )
     operating_power_frac, supercritical = _operating_power_fraction(
         power_frac, crit_power_frac,
@@ -1821,14 +1880,13 @@ def _assess_lifetime_operating_point(
         }
         return True, "", ctx
 
-    rho_pcm = _net_rho_pcm_at_power(
+    rho_pcm = _lifetime_net_rho_pcm(
         operating_power_frac,
-        rod_worth_pcm=rod_worth,
         boron_ppm=boron_ppm,
         flow_frac=flow_frac,
         rod_frac=rod_frac,
-        rho_excess_dk_k=rho_excess,
         burnup_MWdtU=delta_bu,
+        rho_excess_dk_k=rho_excess,
     )
 
     ctx = {

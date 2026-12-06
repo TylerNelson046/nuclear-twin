@@ -162,7 +162,7 @@ class ReactorProfile:
 def _pwr_profile() -> ReactorProfile:
     """PWR at the Transient defaults: rated power, rods out, critical boron. Eq I.1.1c."""
     from cache.baseline import ensure_baseline_pwr
-    from physics.steady_state import run_pwr
+    from solvers.short_scale import ode_steady_snapshot
     from ui.transient import (
         _electric_mwe,
         _k_eff_from_rho_pcm,
@@ -172,14 +172,14 @@ def _pwr_profile() -> ReactorProfile:
 
     power_frac = cfg.PWR_DEFAULT_POWER_PCT / 100.0
     flow_frac = cfg.PWR_DEFAULT_COOLANT_FLOW_PCT / 100.0
-    snapshot = run_pwr({
-        "power_fraction": power_frac,
-        "control_rod_worth_pcm": 0.0,
-        "boron_ppm": float(cfg.PWR_DEFAULT_BORON_PPM),
-        "coolant_flow_fraction": flow_frac,
-        "burnup_MWd_tU": 0.0,
-        "time_since_scram_s": None,
-    })
+    rod_frac = cfg.PWR_DEFAULT_ROD_INSERTION_PCT / 100.0
+    snap = ode_steady_snapshot(
+        power_frac,
+        B_ppm=float(cfg.PWR_DEFAULT_BORON_PPM),
+        mdot_kg_s=flow_frac * float(cfg.MDOT_RATED),
+        rod_fraction=rod_frac,
+        force_critical=False,
+    )
     T_outlet = _outlet_temp_from_power(power_frac * float(cfg.P_RATED_TH), flow_frac)
     P_net = _electric_mwe(power_frac, flow_frac, T_outlet, cfg.PWR_DEFAULT_ETA_THERMAL)
 
@@ -196,11 +196,9 @@ def _pwr_profile() -> ReactorProfile:
 
     rho_pcm = _net_rho_pcm_at_power(
         power_frac,
-        rod_worth_pcm=0.0,
         boron_ppm=float(cfg.PWR_DEFAULT_BORON_PPM),
         flow_frac=flow_frac,
-        rod_frac=0.0,
-        rho_excess_dk_k=cfg.RHO_EXCESS_BOC_PCM / 1e5,
+        rod_frac=rod_frac,
     )
     return ReactorProfile(
         key=REACTOR_PWR,
@@ -217,7 +215,7 @@ def _pwr_profile() -> ReactorProfile:
         eta_label="Rankine steam cycle",
         capacity_factor=capacity_factor,
         design_life_yr=float(cfg.PWR_LIFETIME_YEARS),
-        peak_temp_C=float(snapshot["fuel_temp_C"]),
+        peak_temp_C=float(snap.T_fuel_C),
         peak_temp_where="average fuel pellet",
         gain_metric="k_eff",
         gain_value=_k_eff_from_rho_pcm(rho_pcm),

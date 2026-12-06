@@ -10,13 +10,10 @@ from typing import Any
 import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
-from scipy.optimize import brentq
-
 from config import (
     ACTIVE_FUEL_HEIGHT_M,
     ALPHA_DOPPLER,
     ALPHA_MOD,  # retained for fallback imports elsewhere
-    BU_EOC,
     CP_COOLANT,
     DNBR_LIMIT,
     FUEL_ASSEMBLIES,
@@ -27,15 +24,12 @@ from config import (
     IDX_TCOOL,
     IDX_TFUEL,
     IDX_XE,
-    K_SM,
     K_XE,
     MDOT_RATED,
     N_FUEL_RODS,
     P_RATED_TH,
     P_RATED_ELEC,
     PRIMARY_PRESSURE_PSIA,
-    RHO_EXCESS_BOC_PCM,
-    RHO_EXCESS_SWING_PCM,
     K_EFF_TRIP,
     ROD_WORTH_TOTAL_PCM,
     SAT_LIQUID_ENTHALPY_KJ_KG,
@@ -44,14 +38,19 @@ from config import (
     TRANSIENT_PLOT_WINDOW_S,
 )
 from models.pwr.kinetics import alpha_doppler_pcm_C, alpha_mod_pcm_C
-from physics.reactivity import (
-    find_critical_boron,
-    find_critical_rod_fraction,
-    reactivity_components_pcm,
+from models.pwr.rods import invert_rod_worth_pcm
+from models.pwr.rods import rod_worth_pcm as rod_s_curve_worth_pcm
+from physics.thermal_hydraulics import clad_outer_surface_temp, dnbr
+from solvers.short_scale import (
+    build_steady_state,
+    find_critical_boron_ppm,
+    find_critical_power_fraction,
+    find_critical_rod_fraction_ode,
+    ode_steady_snapshot,
+    reactivity_components,
+    run_pwr_short,
+    snapshot_from_ode_result,
 )
-from physics.steady_state import run_pwr
-from physics.thermal_hydraulics import clad_outer_surface_temp, dnbr, fuel_centerline_temp
-from solvers.short_scale import build_steady_state, reactivity_components, run_pwr_short
 from ui.info_blurbs import blurb, render_chart_title
 from ui.kpi_card import (
     KPICard,
@@ -500,42 +499,44 @@ def _operating_status(
     return "NORMAL"
 
 
+_PWR_CRIT_SEARCH_MAX: float = 3.0
+
+
 def _net_rho_pcm_at_power(
     power_frac: float,
     *,
-    rod_worth_pcm: float,
     boron_ppm: float,
     flow_frac: float,
     rod_frac: float,
-    rho_excess_dk_k: float,
-    burnup_MWdtU: float = 0.0,
 ) -> float:
-    """Net reactivity [pcm] at a trial thermal power fraction. Eq I.1.1c."""
-    # Do not cap at 1.0 — critical-power search must evaluate >100 % rated.
-    pf = max(0.0, float(power_frac))
-    bu = float(burnup_MWdtU)
-    trial = run_pwr({
-        "power_fraction": pf,
-        "control_rod_worth_pcm": rod_worth_pcm,
-        "boron_ppm": boron_ppm,
-        "coolant_flow_fraction": flow_frac,
-        "burnup_MWd_tU": bu,
-        "time_since_scram_s": None,
-    })
-    xe = -trial["xenon_pcm"] / (K_XE * 1e5)
-    sm = -trial["samarium_pcm"] / (K_SM * 1e5)
-    comps = reactivity_components_pcm(
-        T_fuel_C=trial["fuel_temp_C"],
-        T_mod_C=trial["core_outlet_temp_C"],
-        void_fraction=0.0,
+    """Net reactivity [pcm] at a trial thermal power fraction via ODE snapshot. Eq I.1.1c."""
+    snap = ode_steady_snapshot(
+        max(0.0, float(power_frac)),
         B_ppm=boron_ppm,
-        rod_fraction_inserted=rod_frac,
-        Xe=xe,
-        Sm=sm,
-        burnup_MWdtU=bu,
-        rho_excess_dk_k=rho_excess_dk_k,
+        mdot_kg_s=float(flow_frac) * MDOT_RATED,
+        rod_fraction=rod_frac,
+        force_critical=False,
     )
-    return float(comps["total"])
+    return snap.rho_net_pcm
+
+
+def _find_critical_power_fraction(
+    *,
+    boron_ppm: float,
+    flow_frac: float,
+    rod_frac: float,
+) -> tuple[float, bool]:
+    """
+    Thermal power fraction where ODE net reactivity = 0 (k = 1).
+
+    Thin UI wrapper around ``solvers.short_scale.find_critical_power_fraction``.
+    """
+    return find_critical_power_fraction(
+        B_ppm=float(boron_ppm),
+        flow_frac=float(flow_frac),
+        rod_fraction=float(rod_frac),
+        p_max=_PWR_CRIT_SEARCH_MAX,
+    )
 
 
 def _k_eff_from_rho_pcm(rho_pcm: float) -> float:
@@ -569,56 +570,6 @@ def _criticality_status_from_rho(rho_pcm: float) -> StatusLevel | None:
     if abs(rho_pcm) <= 50.0:
         return StatusLevel.NORMAL
     return None
-
-
-# Upper bound for critical-power search when supercritical at rated (dimensionless power).
-_PWR_CRIT_SEARCH_MAX: float = 3.0
-
-
-def _find_critical_power_fraction(
-    *,
-    rod_worth_pcm: float,
-    boron_ppm: float,
-    flow_frac: float,
-    rod_frac: float,
-    rho_excess_dk_k: float,
-    burnup_MWdtU: float = 0.0,
-) -> tuple[float, bool]:
-    """
-    Thermal power fraction where net reactivity = 0 (k = 1).
-
-    Searches [0, rated] and, if needed, (rated, 300 % rated] when supercritical
-    at rated power.
-
-    Returns:
-        (critical_power_frac, search_capped): fraction [≥ 0]; second flag True when
-        still supercritical at the search ceiling (true critical power is higher).
-    """
-    def _residual(p: float) -> float:
-        return _net_rho_pcm_at_power(
-            p,
-            rod_worth_pcm=rod_worth_pcm,
-            boron_ppm=boron_ppm,
-            flow_frac=flow_frac,
-            rod_frac=rod_frac,
-            rho_excess_dk_k=rho_excess_dk_k,
-            burnup_MWdtU=burnup_MWdtU,
-        )
-
-    rho_at_zero = _residual(0.0)
-    rho_at_rated = _residual(1.0)
-
-    if rho_at_zero <= 0.0:
-        return 0.0, False
-
-    if rho_at_rated <= 0.0:
-        return float(brentq(_residual, 0.0, 1.0, xtol=1e-4)), False
-
-    rho_at_max = _residual(_PWR_CRIT_SEARCH_MAX)
-    if rho_at_max <= 0.0:
-        return float(brentq(_residual, 1.0, _PWR_CRIT_SEARCH_MAX, xtol=1e-4)), False
-
-    return _PWR_CRIT_SEARCH_MAX, True
 
 
 def _sustainable_power_fraction(commanded: float, crit_power_frac: float) -> float:
@@ -744,42 +695,19 @@ def _electrical_snapshot_meta(
     )
 
 
-def invert_rod_s_curve(rod_worth_pcm: float) -> float:
-    """
-    Numerically invert the cosine-integral S-curve to find rod insertion fraction. Eq I.1.1c
-
-    W(f) = ROD_WORTH_TOTAL × [f − sin(2πf) / (2π)]
-    Solves for f ∈ [0, 1] given the current rod worth [pcm].
-
-    Args:
-        rod_worth_pcm: rod reactivity contribution [pcm], ≤ 0 (negative = inserted)
-
-    Returns:
-        f: insertion fraction [0 = fully withdrawn, 1 = fully inserted]
-    """
-    if rod_worth_pcm >= -1e-9:
-        return 0.0
-    magnitude = abs(rod_worth_pcm)
-    if magnitude >= ROD_WORTH_TOTAL_PCM:
-        return 1.0
-
-    def _obj(f: float) -> float:
-        return ROD_WORTH_TOTAL_PCM * (f - math.sin(2.0 * math.pi * f) / (2.0 * math.pi)) - magnitude
-
-    try:
-        return brentq(_obj, 0.0, 1.0, xtol=1e-6)
-    except ValueError:
-        return magnitude / ROD_WORTH_TOTAL_PCM  # linear fallback
+def invert_rod_s_curve(rod_worth_pcm_val: float) -> float:
+    """Invert S-curve rod worth → insertion fraction. Eq I.1.1c (models.pwr.rods)."""
+    return invert_rod_worth_pcm(rod_worth_pcm_val)
 
 
 def render_transient_tab(inputs: dict[str, Any]) -> None:
     """
     Render the Transient tab — live snapshot KPIs plus auto-run 300 s kinetics charts.
 
-    Snapshot KPIs recompute on every slider interaction via ``run_pwr()``. The 300 s
-    short-scale ODE re-runs automatically when ODE-relevant sliders change (same live
-    pattern as the MSR transient tab). Safety-scenario buttons still load precomputed
-    solutions and take precedence until the next slider change.
+    Snapshot KPIs come from the ODE twin only (``ode_steady_snapshot`` / end-of-transient
+    ``reactivity_components``). The 300 s short-scale ODE re-runs when ODE-relevant
+    sliders change. Safety-scenario buttons load precomputed solutions and take
+    precedence until the next slider change.
 
     Args:
         inputs: Sidebar snapshot — keys: power_pct, rod_insertion_pct, boron_ppm, coolant_flow_pct.
@@ -788,98 +716,108 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         st.info("Select PWR reactor and Transient view in the sidebar.")
         return
 
-    # ── Convert sidebar inputs to run_pwr() format ──────────────────────────
     power_frac: float = inputs["power_pct"] / 100.0
-    # rod_insertion_pct is the direct 0-100 % slider (rods in from top).
-    # Compute rod_frac and S-curve worth from it. Eq I.1.1c
     rod_insertion_pct: float = float(inputs.get("rod_insertion_pct", 0.0))
     rod_frac: float = rod_insertion_pct / 100.0
-    # W(f) = ROD_WORTH_TOTAL × [f − sin(2πf)/(2π)] ; negative → absorbers remove reactivity
-    rod_worth_pcm: float = -(ROD_WORTH_TOTAL_PCM
-                              * (rod_frac - math.sin(2.0 * math.pi * rod_frac) / (2.0 * math.pi)))
+    rod_worth_pcm: float = rod_s_curve_worth_pcm(rod_frac)
     boron_ppm: float = float(inputs["boron_ppm"])
     flow_frac: float = inputs["coolant_flow_pct"] / 100.0
     eta_thermal: float = float(inputs.get("eta_thermal", 0.33))
+    mdot = flow_frac * MDOT_RATED
 
-    result = run_pwr({
-        "power_fraction":       power_frac,
-        "control_rod_worth_pcm": rod_worth_pcm,
-        "boron_ppm":            boron_ppm,
-        "coolant_flow_fraction": flow_frac,
-        "burnup_MWd_tU":        0.0,
-        "time_since_scram_s":   None,
-    })
+    # Load pending scenario before KPIs so tiles share the ODE trajectory.
+    _pending = st.session_state.get("pending_scenario")
+    if _pending:
+        _sc = SCENARIOS[_pending]
+        try:
+            _sc_t0 = time.perf_counter()
+            _sc_entry = get_cached_scenario(_pending, st.session_state)
+            _sc_elapsed_ms = (time.perf_counter() - _sc_t0) * 1000.0
+            _sc_meta_base = scenario_run_meta(_sc_entry, _sc)
+            _sc_inputs = {
+                "power_pct": st.session_state.get("power_pct", 100),
+                "rod_insertion_pct": 0,
+                "boron_ppm": st.session_state.get("pwr_boron_ppm", 1200),
+                "coolant_flow_pct": st.session_state.get("coolant_flow_pct", 100),
+            }
+            st.session_state["last_transient_sol"] = _sc_entry.sol
+            st.session_state["last_transient_inputs"] = _sc_inputs
+            st.session_state["last_transient_ode_fp"] = _ode_input_fingerprint(_sc_inputs)
+            st.session_state["last_transient_meta"] = {
+                **_sc_meta_base,
+                "elapsed_ms": _sc_elapsed_ms,
+                "timestamp": datetime.datetime.now().strftime("%H:%M:%S"),
+            }
+            _set_active_scenario(_pending)
+            st.session_state["pending_scenario"] = None
+            _cache_note = " (cached)" if _sc_entry.from_cache else ""
+            st.success(
+                f"Scenario '{_scenario_label(_sc)}' loaded in {_sc_elapsed_ms:.0f} ms{_cache_note} "
+                f"({_sc.duration_s:.0f} s simulation window)"
+            )
+        except RuntimeError as _sc_exc:
+            st.error(f"Scenario load failed: {_sc_exc}")
+            st.session_state["pending_scenario"] = None
 
-    # k_eff and rho_pcm are derived below from the unified reactivity_components_pcm() path.
-    # run_pwr() supplies thermal-hydraulics at the commanded power setpoint.
-    T_fuel_avg: float = result["fuel_temp_C"]         # fuel average temp [°C]
-    T_outlet: float   = result["core_outlet_temp_C"]  # coolant outlet [°C]
-    delta_T: float    = result["core_delta_T_C"]       # core ΔT [°C]
-
-    # Coolant average temperature: midpoint between inlet and outlet
-    T_cool_avg: float = T_outlet - delta_T / 2.0
-
-    # Linear heat rate at commanded power — used for temperature-stack KPIs.
+    # ODE-equilibrium snapshot at commanded sliders (single criticality mechanism).
+    snap = ode_steady_snapshot(
+        power_frac,
+        B_ppm=boron_ppm,
+        mdot_kg_s=mdot,
+        rod_fraction=rod_frac,
+        force_critical=False,
+    )
+    T_fuel_avg = snap.T_fuel_C
+    T_outlet = snap.T_cool_C
+    delta_T = T_outlet - float(T_INLET)
+    T_cool_avg = T_outlet - delta_T / 2.0
     q_linear_kW_m: float = power_frac * _Q_LINEAR_RATED_KW_M
-
-    # Cladding outer surface temperature: T_coolant + q'/(2π·r_clad_out·h_film). Eq I.1.4
-    # Uses T_outlet (exit elevation) as the bounding local coolant temperature.
-    # ΔT_film ≈ 15°C at full power; margin to T_sat ≈ 0°C is normal (subcooled nucleate boiling).
     T_clad: float = clad_outer_surface_temp(q_linear_kW_m, T_outlet).value
 
-    # Xe/Sm number densities from run_pwr() equilibrium pcm values. Eq I.1.5c, I.1.6c
-    # rho_Xe [pcm] = -K_XE × Xe × 1e5  →  Xe = -rho_Xe_pcm / (K_XE × 1e5)
-    Xe_density: float = -result["xenon_pcm"] / (K_XE * 1e5)
-    Sm_density: float = -result["samarium_pcm"] / (K_SM * 1e5)
-
-    # Physical fuel excess reactivity — single source of truth for ALL reactivity displays.
-    # Eq I.2.4: excess = RHO_EXCESS_BOC_PCM − RHO_EXCESS_SWING_PCM × (BU / BU_EOC).
-    # The transient tab operates at burnup=0 (snapshot), so excess = BOC value (3200 pcm).
-    # NOTE: do NOT use rho_bias from build_steady_state() here — that is a mathematical
-    # trick that makes the ODE start exactly critical; as rho_excess_dk_k it absorbs all
-    # feedback terms and reduces comps["total"] to rods_pcm only, hiding boron subcriticality.
-    _snap_burnup_MWdtU: float = 0.0  # transient tab is always a BOC snapshot
-    rho_excess_dk_k: float = (
-        RHO_EXCESS_BOC_PCM - RHO_EXCESS_SWING_PCM * (_snap_burnup_MWdtU / BU_EOC)
-    ) / 1e5
-
-    # Operating power = critical power (k = 1) up to rated; rises as boron drops.
-    crit_power_frac, _crit_search_capped = _find_critical_power_fraction(
-        rod_worth_pcm=rod_worth_pcm,
-        boron_ppm=boron_ppm,
+    crit_power_frac, _crit_search_capped = find_critical_power_fraction(
+        B_ppm=boron_ppm,
         flow_frac=flow_frac,
-        rod_frac=rod_frac,
-        rho_excess_dk_k=rho_excess_dk_k,
+        rod_fraction=rod_frac,
     )
     operating_power_frac, _supercritical = _operating_power_fraction(
         power_frac, crit_power_frac,
     )
 
-    # Reactivity budget at the commanded power setpoint — ledger, k-eff, and net-ρ KPIs.
-    comps: dict[str, float] = reactivity_components_pcm(
-        T_fuel_C=T_fuel_avg,
-        T_mod_C=T_outlet,
-        void_fraction=0.0,
-        B_ppm=boron_ppm,
-        rod_fraction_inserted=rod_frac,
-        Xe=Xe_density,
-        Sm=Sm_density,
-        burnup_MWdtU=0.0,
-        rho_excess_dk_k=rho_excess_dk_k,
+    # Prefer end-of-transient ODE comps when a scenario (or live solve) is active.
+    _meta_ts = st.session_state.get("last_transient_meta")
+    _sol_ts = st.session_state.get("last_transient_sol")
+    _use_sol_kpis = (
+        _sol_ts is not None
+        and _meta_ts is not None
+        and _active_scenario() is not None
     )
+    if _use_sol_kpis:
+        comps_dk = snapshot_from_ode_result(
+            _sol_ts,
+            rho_bias=float(_meta_ts["rho_bias"]),
+            B_ppm=float(_meta_ts.get("B_ppm", boron_ppm)),
+            rho_ext_func=_meta_ts.get("rho_ext_func"),
+            boron_func=_meta_ts.get("boron_func"),
+            t_idx=-1,
+        )
+        comps = {k: float(v) * 1e5 for k, v in comps_dk.items()}
+        T_fuel_avg = float(_sol_ts.y[IDX_TFUEL, -1])
+        T_outlet = float(_sol_ts.y[IDX_TCOOL, -1])
+        delta_T = T_outlet - float(T_INLET)
+        T_cool_avg = T_outlet - delta_T / 2.0
+    else:
+        comps = snap.comps_pcm()
 
-    # KPI criticality at commanded power — must match the reactivity ledger total.
-    # Electrical uses sustainable (operating) power; DNBR uses critical-power thermal state.
     rho_pcm: float = float(comps["total"])
     k_eff: float = _k_eff_from_rho_pcm(rho_pcm)
     _crit_kpi_status: StatusLevel | None = _criticality_status_from_rho(rho_pcm)
 
-    # Ledger invariant: every displayed bar must sum to the displayed net reactivity.
+    # Ledger invariant (ODE key set — same as waterfall): bars sum to total within 1 pcm.
     _ledger_keys = (
-        "fuel_temp", "mod_temp", "void", "boron", "control_rods",
-        "xenon", "samarium", "burnup", "excess",
+        "doppler", "moderator", "void", "boron", "external",
+        "xenon", "samarium", "bias",
     )
-    _ledger_gap = abs(sum(comps[k] for k in _ledger_keys) - comps["total"])
+    _ledger_gap = abs(sum(comps.get(k, 0.0) for k in _ledger_keys) - comps["total"])
     if _ledger_gap > 1.0:
         st.error(
             f"⚠ Reactivity ledger consistency FAILED: "
@@ -891,17 +829,10 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     T_outlet_kpi: float = _outlet_temp_from_power(_thermal_W_kpi, flow_frac)
     mwe: float = _electric_mwe(operating_power_frac, flow_frac, T_outlet_kpi, eta_thermal)
 
-    # Fuel centerline temperature. Eq I.1.4a
+    # Fuel centerline is not part of the ODE thermal node (pellet-average only).
+    # Never swallow a missing model — always show an explicit "not modelled" tile.
     T_centerline: float | None = None
-    try:
-        tc_res = fuel_centerline_temp(q_linear_kW_m, T_cool_avg)
-        T_centerline = tc_res.value
-    except (NotImplementedError, ZeroDivisionError, Exception):
-        pass
 
-    # DNBR — W-3 at critical-power thermal state (k = 1), so margin tracks boron
-    # alongside k-eff / net-ρ. When supercritical, critical power exceeds command.
-    _dnbr_power_frac = crit_power_frac
     _dnbr_T_outlet = _outlet_temp_from_power(
         crit_power_frac * float(P_RATED_TH), flow_frac,
     )
@@ -935,7 +866,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         raw = dnbr_res.value
         dnbr_value = raw if math.isfinite(raw) else None
     except (NotImplementedError, ZeroDivisionError, ValueError):
-        pass
+        dnbr_value = None
 
     # ─────────────────────────────────────────────────────────────────────────
     # SECTION 1 — KPI strip
@@ -991,27 +922,17 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     else:
         kpi_cards.append(make_dnbr_card(dnbr_value, display_max=4.0, description=_dnbr_desc))
 
-    B_crit, _crit_status = find_critical_boron(
-        T_fuel_C=T_fuel_avg,
-        T_mod_C=T_outlet,
-        void_fraction=0.0,
-        rod_fraction_inserted=rod_frac,
-        Xe=Xe_density,
-        Sm=Sm_density,
-        burnup_MWdtU=0.0,
-        rho_excess_dk_k=rho_excess_dk_k,
+    B_crit, _crit_status = find_critical_boron_ppm(
+        power_frac,
+        flow_frac=flow_frac,
+        rod_fraction=rod_frac,
     )
     _rod_crit_for_k1: float | None = None
     if B_crit is None and _crit_status == "infeasible_supercritical":
-        _rod_crit_for_k1, _ = find_critical_rod_fraction(
-            T_fuel_C=T_fuel_avg,
-            T_mod_C=T_outlet,
-            void_fraction=0.0,
+        _rod_crit_for_k1, _ = find_critical_rod_fraction_ode(
+            power_frac,
             B_ppm=boron_ppm,
-            Xe=Xe_density,
-            Sm=Sm_density,
-            burnup_MWdtU=0.0,
-            rho_excess_dk_k=rho_excess_dk_k,
+            flow_frac=flow_frac,
         )
     kpi_cards.append(
         make_boron_for_k1_card(
@@ -1034,21 +955,24 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     with left_col:
         render_chart_title("Temperature stack", "temperature_stack")
         temp_cards: list[KPICard] = []
-        if T_centerline is not None:
-            temp_cards.append(make_fuel_temp_card(T_centerline))
-        else:
-            temp_cards.append(
-                KPICard(
-                    "Fuel Temperature (Center)",
-                    T_fuel_avg,
-                    "°C",
-                    limit=FUEL_CENTERLINE_TEMP_LIMIT_C,
-                    warning_threshold=FUEL_CENTERLINE_TEMP_LIMIT_C * 0.9,
-                    direction="lower_is_safer",
-                    description="Centerline unavailable — fuel average shown",
-                    help_key="t_fuel_centerline",
-                )
+        temp_cards.append(
+            KPICard(
+                "Fuel Temperature (Center)",
+                0.0,
+                "°C",
+                limit=FUEL_CENTERLINE_TEMP_LIMIT_C,
+                warning_threshold=FUEL_CENTERLINE_TEMP_LIMIT_C * 0.9,
+                direction="lower_is_safer",
+                description=(
+                    "Not modelled — ODE thermal node is pellet-average only "
+                    "(Eq I.1.4a); radial centerline conduction is not in the twin."
+                ),
+                help_key="t_fuel_centerline",
+                show_margin_bar=False,
+                value_override="not modelled",
+                status_override=StatusLevel.NORMAL,
             )
+        )
         temp_cards.append(
             KPICard(
                 "Fuel Average Temp",
@@ -1104,9 +1028,9 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
 
     with right_col:
         render_chart_title("Reactivity ledger", "reactivity_chart")
-        _comp_labels = ["Doppler", "Mod Temp", "Boron", "Ctrl Rods", "Xenon", "Samarium", "Excess"]
-        _comp_keys   = ["fuel_temp", "mod_temp", "boron", "control_rods", "xenon", "samarium", "excess"]
-        _comp_values = [comps[k] for k in _comp_keys]
+        _comp_labels = ["Doppler", "Mod Temp", "Boron", "Ctrl Rods", "Xenon", "Samarium", "Excess/Bias"]
+        _comp_keys   = ["doppler", "moderator", "boron", "external", "xenon", "samarium", "bias"]
+        _comp_values = [float(comps.get(k, 0.0)) for k in _comp_keys]
         _bar_colors  = [_COL_CYAN if v <= 0 else _COL_NORMAL for v in _comp_values]
 
         fig = go.Figure(go.Bar(
@@ -1138,21 +1062,9 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     # ─────────────────────────────────────────────────────────────────────────
     render_chart_title("Reactivity coefficients", "coefficients_section")
 
-    # Live α_D at current fuel temperature (state-dependent; -2.8 pcm/°C at reference state)
+    # Live α_D / MTC from the ODE kinetics helpers (same path as the twin).
     alpha_D_pcm_C = float(alpha_doppler_pcm_C(T_fuel_avg))
-
-    # MTC: finite-difference ∂ρ_mod/∂T_cool at ΔT = 1 °C
-    comps_p1 = reactivity_components_pcm(
-        T_fuel_C=T_fuel_avg,
-        T_mod_C=T_outlet + 1.0,
-        void_fraction=0.0,
-        B_ppm=boron_ppm,
-        rod_fraction_inserted=rod_frac,
-        Xe=Xe_density,
-        Sm=Sm_density,
-        burnup_MWdtU=0.0,
-    )
-    mtc_pcm_C = comps_p1["mod_temp"] - comps["mod_temp"]
+    mtc_pcm_C = float(alpha_mod_pcm_C(boron_ppm, T_mod_C=T_outlet))
 
     if rod_insertion_pct < 0.01:
         rod_diff_worth = 0.0
@@ -1221,44 +1133,10 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
 
     # ─────────────────────────────────────────────────────────────────────────
     # SECTION 4 — Transient charts (auto-run on slider change, MSR-style)
-    # Safety scenarios load first when queued; otherwise re-solve when ODE inputs
-    # change. ~50 ms Radau solve — cheap enough to refresh live with the sliders.
+    # Scenarios are loaded at the top of this tab (before KPIs). Here: re-solve
+    # the 300 s ODE when slider inputs change and no scenario is active.
     # ─────────────────────────────────────────────────────────────────────────
-    # _apply_scenario() (on_click) sets "pending_scenario" before the rerun.
-    # Loads pre-computed solution from cache — scenarios use fixed HFP presets.
-    _pending = st.session_state.get("pending_scenario")
-    if _pending:
-        _sc = SCENARIOS[_pending]
-        try:
-            _sc_t0 = time.perf_counter()
-            _sc_entry = get_cached_scenario(_pending, st.session_state)
-            _sc_elapsed_ms = (time.perf_counter() - _sc_t0) * 1000.0
-            _sc_meta_base = scenario_run_meta(_sc_entry, _sc)
-            _sc_inputs = {
-                "power_pct": st.session_state.get("power_pct", 100),
-                "rod_insertion_pct": 0,
-                "boron_ppm": st.session_state.get("pwr_boron_ppm", 1200),
-                "coolant_flow_pct": st.session_state.get("coolant_flow_pct", 100),
-            }
-            st.session_state["last_transient_sol"] = _sc_entry.sol
-            st.session_state["last_transient_inputs"] = _sc_inputs
-            st.session_state["last_transient_ode_fp"] = _ode_input_fingerprint(_sc_inputs)
-            st.session_state["last_transient_meta"] = {
-                **_sc_meta_base,
-                "elapsed_ms": _sc_elapsed_ms,
-                "timestamp": datetime.datetime.now().strftime("%H:%M:%S"),
-            }
-            _set_active_scenario(_pending)
-            st.session_state["pending_scenario"] = None
-            _cache_note = " (cached)" if _sc_entry.from_cache else ""
-            st.success(
-                f"Scenario '{_scenario_label(_sc)}' loaded in {_sc_elapsed_ms:.0f} ms{_cache_note} "
-                f"({_sc.duration_s:.0f} s simulation window)"
-            )
-        except RuntimeError as _sc_exc:
-            st.error(f"Scenario load failed: {_sc_exc}")
-            st.session_state["pending_scenario"] = None
-    else:
+    if _active_scenario() is None:
         _fp = _ode_input_fingerprint(inputs)
         _need_run = (
             st.session_state.get("last_transient_sol") is None
@@ -1399,8 +1277,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
 
         # Integral S-curve: worth vs insertion — 0% → 0 pcm; 100% → −ROD_WORTH_TOTAL_PCM
         _f_arr = np.linspace(0.0, 1.0, 101)
-        _w_arr = -(float(ROD_WORTH_TOTAL_PCM)
-                   * (_f_arr - np.sin(2.0 * np.pi * _f_arr) / (2.0 * np.pi)))
+        _w_arr = np.array([rod_s_curve_worth_pcm(float(f)) for f in _f_arr])
         fig_sc = go.Figure()
         fig_sc.add_trace(go.Scatter(
             x=_f_arr * 100.0, y=_w_arr,
