@@ -13,6 +13,7 @@ pytest.importorskip("streamlit.testing.v1")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 import config as c  # noqa: E402
+from conftest import make_app_test  # noqa: E402
 from ui.reactor_comparison import (  # noqa: E402
     COMPARISON_ORDER,
     REACTOR_COLORS,
@@ -161,7 +162,7 @@ def test_page_is_pinned_to_the_defaults_not_the_sliders():
     leaked in, two readers looking at "the comparison" would not be looking at the same
     thing. Session state is loaded with off-default values and the result must be unchanged.
     """
-    at = AppTest.from_file("app.py", default_timeout=600)
+    at = make_app_test(default_timeout=600)
     at.session_state["app_view"] = REACTOR_COMPARE
     at.session_state["active_reactor"] = REACTOR_COMPARE
     # Every operating slider dragged well off its default.
@@ -322,7 +323,7 @@ def test_note_and_table_quote_the_same_lifetime_figure(profiles):
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _compare_page() -> AppTest:
-    at = AppTest.from_file("app.py", default_timeout=600)
+    at = make_app_test(default_timeout=600)
     at.session_state["app_view"] = REACTOR_COMPARE
     at.session_state["active_reactor"] = REACTOR_COMPARE
     at.run()
@@ -365,14 +366,14 @@ def test_comparison_page_states_which_figures_are_hypothetical():
 def test_comparison_is_reachable_from_the_sidebar_and_the_homepage():
     assert REACTOR_COMPARE in REACTOR_OPTIONS
 
-    at = AppTest.from_file("app.py", default_timeout=600)
+    at = make_app_test(default_timeout=600)
     at.run()                                   # homepage
     assert not at.exception
     assert any(b.key == "home_open_compare" for b in at.button), "no homepage entry point"
 
 
 def test_homepage_button_opens_the_comparison():
-    at = AppTest.from_file("app.py", default_timeout=600)
+    at = make_app_test(default_timeout=600)
     at.run()
     at.button(key="home_open_compare").click().run()
     assert not at.exception
@@ -389,7 +390,7 @@ def test_reactor_pages_still_render_with_the_new_nav_option():
         REACTOR_HELION: "Helion Field-Reversed Configuration",
     }
     for reactor, title in expected.items():
-        at = AppTest.from_file("app.py", default_timeout=600)
+        at = make_app_test(default_timeout=600)
         at.session_state["app_view"] = reactor
         at.session_state["active_reactor"] = reactor
         at.run()

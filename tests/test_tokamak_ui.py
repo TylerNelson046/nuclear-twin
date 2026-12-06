@@ -8,6 +8,7 @@ pytest.importorskip("streamlit.testing.v1")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 import config as c  # noqa: E402
+from conftest import make_app_test  # noqa: E402
 from ui.reactor_selector import REACTOR_TOKAMAK  # noqa: E402
 
 _TITLE = "Tokamak — Magnetic-Confinement Fusion"
@@ -21,7 +22,7 @@ _LIFETIME_VIEWS = [
 
 
 def _run(**session) -> AppTest:
-    at = AppTest.from_file("app.py", default_timeout=240)
+    at = make_app_test(default_timeout=240)
     at.session_state["app_view"] = REACTOR_TOKAMAK
     at.session_state["active_reactor"] = REACTOR_TOKAMAK
     for k, v in session.items():

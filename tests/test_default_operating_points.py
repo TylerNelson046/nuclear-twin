@@ -13,6 +13,7 @@ pytest.importorskip("streamlit.testing.v1")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 import config as c  # noqa: E402
+from conftest import make_app_test  # noqa: E402
 from physics.tokamak import plant  # noqa: E402
 from physics.tokamak.machines import get_machine  # noqa: E402
 from solvers.tokamak_short import TokamakDrivers, solve_operating_point  # noqa: E402
@@ -292,7 +293,7 @@ _TOK_STATES = [
 
 
 def _run(reactor: str, **session) -> AppTest:
-    at = AppTest.from_file("app.py", default_timeout=300)
+    at = make_app_test(default_timeout=300)
     at.session_state["app_view"] = reactor
     at.session_state["active_reactor"] = reactor
     for k, v in session.items():

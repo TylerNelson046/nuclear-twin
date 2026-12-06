@@ -16,6 +16,7 @@ import pytest
 pytest.importorskip("streamlit.testing.v1")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
+from conftest import make_app_test  # noqa: E402
 from ui.equations_guide import (  # noqa: E402
     REACTOR_EQUATIONS,
     SPEC_SOURCES,
@@ -310,7 +311,7 @@ def test_how_to_use_covers_all_four_reactors():
 # ── Rendering ────────────────────────────────────────────────────────────────
 
 def _home() -> AppTest:
-    at = AppTest.from_file("app.py", default_timeout=240)
+    at = make_app_test(default_timeout=240)
     at.session_state["app_view"] = "home"
     at.run()
     return at

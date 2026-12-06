@@ -7,10 +7,11 @@ pytest.importorskip("streamlit.testing.v1")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 import config as c  # noqa: E402
+from conftest import make_app_test  # noqa: E402
 
 
 def _run(**session) -> AppTest:
-    at = AppTest.from_file("app.py", default_timeout=240)
+    at = make_app_test(default_timeout=240)
     at.session_state["app_view"] = "MSR"
     at.session_state["active_reactor"] = "MSR"
     for k, v in session.items():
@@ -62,7 +63,7 @@ def test_msr_lifetime_compare_not_available():
 def test_pwr_and_helion_still_render():
     """Selector change must not break the existing reactor sections."""
     for reactor in ("PWR", "Helion"):
-        at = AppTest.from_file("app.py", default_timeout=240)
+        at = make_app_test(default_timeout=240)
         at.session_state["app_view"] = reactor
         at.session_state["active_reactor"] = reactor
         at.run()

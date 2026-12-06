@@ -1,8 +1,15 @@
-numpy>=1.26
-scipy>=1.11
-streamlit>=1.30
-plotly>=5.18
-SQLAlchemy>=2.0
-pytest>=7.4
-pydantic>=2.0
-h5py>=3.10
+# NUCLEARTWIN — pinned install manifest (Phase 0)
+# Verified under: Python 3.14 / numpy 2.4.6 / streamlit 1.57.0 (2026-12-06)
+# Install: pip install -r requirements.txt
+#
+# numpy>=2.0 is required: live code calls np.trapezoid (removed/renamed path
+# from older numpy). SQLAlchemy was listed previously but never imported — removed.
+
+numpy>=2.0,<3
+scipy>=1.11,<2
+streamlit>=1.57,<1.58
+plotly>=5.18,<7
+pandas>=2.0,<4
+pytest>=7.4,<10
+pydantic>=2.0,<3
+h5py>=3.10,<4
