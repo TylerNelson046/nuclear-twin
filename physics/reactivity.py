@@ -78,13 +78,7 @@ def _rod_worth_s_curve_pcm(rod_fraction: float) -> float:
     """
     Control-rod reactivity via cosine-integral (S-curve) worth model. Eq I.1.1c
 
-    W(f) = W_total · [f − sin(2π·f) / (2π)]   f ∈ [0, 1]
-
-    f = 0 (fully withdrawn) → 0 pcm contribution.
-    f = 1 (fully inserted)  → −ROD_WORTH_TOTAL_PCM (maximum absorption).
-    Differential worth peaks at f = 0.5 (mid-core, highest neutron importance).
-
-    APPROXIMATION: cosine flux shape assumed uniform; real worth curve is asymmetric.
+    Display helper — delegates to models.pwr.rods (single physics implementation).
 
     Args:
         rod_fraction: insertion fraction [0 = fully withdrawn, 1 = fully inserted]
@@ -92,9 +86,9 @@ def _rod_worth_s_curve_pcm(rod_fraction: float) -> float:
     Returns:
         rho_rods: rod reactivity contribution [pcm], ≤ 0 (absorbers remove reactivity)
     """
-    f = float(max(0.0, min(1.0, rod_fraction)))
-    w_magnitude = ROD_WORTH_TOTAL_PCM * (f - math.sin(2.0 * math.pi * f) / (2.0 * math.pi))
-    return -w_magnitude  # negative: insertion removes reactivity
+    from models.pwr.rods import rod_worth_pcm
+
+    return rod_worth_pcm(rod_fraction)
 
 
 def _boron_reactivity_pcm(B_ppm: float) -> float:

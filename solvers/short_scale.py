@@ -7,10 +7,12 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Callable
 
 import numpy as np
 from scipy.integrate import solve_ivp
+from scipy.optimize import brentq
 
 from config import (
     ALPHA_VOID,
@@ -39,6 +41,7 @@ from config import (
     SAT_TEMP_PRIMARY_C,
 )
 from models.pwr import kinetics, samarium, thermal, xenon
+from models.pwr.rods import rod_worth_dk_k
 
 # Self-consistently calibrate _RHO_EXCESS_DK_K so rho_net = 0 at the BOC/HFP reference:
 # full power, all rods out, equilibrium Xe/Sm, B = B_REF (1200 ppm).
@@ -579,3 +582,294 @@ def run_pwr_short_load_follow_profile(
             f"PWR load-follow integration failed at t={sol.t[-1]:.1f}s: {sol.message}"
         )
     return sol
+
+
+# ---------------------------------------------------------------------------
+# ODE steady snapshot — single source of truth for PWR KPIs (Refinement Phase 2)
+# ---------------------------------------------------------------------------
+
+def reactivity_from_state(
+    y: np.ndarray,
+    *,
+    B_ppm: float,
+    rho_ext: float,
+    rho_bias: float,
+) -> dict[str, float]:
+    """
+    Single-point reactivity budget matching the ODE RHS / reactivity_components. Eq I.1.1c
+
+    Args:
+        y: length-13 PWR state vector
+        B_ppm: soluble boron concentration [ppm]
+        rho_ext: external (rod) reactivity [dk/k]
+        rho_bias: criticality bias used with this state [dk/k]
+
+    Returns:
+        dict of scalars [dk/k]: external, doppler, moderator, xenon, samarium, boron,
+        void, excess, bias, total.  'bias' = rho_bias + _RHO_EXCESS_DK_K (waterfall key);
+        'total' excludes the raw 'excess' key (same convention as reactivity_components).
+    """
+    if len(y) != PWR_STATE_LEN:
+        raise ValueError(f"y must have length {PWR_STATE_LEN}, got {len(y)}")
+
+    T_fuel = float(y[IDX_TFUEL])
+    T_cool = float(y[IDX_TCOOL])
+    Xe = float(y[IDX_XE])
+    Sm = float(y[IDX_SM])
+    B = float(B_ppm)
+    rho_ext_f = float(rho_ext)
+    rho_bias_f = float(rho_bias)
+
+    doppler = float(kinetics.doppler_feedback(T_fuel))
+    moderator = float(kinetics.moderator_feedback(T_cool, B_ppm=B))
+    xe = float(xenon.xenon_reactivity(Xe))
+    sm = float(samarium.samarium_reactivity(Sm))
+    boron = float(kinetics.boron_reactivity(B))
+
+    if T_cool >= SAT_TEMP_PRIMARY_C:
+        void_pct = min(
+            100.0,
+            CP_COOLANT * (T_cool - SAT_TEMP_PRIMARY_C) / (LATENT_HEAT_KJ_KG * 1000.0) * 100.0,
+        )
+    else:
+        void_pct = 0.0
+    void_arr = float(ALPHA_VOID * void_pct)
+
+    excess = float(_RHO_EXCESS_DK_K)
+    bias_combined = rho_bias_f + excess
+    total = rho_ext_f + doppler + moderator + xe + sm + boron + void_arr + bias_combined
+    return {
+        "external": rho_ext_f,
+        "doppler": doppler,
+        "moderator": moderator,
+        "xenon": xe,
+        "samarium": sm,
+        "boron": boron,
+        "void": void_arr,
+        "excess": excess,
+        "bias": bias_combined,
+        "total": total,
+    }
+
+
+@dataclass(frozen=True)
+class OdeSteadySnapshot:
+    """ODE-equilibrium PWR snapshot for KPIs / critical searches (no solve_ivp)."""
+
+    y0: np.ndarray
+    rho_bias: float
+    power_fraction: float
+    B_ppm: float
+    mdot_kg_s: float
+    rod_fraction: float
+    rho_ext: float
+    comps: dict[str, float]
+    force_critical: bool
+
+    @property
+    def rho_net_dk_k(self) -> float:
+        return float(self.comps["total"])
+
+    @property
+    def rho_net_pcm(self) -> float:
+        return self.rho_net_dk_k * 1e5
+
+    @property
+    def k_eff(self) -> float:
+        rho = self.rho_net_dk_k
+        if rho >= 1.0:
+            return 1e6
+        return 1.0 / (1.0 - rho)
+
+    @property
+    def T_fuel_C(self) -> float:
+        return float(self.y0[IDX_TFUEL])
+
+    @property
+    def T_cool_C(self) -> float:
+        return float(self.y0[IDX_TCOOL])
+
+    @property
+    def Xe(self) -> float:
+        return float(self.y0[IDX_XE])
+
+    @property
+    def Sm(self) -> float:
+        return float(self.y0[IDX_SM])
+
+    def comps_pcm(self) -> dict[str, float]:
+        """Per-component reactivity [pcm] for ledger / waterfall display."""
+        return {k: float(v) * 1e5 for k, v in self.comps.items()}
+
+
+def ode_steady_snapshot(
+    power_fraction: float,
+    *,
+    B_ppm: float = B_REF,
+    mdot_kg_s: float = MDOT_RATED,
+    rod_fraction: float = 0.0,
+    force_critical: bool = False,
+) -> OdeSteadySnapshot:
+    """
+    Build an ODE-consistent steady snapshot at the given operating point.
+
+    Uses build_steady_state (algebraic equilibrium of the 13-state twin) plus the
+    same reactivity assembly as the ODE RHS. No solve_ivp.
+
+    Args:
+        power_fraction: thermal power / rated [dimensionless]
+        B_ppm: soluble boron [ppm]
+        mdot_kg_s: coolant mass flow [kg/s]
+        rod_fraction: control-rod insertion fraction [0–1]
+        force_critical: passed to build_steady_state (False → physical net ρ)
+
+    Returns:
+        OdeSteadySnapshot with y0, bias, comps, and derived k_eff / temps.
+    """
+    pf = max(0.0, float(power_fraction))
+    y0, rho_bias = build_steady_state(
+        pf, B_ppm=float(B_ppm), mdot_kg_s=float(mdot_kg_s), force_critical=force_critical,
+    )
+    rho_ext = rod_worth_dk_k(float(rod_fraction))
+    comps = reactivity_from_state(
+        y0, B_ppm=float(B_ppm), rho_ext=rho_ext, rho_bias=rho_bias,
+    )
+    return OdeSteadySnapshot(
+        y0=y0,
+        rho_bias=rho_bias,
+        power_fraction=pf,
+        B_ppm=float(B_ppm),
+        mdot_kg_s=float(mdot_kg_s),
+        rod_fraction=float(max(0.0, min(1.0, rod_fraction))),
+        rho_ext=rho_ext,
+        comps=comps,
+        force_critical=force_critical,
+    )
+
+
+_PWR_CRIT_SEARCH_MAX: float = 3.0
+
+
+def find_critical_power_fraction(
+    *,
+    B_ppm: float,
+    flow_frac: float,
+    rod_fraction: float,
+    p_max: float = _PWR_CRIT_SEARCH_MAX,
+) -> tuple[float, bool]:
+    """
+    Thermal power fraction where ODE net reactivity = 0 (k = 1).
+
+    Args:
+        B_ppm: soluble boron [ppm]
+        flow_frac: coolant flow / rated [dimensionless]
+        rod_fraction: rod insertion fraction [0–1]
+        p_max: upper search bound [dimensionless power]
+
+    Returns:
+        (p_crit, capped): power fraction at ρ_net=0; capped=True if still supercritical at p_max
+    """
+    mdot = float(flow_frac) * MDOT_RATED
+
+    def residual(p: float) -> float:
+        return ode_steady_snapshot(
+            p, B_ppm=B_ppm, mdot_kg_s=mdot, rod_fraction=rod_fraction, force_critical=False,
+        ).rho_net_pcm
+
+    rho_at_zero = residual(0.0)
+    rho_at_rated = residual(1.0)
+
+    if rho_at_zero <= 0.0:
+        return 0.0, False
+    if rho_at_rated <= 0.0:
+        return float(brentq(residual, 0.0, 1.0, xtol=1e-4)), False
+
+    rho_at_max = residual(p_max)
+    if rho_at_max <= 0.0:
+        return float(brentq(residual, 1.0, p_max, xtol=1e-4)), False
+    return float(p_max), True
+
+
+def find_critical_boron_ppm(
+    power_fraction: float,
+    *,
+    flow_frac: float,
+    rod_fraction: float,
+    B_lo: float = 0.0,
+    B_hi: float = 2000.0,
+) -> tuple[float | None, str]:
+    """
+    Critical boron [ppm] at fixed power / rods / flow via ODE snapshot ρ_net = 0.
+
+    Returns:
+        (B_crit, status) with status in {ok, infeasible_subcritical, infeasible_supercritical}
+    """
+    mdot = float(flow_frac) * MDOT_RATED
+    pf = float(power_fraction)
+
+    def residual(B: float) -> float:
+        return ode_steady_snapshot(
+            pf, B_ppm=B, mdot_kg_s=mdot, rod_fraction=rod_fraction, force_critical=False,
+        ).rho_net_pcm
+
+    r_lo = residual(B_lo)
+    r_hi = residual(B_hi)
+    if abs(r_lo) < 1.0:
+        return float(B_lo), "ok"
+    if abs(r_hi) < 1.0:
+        return float(B_hi), "ok"
+    if r_lo < 0.0:
+        return None, "infeasible_subcritical"
+    if r_hi > 0.0:
+        return None, "infeasible_supercritical"
+    return float(brentq(residual, B_lo, B_hi)), "ok"
+
+
+def find_critical_rod_fraction_ode(
+    power_fraction: float,
+    *,
+    B_ppm: float,
+    flow_frac: float,
+) -> tuple[float | None, str]:
+    """
+    Critical rod insertion fraction at fixed power / boron / flow (ODE ρ_net = 0).
+    """
+    mdot = float(flow_frac) * MDOT_RATED
+    pf = float(power_fraction)
+
+    def residual(f: float) -> float:
+        return ode_steady_snapshot(
+            pf, B_ppm=B_ppm, mdot_kg_s=mdot, rod_fraction=f, force_critical=False,
+        ).rho_net_pcm
+
+    r0 = residual(0.0)
+    r1 = residual(1.0)
+    if abs(r0) < 1.0:
+        return 0.0, "ok"
+    if abs(r1) < 1.0:
+        return 1.0, "ok"
+    if r0 < 0.0:
+        return None, "infeasible_subcritical"
+    if r1 > 0.0:
+        return None, "infeasible_supercritical"
+    return float(brentq(residual, 0.0, 1.0)), "ok"
+
+
+def snapshot_from_ode_result(
+    sol: Any,
+    *,
+    rho_bias: float,
+    B_ppm: float,
+    rho_ext_func: RhoExtFunc | None = None,
+    boron_func: Callable[[float], float] | None = None,
+    t_idx: int = -1,
+) -> dict[str, float]:
+    """
+    Reactivity components [dk/k] at one sample of a solved trajectory.
+
+    Used so post-scenario KPI tiles share the same ρ definition as the charts.
+    """
+    comps = reactivity_components(
+        sol, rho_ext_func=rho_ext_func, rho_bias=rho_bias, B_ppm=B_ppm, boron_func=boron_func,
+    )
+    return {k: float(np.asarray(v)[t_idx]) for k, v in comps.items()}
