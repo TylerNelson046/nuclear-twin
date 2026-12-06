@@ -23,14 +23,16 @@ from config import (
 )
 from models.pwr.samarium import samarium_equilibrium
 from models.pwr.xenon import xenon_equilibrium
+from physics.transient import (
+    _phi_load_follow,
+    _phi_post_shutdown,
+    _phi_steady,
+)
 from ui.xenon_transient_chart import (
     _LF,
     _POST,
     _SS,
     _eq_at_rated,
-    _phi_load_follow,
-    _phi_post_shutdown,
-    _phi_steady,
     _solve_bateman,
 )
 

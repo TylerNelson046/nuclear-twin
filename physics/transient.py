@@ -21,7 +21,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Callable, Optional
 
 import numpy as np
 from scipy.integrate import solve_ivp
@@ -31,6 +31,9 @@ from config import (
     DECAY_HEAT_UNCERTAINTY_FACTOR,
     FUEL_CENTERLINE_TEMP_LIMIT_C,
     FUEL_MELT_TEMP_C,
+    GAMMA_I,
+    GAMMA_PM,
+    GAMMA_XE,
     IDX_C,
     IDX_I,
     IDX_N,
@@ -41,16 +44,23 @@ from config import (
     IDX_XE,
     K_XE,
     LAMBDA_I,
+    LAMBDA_PM,
     LAMBDA_XE,
     MDOT_RATED,
     ODE_ATOL,
     ODE_METHOD,
     ODE_RTOL,
     P_RATED_TH,
+    RATED_FLUX,
     RIA_EJECTED_ROD_WORTH_PCM,
     ROD_WORTH_TOTAL_PCM,
     SCRAM_ROD_INSERTION_TIME_S,
+    SIGMA_F,
+    SIGMA_SM,
+    SIGMA_XE,
 )
+from models.pwr.samarium import promethium_equilibrium, samarium_equilibrium
+from models.pwr.xenon import iodine_equilibrium, xenon_equilibrium
 from physics import thermal_hydraulics as th
 from solvers.short_scale import build_steady_state, run_pwr_short
 
@@ -449,6 +459,132 @@ def xenon_shutdown_transient(
         peak_Xe_h=peak_Xe_h,
         peak_rho_Xe_pcm=peak_rho_pcm,
     )
+
+
+# ---------------------------------------------------------------------------
+# 2b. Teaching chart: I/Xe/Pm/Sm Bateman under flux scenarios
+# ---------------------------------------------------------------------------
+
+POISON_SCENARIO_STEADY = "Steady State"
+POISON_SCENARIO_POST = "Post-Shutdown"
+POISON_SCENARIO_LOAD_FOLLOW = "Load Follow"
+
+
+def _phi_steady(t_s: float) -> float:
+    """Constant rated-power flux [n/cm²·s]."""
+    return float(RATED_FLUX)
+
+
+def _phi_post_shutdown(t_s: float) -> float:
+    """Zero flux after trip at t=0 [n/cm²·s]."""
+    return 0.0
+
+
+def _phi_load_follow(t_s: float) -> float:
+    """
+    Two-cycle forced Xe oscillation flux profile [n/cm²·s].
+
+    Hours: 0–6 @ 100 %, 6–18 @ 50 %, 18–24 @ 100 %, 24–36 @ 50 %, then 100 %.
+    """
+    t_h = t_s / 3600.0
+    if t_h < 6 or (18 <= t_h < 24) or t_h >= 36:
+        return float(RATED_FLUX)
+    return float(RATED_FLUX * 0.50)
+
+
+def _phi_load_follow_cycle(t_s: float) -> float:
+    """Daily load-follow pattern for long windows: 16 h @ 100 %, 8 h @ 60 %."""
+    t_h = t_s / 3600.0 % 24.0
+    return float(RATED_FLUX) if t_h < 16.0 else float(RATED_FLUX * 0.60)
+
+
+def poison_equilibria_at_rated() -> dict[str, float]:
+    """
+    Equilibrium I/Xe/Pm/Sm densities at rated flux. Eqs I.2.2, I.2.3
+
+    Returns:
+        dict with I_eq, Xe_eq, Pm_eq, Sm_eq [atoms/cm³]
+    """
+    phi = float(RATED_FLUX)
+    return {
+        "I_eq": iodine_equilibrium(phi),
+        "Xe_eq": xenon_equilibrium(phi),
+        "Pm_eq": promethium_equilibrium(phi),
+        "Sm_eq": samarium_equilibrium(),
+    }
+
+
+def solve_poison_bateman(
+    scenario: str,
+    t_end_h: float,
+    n_eval: int = 2400,
+) -> dict[str, np.ndarray]:
+    """
+    Integrate I/Xe/Pm/Sm Bateman chain under a teaching flux scenario.
+
+    Eqs I.1.5a-b, I.1.6a-b. State [I, Xe, Pm, Sm] [atoms/cm³], IC = rated equilibrium.
+    Solver: Radau, rtol/atol from config (CLAUDE.md §3).
+
+    Args:
+        scenario: one of POISON_SCENARIO_* labels
+        t_end_h: integration duration [h]
+        n_eval: number of output samples
+
+    Returns:
+        dict with keys t_h, I, Xe, Pm, Sm (aligned arrays)
+
+    Raises:
+        RuntimeError: if Radau integration fails
+    """
+    phi_map: dict[str, Callable[[float], float]] = {
+        POISON_SCENARIO_STEADY: _phi_steady,
+        POISON_SCENARIO_POST: _phi_post_shutdown,
+        POISON_SCENARIO_LOAD_FOLLOW: (
+            _phi_load_follow if t_end_h <= 120.0 else _phi_load_follow_cycle
+        ),
+    }
+    phi_func = phi_map.get(scenario, _phi_steady)
+
+    eq = poison_equilibria_at_rated()
+    y0 = [eq["I_eq"], eq["Xe_eq"], eq["Pm_eq"], eq["Sm_eq"]]
+
+    def _rhs(t: float, y: np.ndarray) -> list[float]:
+        I, Xe, Pm, Sm = float(y[0]), float(y[1]), float(y[2]), float(y[3])
+        phi = phi_func(t)
+        dI = GAMMA_I * SIGMA_F * phi - LAMBDA_I * I
+        dXe = (
+            GAMMA_XE * SIGMA_F * phi
+            + LAMBDA_I * I
+            - LAMBDA_XE * Xe
+            - SIGMA_XE * phi * Xe
+        )
+        dPm = GAMMA_PM * SIGMA_F * phi - LAMBDA_PM * Pm
+        # Sm-149 is stable — no decay term (CLAUDE.md §5.5)
+        dSm = LAMBDA_PM * Pm - SIGMA_SM * phi * Sm
+        return [dI, dXe, dPm, dSm]
+
+    t_end_s = float(t_end_h) * 3600.0
+    t_eval = np.linspace(0.0, t_end_s, int(n_eval))
+    sol = solve_ivp(
+        _rhs,
+        (0.0, t_end_s),
+        y0,
+        method=ODE_METHOD,
+        rtol=ODE_RTOL,
+        atol=ODE_ATOL,
+        t_eval=t_eval,
+        dense_output=False,
+    )
+    if not sol.success:
+        raise RuntimeError(f"Xenon transient ODE failed: {sol.message}")
+
+    return {
+        "t_h": sol.t / 3600.0,
+        "I": sol.y[0],
+        "Xe": sol.y[1],
+        "Pm": sol.y[2],
+        "Sm": sol.y[3],
+    }
 
 
 # ---------------------------------------------------------------------------

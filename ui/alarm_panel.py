@@ -781,7 +781,7 @@ def render_alarm_panel(
 
     Args:
         snap:        baseline snapshot from interpolate_baseline (may be None)
-        short_sol:   scipy ODE solution from run_pwr_short (may be None)
+        short_sol:   ODE solution from run_pwr_short (may be None)
         short_comps: reactivity components dict (may be None)
         flow_frac:   coolant flow as fraction of rated [dimensionless]
     """

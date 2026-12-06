@@ -393,18 +393,20 @@ def render_benchmark_comparisons(reactor: str = "PWR") -> None:
         else:
             # Compute analytically from build_steady_state
             try:
-                from solvers.short_scale import build_steady_state, reactivity_components
-                y0, bias = build_steady_state(1.0)
+                from solvers.short_scale import (
+                    build_steady_state,
+                    make_rod_step,
+                    reactivity_components,
+                )
                 import numpy as np
-                from scipy.integrate import solve_ivp
-                from config import ODE_METHOD, ODE_RTOL, ODE_ATOL
+
+                y0, bias = build_steady_state(1.0)
                 # Total reactivity at t=0 in steady state = rho_bias + feedbacks = 0 by design
-                # Verify via reactivity_components at t=0
+                # Verify via reactivity_components at t=0 (no ODE solve — synthetic flat sol)
                 class _FakeSol:
                     t = np.array([0.0, 1.0])
                     y = np.column_stack([y0, y0])
                 fake = _FakeSol()
-                from solvers.short_scale import make_rod_step
                 comps = reactivity_components(fake, rho_ext_func=make_rod_step(999, 0.0), rho_bias=bias)
                 rho_0_an = float(comps["total"][0])
                 keff_0_an = 1.0 / (1.0 - rho_0_an) if abs(rho_0_an) < 0.999 else float("nan")

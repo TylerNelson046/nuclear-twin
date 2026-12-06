@@ -45,7 +45,7 @@ ASSUMPTIONS: list[AssumptionRow] = [
     },
     {
         "id": "A2",
-        "text": "ODE integration via scipy.integrate.solve_ivp, method='Radau', rtol=1e-6, atol=1e-9",
+        "text": "ODE integration via solvers (Radau, rtol=1e-6, atol=1e-9)",
         "reactor": "Both",
         "sections": ["transient", "pulse"],
     },

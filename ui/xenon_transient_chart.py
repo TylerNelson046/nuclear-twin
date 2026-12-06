@@ -14,123 +14,51 @@
 #   Post-Shutdown — φ → 0 at t=0; Xe peaks (iodine pit) then decays over ~40 h.
 #   Load Follow   — two 50 % power reductions showing forced Xe oscillation.
 #
-# Physics: Bateman ODEs Eqs I.1.5a-b (I/Xe) and I.1.6a-b (Pm/Sm), integrated
-#   with scipy solve_ivp method='Radau', rtol=1e-6, atol=1e-9 (CLAUDE.md §3).
-#   All constants from config.py.
+# Physics lives in physics/transient.py (solve_poison_bateman / poison_equilibria).
+# This module only renders results (Refinement Phase 4 — UI never owns ODEs).
 
 from __future__ import annotations
 
 import time as _time
-from typing import Callable
 
 import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
-from scipy.integrate import solve_ivp
 
 from config import (
-    GAMMA_I,
-    GAMMA_PM,
-    GAMMA_XE,
     K_SM,
     K_XE,
-    LAMBDA_I,
-    LAMBDA_PM,
-    LAMBDA_XE,
-    ODE_ATOL,
-    ODE_METHOD,
-    ODE_RTOL,
-    RATED_FLUX,
     ROD_WORTH_TOTAL_PCM,
-    SIGMA_F,
-    SIGMA_SM,
-    SIGMA_XE,
 )
-from models.pwr.samarium import (
-    promethium_equilibrium,
-    samarium_equilibrium,
-)
-from models.pwr.xenon import (
-    iodine_equilibrium,
-    xenon_equilibrium,
+from physics.transient import (
+    POISON_SCENARIO_LOAD_FOLLOW,
+    POISON_SCENARIO_POST,
+    POISON_SCENARIO_STEADY,
+    poison_equilibria_at_rated,
+    solve_poison_bateman,
 )
 from ui.theme import COLORS, apply_plotly_theme
 
-# ─── Scenario labels ──────────────────────────────────────────────────────────
+# ─── Scenario labels (match physics.transient POISON_SCENARIO_* ) ─────────────
 
-_SS   = "Steady State"
-_POST = "Post-Shutdown"
-_LF   = "Load Follow"
+_SS = POISON_SCENARIO_STEADY
+_POST = POISON_SCENARIO_POST
+_LF = POISON_SCENARIO_LOAD_FOLLOW
 _SCENARIOS = [_SS, _POST, _LF]
 
 # ─── Animation ────────────────────────────────────────────────────────────────
 
 _ANIM_FRAMES = 24          # frames to reveal Post-Shutdown curve
-_ANIM_DELAY  = 0.07        # seconds per frame  ≈ 1.7 s total
+_ANIM_DELAY = 0.07         # seconds per frame  ≈ 1.7 s total
 
 
-# ─── Equilibria at rated power ────────────────────────────────────────────────
+# ─── Thin wrappers for tests / chart helpers ──────────────────────────────────
 
 def _eq_at_rated() -> dict[str, float]:
-    """
-    Equilibrium number densities at 100 % rated power flux.  Eqs I.2.2, I.2.3.
+    """Equilibrium I/Xe/Pm/Sm at rated flux. Eqs I.2.2, I.2.3 — physics API."""
+    return poison_equilibria_at_rated()
 
-    Returns:
-        dict with keys I_eq, Xe_eq, Pm_eq, Sm_eq [atoms/cm³].
-    """
-    phi = RATED_FLUX
-    return {
-        "I_eq":  iodine_equilibrium(phi),
-        "Xe_eq": xenon_equilibrium(phi),
-        "Pm_eq": promethium_equilibrium(phi),
-        "Sm_eq": samarium_equilibrium(),
-    }
-
-
-# ─── Flux profiles (power schedules) ─────────────────────────────────────────
-
-def _phi_steady(t_s: float) -> float:
-    """Constant rated-power flux for Steady State scenario."""
-    return float(RATED_FLUX)
-
-
-def _phi_post_shutdown(t_s: float) -> float:
-    """Zero flux for Post-Shutdown scenario (reactor tripped at t=0)."""
-    return 0.0
-
-
-def _phi_load_follow(t_s: float) -> float:
-    """
-    Two-cycle forced Xe oscillation for Load Follow scenario.
-
-    Power profile (hours from start):
-      0 –  6 h : 100 % (equilibrium)
-      6 – 18 h : 50 % (deep load reduction)
-     18 – 24 h : 100 % (power restoration)
-     24 – 36 h : 50 % (second reduction)
-     36 – 72 h : 100 % (settled back to equilibrium)
-
-    Returns:
-        phi [n/cm²/s] proportional to power fraction.
-    """
-    t_h = t_s / 3600.0
-    if t_h < 6 or (18 <= t_h < 24) or t_h >= 36:
-        return float(RATED_FLUX)
-    return float(RATED_FLUX * 0.50)
-
-
-def _phi_load_follow_cycle(t_s: float) -> float:
-    """
-    Daily load-following pattern for 720 h cycle view.
-
-    Each 24-hour period: 16 h at 100 %, 8 h at 60 %.
-    """
-    t_h = t_s / 3600.0 % 24.0
-    return float(RATED_FLUX) if t_h < 16.0 else float(RATED_FLUX * 0.60)
-
-
-# ─── ODE solver ───────────────────────────────────────────────────────────────
 
 @st.cache_data(ttl=300, show_spinner=False)
 def _solve_bateman(
@@ -139,73 +67,21 @@ def _solve_bateman(
     n_eval: int = 2400,
 ) -> dict[str, np.ndarray]:
     """
-    Integrate I/Xe/Pm/Sm Bateman chain. Eqs I.1.5a-b, I.1.6a-b.
+    Cached teaching-chart Bateman solve. Eqs I.1.5a-b, I.1.6a-b.
 
-    State vector: [I, Xe, Pm, Sm]  (all in atoms/cm³).
-    Initial conditions: equilibrium at 100 % rated power.
-    Solver: Radau, rtol=1e-6, atol=1e-9  (CLAUDE.md §3).
-
-    Args:
-        scenario:  one of 'Steady State', 'Post-Shutdown', 'Load Follow'.
-        t_end_h:   integration duration [h].
-        n_eval:    number of evaluation points.
-
-    Returns:
-        dict with keys t_h, I, Xe, Pm, Sm (all numpy arrays, same length).
-
-    Raises:
-        RuntimeError: if Radau integration fails.
+    Delegates to physics.transient.solve_poison_bateman (Radau).
     """
-    phi_map: dict[str, Callable[[float], float]] = {
-        _SS:   _phi_steady,
-        _POST: _phi_post_shutdown,
-        _LF:   (_phi_load_follow if t_end_h <= 120.0 else _phi_load_follow_cycle),
-    }
-    phi_func = phi_map.get(scenario, _phi_steady)
-
-    # Initial conditions: equilibrium at rated power
-    eq = _eq_at_rated()
-    y0 = [eq["I_eq"], eq["Xe_eq"], eq["Pm_eq"], eq["Sm_eq"]]
-
-    def _rhs(t: float, y: np.ndarray) -> list[float]:
-        # Eqs I.1.5a-b, I.1.6a-b
-        I, Xe, Pm, Sm = float(y[0]), float(y[1]), float(y[2]), float(y[3])
-        phi = phi_func(t)
-        dI  = GAMMA_I  * SIGMA_F * phi - LAMBDA_I  * I
-        dXe = GAMMA_XE * SIGMA_F * phi + LAMBDA_I * I - LAMBDA_XE * Xe - SIGMA_XE * phi * Xe
-        dPm = GAMMA_PM * SIGMA_F * phi - LAMBDA_PM * Pm
-        # Sm-149 is STABLE — no decay term (CLAUDE.md §5.5)
-        dSm = LAMBDA_PM * Pm - SIGMA_SM * phi * Sm
-        return [dI, dXe, dPm, dSm]
-
-    t_end_s = t_end_h * 3600.0
-    t_eval  = np.linspace(0.0, t_end_s, n_eval)
-
-    sol = solve_ivp(
-        _rhs, (0.0, t_end_s), y0,
-        method=ODE_METHOD, rtol=ODE_RTOL, atol=ODE_ATOL,
-        t_eval=t_eval, dense_output=False,
-    )
-    if not sol.success:
-        raise RuntimeError(f"Xenon transient ODE failed: {sol.message}")
-
-    return {
-        "t_h": sol.t / 3600.0,
-        "I":   sol.y[0],
-        "Xe":  sol.y[1],
-        "Pm":  sol.y[2],
-        "Sm":  sol.y[3],
-    }
+    return solve_poison_bateman(scenario, t_end_h, n_eval=n_eval)
 
 
 # ─── Figure builder ───────────────────────────────────────────────────────────
 
 def _build_dual_panel(
-    data:                  dict[str, np.ndarray],
-    scenario:              str,
-    t_end_h:               float,
-    available_rod_pcm:     float,
-    anim_pct:              int,             # 0-100, Post-Shutdown only
+    data: dict[str, np.ndarray],
+    scenario: str,
+    t_end_h: float,
+    available_rod_pcm: float,
+    anim_pct: int,             # 0-100, Post-Shutdown only
 ) -> go.Figure:
     """
     Build dual-panel Plotly figure: concentrations (top) + reactivity (bottom).
@@ -229,15 +105,15 @@ def _build_dual_panel(
     if scenario == _POST and anim_pct < 100:
         clip = max(1, int(len(t_h) * anim_pct / 100))
         t_h_p = t_h[:clip]
-        I_p   = data["I"][:clip]
-        Xe_p  = data["Xe"][:clip]
-        Pm_p  = data["Pm"][:clip]
-        Sm_p  = data["Sm"][:clip]
+        I_p = data["I"][:clip]
+        Xe_p = data["Xe"][:clip]
+        Pm_p = data["Pm"][:clip]
+        Sm_p = data["Sm"][:clip]
     else:
         t_h_p, I_p, Xe_p, Pm_p, Sm_p = t_h, data["I"], data["Xe"], data["Pm"], data["Sm"]
 
     # Normalized concentrations
-    I_norm  = I_p  / eq["I_eq"]
+    I_norm = I_p / eq["I_eq"]
     Xe_norm = Xe_p / eq["Xe_eq"]
     Sm_norm = Sm_p / eq["Sm_eq"]
 
@@ -398,11 +274,11 @@ def _add_post_shutdown_annotations(
     """
     # Xe peak: most negative rho_Xe (maximum Xe concentration)
     peak_idx = int(np.argmin(rho_Xe))
-    t_peak   = float(t_h[peak_idx])
+    t_peak = float(t_h[peak_idx])
     rho_peak = float(rho_Xe[peak_idx])
 
     # Vertical dashed line at Xe peak (both panels)
-    for row_ref in ["y", "y2"]:
+    for _row_ref in ["y", "y2"]:
         fig.add_vline(
             x=t_peak,
             line=dict(color="#e74c3c", width=1.5, dash="dash"),
@@ -519,7 +395,7 @@ def _add_load_follow_annotations(
 
     # Concentration panel: label Xe oscillation peak
     xe_max_idx = int(np.argmax(Xe_norm))
-    t_xe_max   = float(t_h[xe_max_idx])
+    t_xe_max = float(t_h[xe_max_idx])
     xe_max_val = float(Xe_norm[xe_max_idx])
     if xe_max_val > 1.02:
         fig.add_annotation(
@@ -534,9 +410,9 @@ def _add_load_follow_annotations(
 
     # Reactivity panel: annotate the peak Xe reactivity in pcm.
     # Find the most-negative point (maximum Xe poison during the load-follow).
-    peak_idx  = int(np.argmin(rho_Xe))
-    t_peak    = float(t_h[peak_idx])
-    rho_peak  = float(rho_Xe[peak_idx])
+    peak_idx = int(np.argmin(rho_Xe))
+    t_peak = float(t_h[peak_idx])
+    rho_peak = float(rho_Xe[peak_idx])
     fig.add_annotation(
         x=t_peak,
         y=rho_peak * 1.08,
@@ -566,8 +442,8 @@ def render_xenon_transient_chart(
     Render the Xenon & Samarium transient dual-panel chart.
 
     Integrates the full I/Xe/Pm/Sm Bateman chain (Eqs I.1.5a-b, I.1.6a-b)
-    using method='Radau' and displays concentrations + reactivity worth.
-    Three scenarios selectable via toggle buttons.
+    via physics.transient.solve_poison_bateman and displays concentrations
+    + reactivity worth. Three scenarios selectable via toggle buttons.
     Post-Shutdown scenario animates buildup left-to-right.
 
     Args:
@@ -587,12 +463,13 @@ def render_xenon_transient_chart(
 
     # ── Session-state keys ─────────────────────────────────────────────────────
     _k_scenario = f"{key_prefix}_scenario"
-    _k_anim     = f"{key_prefix}_anim_pct"
-    _k_prev     = f"{key_prefix}_prev_scenario"
+    _k_anim = f"{key_prefix}_anim_pct"
+    _k_prev = f"{key_prefix}_prev_scenario"
 
     current_scenario: str = st.session_state.get(_k_scenario, _SS)
-    anim_pct: int         = int(st.session_state.get(_k_anim, 100))
-    prev_scenario: str    = st.session_state.get(_k_prev, current_scenario)
+    anim_pct: int = int(st.session_state.get(_k_anim, 100))
+    prev_scenario: str = st.session_state.get(_k_prev, current_scenario)
+    _ = prev_scenario  # retained for session continuity / future transitions
 
     # ── Scenario toggle buttons ────────────────────────────────────────────────
     cols = st.columns(len(_SCENARIOS))
@@ -606,8 +483,8 @@ def render_xenon_transient_chart(
                 use_container_width=True,
             ):
                 if sc != current_scenario:
-                    st.session_state[_k_scenario]  = sc
-                    st.session_state[_k_prev]       = current_scenario
+                    st.session_state[_k_scenario] = sc
+                    st.session_state[_k_prev] = current_scenario
                     # Reset animation for Post-Shutdown; others start fully revealed
                     st.session_state[_k_anim] = 0 if sc == _POST else 100
                     st.rerun()
@@ -648,7 +525,7 @@ def render_xenon_transient_chart(
         f"Eqs I.1.5a-c, I.1.6a-c"
     )
 
-    # ── ODE solve (cached) ─────────────────────────────────────────────────────
+    # ── ODE solve (cached, physics layer) ──────────────────────────────────────
     try:
         data = _solve_bateman(current_scenario, t_end_h)
     except RuntimeError as exc:
@@ -670,8 +547,8 @@ def render_xenon_transient_chart(
     eq = _eq_at_rated()
     if current_scenario == _POST:
         xe_peak_norm = float(np.max(data["Xe"] / eq["Xe_eq"]))
-        rho_xe_peak  = float(np.min(-K_XE * data["Xe"] * 1e5))
-        t_peak_h     = float(data["t_h"][int(np.argmax(data["Xe"]))])
+        rho_xe_peak = float(np.min(-K_XE * data["Xe"] * 1e5))
+        t_peak_h = float(data["t_h"][int(np.argmax(data["Xe"]))])
         st.caption(
             f"Xe peak: **{xe_peak_norm:.2f} × eq** at t = **{t_peak_h:.1f} h**  ·  "
             f"ρ_Xe_peak = **{rho_xe_peak:.0f} pcm**  ·  "

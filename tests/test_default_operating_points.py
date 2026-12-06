@@ -326,12 +326,12 @@ def _rendered_keys(reactor: str, states: list[dict]) -> set[str]:
 def test_reset_key_list_matches_the_sidebar_it_resets(reactor, states, reset_keys):
     """
     Two-sided: nothing the sidebar renders escapes the reset, and nothing in the reset
-    list is stale.  A slider added to app.py without being registered would otherwise
-    silently survive a "Restore defaults" click.
+    list is stale.  A slider added to ui/app_sections.py without being registered would
+    otherwise silently survive a "Restore defaults" click.
     """
-    import app
+    import ui.app_sections as app_sections
 
-    declared = set(getattr(app, reset_keys))
+    declared = set(getattr(app_sections, reset_keys))
     rendered = _rendered_keys(reactor, states)
     assert rendered <= declared, f"sidebar inputs the reset button misses: {rendered - declared}"
     assert declared <= rendered, f"reset keys no widget renders: {declared - rendered}"

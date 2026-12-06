@@ -93,7 +93,7 @@ def render_short_scale_csv(
     Export short-scale ODE solution to CSV.
 
     Args:
-        sol:      scipy OdeResult
+        sol:      OdeResult from run_pwr_short
         filename: download filename
         is_pwr:   True for 13-state PWR; False for 8-state Helion pulse vector
     """

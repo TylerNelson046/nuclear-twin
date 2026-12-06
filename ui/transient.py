@@ -37,6 +37,7 @@ from config import (
     T_INLET,
     TRANSIENT_PLOT_WINDOW_S,
 )
+from models.pwr.flux_shape import axial_flux_shape
 from models.pwr.kinetics import alpha_doppler_pcm_C, alpha_mod_pcm_C
 from models.pwr.rods import invert_rod_worth_pcm
 from models.pwr.rods import rod_worth_pcm as rod_s_curve_worth_pcm
@@ -1161,58 +1162,21 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     ts_col, flux_col = st.columns([3, 1])
 
     # ── Section 6 — Axial flux shape + integral S-curve ──────────────────────
-    # Two-region model anchored at the rod tip (z = 0 at midplane):
-    #   Unrodded (z ≤ z_tip): φ = cos(πz/H)                   — bare cosine
-    #   Rodded   (z > z_tip): φ = cos(π·z_tip/H)·exp(−(z−z_tip)/λ)  — exp decay
-    # φ ≥ 0 everywhere by construction. AO derived from shape, not imposed.
+    # Shape from models.pwr.flux_shape (APPROXIMATION — teaching only).
     # NOTE: AO = +0.000 in rod-ejection scenarios — fixed-shape point-kinetics (no spatial
     # modes). Real rod ejection drives local axial/radial peaking near the ejected rod that
     # this view does not resolve.
-    _LAMBDA_ROD_M: float = 1.0   # relaxation length in rodded zone [m]
-    _MIGRATION_M:  float = 0.075 # neutron migration length for Gaussian smoothing [m]
     with flux_col:
         _H = float(ACTIVE_FUEL_HEIGHT_M)
-        _z = np.linspace(-_H / 2.0, _H / 2.0, 100)
-        _dz = float(_z[1] - _z[0])
-
-        # Bare unrodded cosine — exactly zero at ±H/2 (no clip needed)
-        _phi_bare = np.cos(np.pi * _z / _H)
-
-        # Rod tip position
         _f_ax = float(rod_frac)
-        _z_tip = _H / 2.0 - _f_ax * _H               # rod tip [m from midplane]
-
-        # Two-region flux:
-        #   Unrodded (z ≤ z_tip): bare cosine
-        #   Rodded   (z > z_tip): φ_bare(z) * exp(-Δz/λ)
-        # Multiplying by φ_bare in the rodded zone ensures rods only suppress,
-        # never amplify. λ = 1.0 m gives AO ~ -0.5 to -0.6 at full insertion.
-        _phi_actual = np.empty(len(_z))
-        _unrod_mask = _z <= _z_tip
-        _rod_mask   = ~_unrod_mask
-        _phi_actual[_unrod_mask] = _phi_bare[_unrod_mask]
-        _phi_actual[_rod_mask] = _phi_bare[_rod_mask] * np.exp(
-            -(_z[_rod_mask] - _z_tip) / _LAMBDA_ROD_M
-        )
-
-        # Gaussian smoothing with σ = M prevents flux from collapsing to zero
-        # over a single node at the rod tip or core boundary (migration physics).
-        from scipy.ndimage import gaussian_filter1d as _gf1d
-        _phi_actual = _gf1d(_phi_actual, sigma=_MIGRATION_M / _dz, mode="nearest")
-        np.clip(_phi_actual, 0.0, None, out=_phi_actual)
+        _z, _phi_bare, _phi_actual, _z_tip, _ao = axial_flux_shape(_f_ax, _H)
 
         # Normalize to current neutron power (1.0 if no ODE solution yet)
         _sol_ax = st.session_state.get("last_transient_sol")
         _n_frac_ax: float = float(_sol_ax.y[IDX_N, -1]) if _sol_ax is not None else 1.0
         _phi_peak_ax = max(float(_phi_actual.max()), 1e-10)
         _phi_plot = _phi_actual / _phi_peak_ax * _n_frac_ax
-        _phi_ref  = _phi_bare / max(float(_phi_bare.max()), 1e-10) * _n_frac_ax
-
-        # AO derived from shape: (P_top − P_bot) / P_total
-        _top_mask = _z > 0.0
-        _P_top = float(_phi_actual[_top_mask].sum())
-        _P_bot = float(_phi_actual[~_top_mask].sum())
-        _ao = (_P_top - _P_bot) / max(_P_top + _P_bot, 1e-12)
+        _phi_ref = _phi_bare / max(float(_phi_bare.max()), 1e-10) * _n_frac_ax
 
         fig_flux = go.Figure()
 
