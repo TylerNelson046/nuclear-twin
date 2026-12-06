@@ -1,9 +1,11 @@
 # ui/data_registry.py — Named datasets for the data panel dropdown.
+#
+# Phase 3: PWR long-scale / strategic / aging views removed with the lifetime apparatus.
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Callable
 
 import numpy as np
 import pandas as pd
@@ -20,32 +22,22 @@ class DataView:
     builder: Callable[[], pd.DataFrame | None]
 
 
-def _pwr_baseline_window_df() -> pd.DataFrame | None:
-    import streamlit as st
-    from cache.baseline import baseline_window, ensure_baseline_pwr
-    from solvers.zoom import window_half_width_years
-
-    anchor = st.session_state.get("zoom_anchor")
-    if anchor is None or "baseline_pwr" not in st.session_state:
-        return None
-    baseline = ensure_baseline_pwr(st.session_state)
-    half_w = window_half_width_years(anchor.timescale)
-    window = baseline_window(baseline, anchor.t_anchor_years, half_w)
-    cols = ["t_years", "B", "BU", "P_elec_MW", "power_frac", "eta_SG"]
-    if "delta_DBTT" in window:
-        cols.append("delta_DBTT")
-    data = {c: np.asarray(window[c]) for c in cols if c in window}
-    return pd.DataFrame(data)
-
-
 def _pwr_short_scale_df() -> pd.DataFrame | None:
     import streamlit as st
     from config import IDX_I, IDX_N, IDX_PM, IDX_SM, IDX_TCOOL, IDX_TFUEL, IDX_XE, P_RATED_TH, pcm
 
-    sol = st.session_state.get("pwr_short_sol")
+    sol = st.session_state.get("pwr_short_sol") or st.session_state.get("last_transient_sol")
     comps = st.session_state.get("pwr_short_comps")
     if sol is None:
         return None
+    rho_total = (
+        pcm(comps["total"]) if comps is not None
+        else np.zeros_like(sol.t)
+    )
+    rho_xe = (
+        pcm(comps["xenon"]) if comps is not None
+        else np.zeros_like(sol.t)
+    )
     return pd.DataFrame({
         "t_s": sol.t,
         "power_MWth": sol.y[IDX_N] * P_RATED_TH / 1e6,
@@ -55,79 +47,9 @@ def _pwr_short_scale_df() -> pd.DataFrame | None:
         "Sm": sol.y[IDX_SM],
         "I": sol.y[IDX_I],
         "Pm": sol.y[IDX_PM],
-        "rho_total_pcm": pcm(comps["total"]) if comps else np.zeros_like(sol.t),
-        "rho_xe_pcm": pcm(comps["xenon"]) if comps else np.zeros_like(sol.t),
+        "rho_total_pcm": rho_total,
+        "rho_xe_pcm": rho_xe,
     })
-
-
-def _pwr_fuel_cycle_df() -> pd.DataFrame | None:
-    import streamlit as st
-
-    n_cycles = st.session_state.get("pwr_ctrl_cycles", 1)
-    key = f"pwr_long_{n_cycles}"
-    res = st.session_state.get(key)
-    if res is None:
-        return None
-    return pd.DataFrame({
-        "t_days": res["t_days"],
-        "B_ppm": res["B"],
-        "BU_MWd_tU": res["BU"],
-        "P_elec_MW": res["P_elec_MW"],
-        "power_frac": res["power_frac"],
-        "eta_SG": res["eta_SG"],
-    })
-
-
-def _pwr_aging_df() -> pd.DataFrame | None:
-    import streamlit as st
-
-    sim_years = st.session_state.get("pwr_ctrl_aging_years", 40)
-    plug = st.session_state.get("pwr_ctrl_plug_pct", 0.0)
-    key = f"pwr_aging_{sim_years}_{plug:.1f}"
-    res = st.session_state.get(key)
-    if res is None:
-        return None
-    return pd.DataFrame({
-        "t_years": res["t_days"] / 365.25,
-        "delta_DBTT_C": res["delta_DBTT"],
-        "eta_SG": res["eta_SG"],
-        "P_elec_MW": res["P_elec_MW"],
-        "delta_ox_um": res["delta_ox_um"],
-        "fc_MPa": res["fc_MPa"],
-        "fluence": res["fluence"],
-    })
-
-
-def _pwr_events_df() -> pd.DataFrame | None:
-    import streamlit as st
-
-    n_cycles = st.session_state.get("pwr_ctrl_ev_cycles", 1)
-    from ui.event_editor import get_session_scheduler
-
-    scheduler = get_session_scheduler()
-    evt_fp = str([(e.event_type, e.t_start_years, e.duration_years, e.params) for e in scheduler.events])
-    key = f"pwr_events_{n_cycles}_{hash(evt_fp)}"
-    res = st.session_state.get(key)
-    if res is None:
-        return None
-    df = pd.DataFrame({
-        "t_days": res["t_days"],
-        "P_elec_MW": res["P_elec_MW"],
-        "power_frac": res["power_frac"],
-    })
-    if "mdot_frac" in res:
-        df["mdot_frac"] = res["mdot_frac"]
-    return df
-
-
-def _pwr_strategic_summary_df() -> pd.DataFrame | None:
-    import streamlit as st
-    from ui.strategic_aging_chart import strategic_summary_df
-
-    baseline = st.session_state.get("baseline_pwr")
-    if baseline is None:
-        return None
-    return strategic_summary_df(baseline)
 
 
 def _pwr_validity_df() -> pd.DataFrame:
@@ -138,50 +60,14 @@ def _pwr_validity_df() -> pd.DataFrame:
 
 
 def get_pwr_data_views() -> dict[str, DataView]:
-    """Registry of PWR data tables for the dropdown."""
+    """Registry of PWR data tables for the dropdown (Transient-scale only)."""
     return {
-        "baseline_window": DataView(
-            "Baseline @ timeline window",
-            ["t_years", "B", "BU", "P_elec_MW", "power_frac", "eta_SG"],
-            "t_years",
-            "pwr_baseline_window.csv",
-            _pwr_baseline_window_df,
-        ),
         "short_transient": DataView(
             "Short-scale transient",
             ["t_s", "power_MWth", "T_fuel_C", "T_cool_C", "rho_total_pcm"],
             "t_s",
             "pwr_short_scale.csv",
             _pwr_short_scale_df,
-        ),
-        "fuel_cycle": DataView(
-            "Fuel cycle (18 months)",
-            ["t_days", "B_ppm", "BU_MWd_tU", "P_elec_MW"],
-            "t_days",
-            "pwr_fuel_cycle.csv",
-            _pwr_fuel_cycle_df,
-        ),
-        "aging_60yr": DataView(
-            "60-year material aging",
-            ["t_years", "delta_DBTT_C", "eta_SG", "delta_ox_um"],
-            "t_years",
-            "pwr_aging.csv",
-            _pwr_aging_df,
-        ),
-        "events": DataView(
-            "Events vs baseline",
-            ["t_days", "P_elec_MW", "power_frac"],
-            "t_days",
-            "pwr_events.csv",
-            _pwr_events_df,
-        ),
-        "strategic_summary": DataView(
-            "60-yr strategic summary (all 5 tracks)",
-            ["t_years", "cycle", "B_ppm", "delta_DBTT_C", "eta_SG",
-             "P_elec_MW", "cf_pct_annual", "delta_ox_um"],
-            "t_years",
-            "pwr_strategic_60yr.csv",
-            _pwr_strategic_summary_df,
         ),
         "validity": DataView(
             "Physics validity (PWR)",
@@ -239,26 +125,6 @@ def _helion_lifetime_df() -> pd.DataFrame | None:
     })
 
 
-def _helion_baseline_window_df() -> pd.DataFrame | None:
-    import streamlit as st
-    from cache.baseline import ensure_baseline_helion, helion_baseline_window
-    from solvers.zoom import helion_window_half_width_years
-
-    anchor = st.session_state.get("zoom_anchor")
-    if anchor is None:
-        return None
-    baseline = ensure_baseline_helion(st.session_state)
-    half_w = helion_window_half_width_years(anchor.timescale)
-    window = helion_baseline_window(baseline, anchor.t_anchor_years, half_w)
-    return pd.DataFrame({
-        "t_years": window["t_years"],
-        "Z_eff": window["Z_eff"],
-        "dpa": window["dpa"],
-        "Mdot_He3_g_s": window["Mdot_He3_g_s"],
-        "P_elec_MW": window["P_elec_MW"],
-    })
-
-
 def _helion_validity_df() -> pd.DataFrame:
     from ui.physics_docs import VALIDITY_ROWS
 
@@ -269,13 +135,6 @@ def _helion_validity_df() -> pd.DataFrame:
 def get_helion_data_views() -> dict[str, DataView]:
     """Registry of Helion data tables."""
     return {
-        "baseline_window": DataView(
-            "Baseline @ timeline window",
-            ["t_years", "Z_eff", "dpa", "P_elec_MW"],
-            "t_years",
-            "helion_baseline_window.csv",
-            _helion_baseline_window_df,
-        ),
         "single_pulse": DataView(
             "Single pulse",
             ["t_ms", "T_keV", "W_MJ", "N_D", "N_He3"],

@@ -57,10 +57,9 @@ NUCLEARTWIN/
 │   ├── msr/               # MSR [M-n]
 │   └── tokamak/           # Tokamak [T-n]
 │   # NO physics/pwr/ — PWR ODE modules are under models/pwr/
-├── models/pwr/            # kinetics, thermal, xenon, samarium (+ lifetime modules until Phase 3)
-├── solvers/               # short_scale, long_scale, zoom, msr_*, tokamak_*, helion_zoom
-├── events/                # PWR lifetime scheduler (Phase 3 target)
-├── cache/                 # baselines / scenarios
+├── models/pwr/            # kinetics, thermal, xenon, samarium, rods, efficiency
+├── solvers/               # short_scale, zoom, msr_*, tokamak_*, helion_zoom
+├── cache/                 # scenarios (PWR 60-yr baseline excised Phase 3)
 ├── scenarios/             # Transient scenario library
 ├── ui/                    # Active dashboards (all families)
 ├── helion_modes.py / helion_params.py / helion_presets.py

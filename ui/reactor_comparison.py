@@ -161,7 +161,6 @@ class ReactorProfile:
 
 def _pwr_profile() -> ReactorProfile:
     """PWR at the Transient defaults: rated power, rods out, critical boron. Eq I.1.1c."""
-    from cache.baseline import ensure_baseline_pwr
     from solvers.short_scale import ode_steady_snapshot
     from ui.transient import (
         _electric_mwe,
@@ -183,16 +182,8 @@ def _pwr_profile() -> ReactorProfile:
     T_outlet = _outlet_temp_from_power(power_frac * float(cfg.P_RATED_TH), flow_frac)
     P_net = _electric_mwe(power_frac, flow_frac, T_outlet, cfg.PWR_DEFAULT_ETA_THERMAL)
 
-    # Capacity factor comes from the 60-year baseline's refuelling schedule (Eq I.5).
-    # Reuse the session's baseline when the PWR page has already paid for it; ensure_baseline_pwr
-    # computes into the mapping it is handed, so a plain dict works headless (tests, cache warm).
-    try:
-        store: Any = st.session_state
-        baseline_key = "pwr_baseline" if "pwr_baseline" in store else "cmp_pwr_baseline"
-    except RuntimeError:                      # no Streamlit runtime (bare import / test)
-        store, baseline_key = {}, "cmp_pwr_baseline"
-    ensure_baseline_pwr(store, key=baseline_key)
-    capacity_factor = float(store[baseline_key]["CF"])
+    # Design CF from the outage schedule (Eq I.5) — no 60-year baseline after Phase 3.
+    capacity_factor = float(cfg.CYCLE_DAYS) / float(cfg.CYCLE_TOTAL_DAYS)
 
     rho_pcm = _net_rho_pcm_at_power(
         power_frac,

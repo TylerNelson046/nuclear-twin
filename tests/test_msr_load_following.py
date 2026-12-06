@@ -184,18 +184,19 @@ def test_effective_power_is_flat_when_not_load_following():
     assert lf.effective_power_frac(0.8, 0.4, c.LF_SCHEDULE_WEEKDAY, False) == pytest.approx(0.8)
 
 
-def test_matches_the_pwr_weekly_aggregation_exactly():
+def test_matches_the_12_3_6_3_analytic_mean():
     """
-    [M-22j]: MSR and PWR must face IDENTICAL grid duty, or the comparison is meaningless.
+    [M-22j]: daily average is the shared 12-3-6-3 energy mean (5·hi + 3·lo)/8.
 
-    The two implementations are deliberately separate (each cites its own spec), so pin
-    them together here — this test is what makes the cross-reactor contrast legitimate.
+    PWR lifetime helpers that used to pin the same formula were excised in Phase 3;
+    the analytic mean is the cross-reactor contract now.
     """
-    from ui.lifetime import lf_daily_average_frac, lf_weekly_average_frac
     for hi, lo in ((1.0, 0.5), (0.9, 0.3), (0.75, 0.6)):
-        assert lf.daily_average_frac(hi, lo) == pytest.approx(lf_daily_average_frac(hi, lo))
-        for s in (c.LF_SCHEDULE_WEEKDAY, c.LF_SCHEDULE_EVERYDAY):
-            assert lf.weekly_average_frac(hi, lo, s) == pytest.approx(lf_weekly_average_frac(hi, lo, s))
+        expected = (5.0 * hi + 3.0 * lo) / 8.0
+        assert lf.daily_average_frac(hi, lo) == pytest.approx(expected)
+        assert lf.weekly_average_frac(hi, lo, c.LF_SCHEDULE_EVERYDAY) == pytest.approx(expected)
+        weekday = (5.0 * expected + 2.0 * hi) / 7.0
+        assert lf.weekly_average_frac(hi, lo, c.LF_SCHEDULE_WEEKDAY) == pytest.approx(weekday)
 
 
 # ---------- The settled day ----------

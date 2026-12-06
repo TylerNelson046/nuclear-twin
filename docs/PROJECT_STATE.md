@@ -2,7 +2,7 @@
 
 **Purpose:** Authoritative snapshot of the repository as it exists today. Pair with physics specs (`SPEC.md`, `FaithfulHelionSpec.md`, `MSRSpec.md`, `TokamakSpec.md`, `HelionTwoModeSpec.md`) and implementation rules (`CLAUDE.md`). Active refinement campaign: **`Refinement.md`**.
 
-**Last updated:** 2026-12-06 (Phase 2 — PWR ODE single path; algebraic steady_state retired)
+**Last updated:** 2026-12-06 (Phase 3 — PWR 60-year lifetime apparatus excised)
 
 ---
 
@@ -12,7 +12,7 @@ NUCLEARTWIN is a **Streamlit multi-reactor digital twin / teaching simulator** w
 
 | Reactor | Spec | Physics location | UI | Status |
 |---------|------|------------------|----|--------|
-| **PWR** | `SPEC.md` (Eqs `I.x`) | `models/pwr/` + `solvers/short_scale.py` (ODE only) | `ui/transient.py`, `ui/lifetime.py` via `app.py` | Live: Transient + Lifetime modes |
+| **PWR** | `SPEC.md` (Eqs `I.x`) | `models/pwr/` + `solvers/short_scale.py` (ODE only) | `ui/transient.py` via `app.py` | Live: Transient only (Lifetime excised Phase 3) |
 | **MSR** | `MSRSpec.md` (`[M-n]`) | `physics/msr/` + `solvers/msr_*` | `ui/msr_dashboard.py` | Live: Transient + Lifetime |
 | **Tokamak** | `TokamakSpec.md` (`[T-n]`) | `physics/tokamak/` + `solvers/tokamak_*` | `ui/tokamak_dashboard.py` | Live: Transient + Lifetime |
 | **Helion FRC** | `FaithfulHelionSpec.md` (`[H-n]`) + `HelionTwoModeSpec.md` | **Canonical:** `physics/helion/` | `ui/helion_panel.py` | Live: Faithful/Exploration UI |
@@ -62,19 +62,18 @@ NUCLEARTWIN/
 │   ├── msr/                    # MSR physics ([M-n])
 │   └── tokamak/                # Tokamak physics ([T-n])
 │
-├── models/pwr/                 # Spec-aligned PWR ODE modules (kinetics…rods…materials)
-├── solvers/                    # short_scale, long_scale, zoom, msr_*, tokamak_*, helion_zoom
-├── events/scheduler.py         # Lifetime event injection (PWR)
-├── cache/                      # baseline.py (60-yr PWR session cache), scenarios
+├── models/pwr/                 # ODE modules: kinetics, thermal, xenon, samarium, rods, efficiency
+├── solvers/                    # short_scale, zoom, msr_*, tokamak_*, helion_zoom (no PWR long_scale)
+├── cache/                      # scenarios (PWR 60-yr baseline excised Phase 3)
 ├── scenarios/library.py        # Transient scenario library
 │
 ├── ui/                         # Active dashboard (homepage, four twins, Compare, charts)
-├── helion_modes.py / helion_params.py / helion_presets.py   # Helion fidelity/params (Phase 7 collapses modes)
-├── sim_runner.py               # Helion run orchestration
+├── helion_modes.py / helion_params.py / helion_presets.py
+├── sim_runner.py
 ├── docs/
-└── tests/                      # Physics + UI/render (AppTest via conftest.make_app_test)
-# Excised in Phase 1: _archive/, legacy helion/ package, root sweep scripts
-# (moved live orch into ui/helion_*.py), docs/SPEC_EXTENSIONS.md
+└── tests/
+# Excised Phase 1: _archive/, legacy helion/, root sweep scripts
+# Excised Phase 3: PWR long_scale, burnup/refueling/materials, events/, ui/lifetime.py, …
 ```
 
 **There is no `physics/pwr/` directory.** Spec-aligned PWR lives in `models/pwr/` + `solvers/short_scale.py`. Display helpers: `physics/reactivity.py`, `physics/thermal_hydraulics.py`.
@@ -83,25 +82,25 @@ NUCLEARTWIN/
 
 ## 4. Critical architectural facts
 
-1. **PWR ODE single path (Phase 2 done).** Transient KPIs, critical searches, and the reactivity ledger all use `solvers/short_scale` / `models/pwr`. Algebraic `physics/steady_state.py` deleted.
-2. **One Helion physics tree.** Canonical: `physics/helion/` (legacy `helion/` excised in Phase 1).
-3. **Four UI families share `app.py`.** Transient/Lifetime for PWR/MSR/Tokamak and a Helion panel.
-4. **`_archive/`** and legacy **`helion/`** excised in Phase 1 (recoverable from `pre-refine`).
+1. **PWR ODE single path (Phase 2).** Transient KPIs / ledger from `solvers/short_scale` + `models/pwr`.
+2. **PWR Transient-only (Phase 3).** 60-year lifetime, burnup, aging, events, and load-follow lifetime UI removed. MSR/Tokamak Lifetime modes remain.
+3. **One Helion physics tree.** Canonical: `physics/helion/` (legacy `helion/` excised in Phase 1).
+4. **Four UI families share `app.py`.**
 
 ---
 
-## 5. PWR path (post–Phase 2)
+## 5. PWR path (post–Phase 3)
 
-### 5.1 Spec ODE path (sole Transient source)
+### 5.1 Spec ODE path (sole PWR source)
 
 - State length 13: `[n, C1–C6, T_fuel, T_cool, I, Xe, Pm, Sm]`
 - Entry: `build_steady_state`, `ode_steady_snapshot`, `run_pwr_short` in `solvers/short_scale.py`
-- Modules: `models/pwr/{kinetics,thermal,xenon,samarium,rods,...}.py`
+- Modules: `models/pwr/{kinetics,thermal,xenon,samarium,rods,efficiency}.py`
 - Criticality: import-time `_RHO_EXCESS_DK_K` in `short_scale` (see `docs/PHYSICS_ORIENTATION.md`)
 
-### 5.2 Long-scale / lifetime (amputate in Phase 3)
+### 5.2 Long-scale / lifetime — excised
 
-- `solvers/long_scale.py`, `models/pwr/{burnup,refueling,materials,efficiency}`, `cache/baseline.py`, `ui/lifetime.py`, `events/`
+Deleted in Phase 3: `solvers/long_scale.py`, `models/pwr/{burnup,refueling,materials}`, `cache/baseline.py`, `ui/lifetime.py`, `events/`, related UI/tests. `models/pwr/efficiency.py` kept (Carnot / η display).
 
 ---
 

@@ -267,10 +267,9 @@ _VIEW_SELECTION_KEYS: frozenset[str] = frozenset({
 })
 
 # Session-state combinations needed to render every conditional sidebar widget.
+# PWR is Transient-only after Phase 3 (no Lifetime mode).
 _PWR_STATES = [
     {"active_tab": "transient"},
-    {"active_tab": "lifetime"},
-    {"active_tab": "lifetime", "pwr_load_following": True},
 ]
 _MSR_STATES = [
     {"msr_active_tab": "transient"},
@@ -391,14 +390,15 @@ def test_reset_leaves_the_view_selection_alone():
 
 
 @pytest.mark.parametrize(
-    "reactor, tab_key, button_key",
+    "reactor, tab_key, button_key, tab",
     [
-        (REACTOR_PWR, "active_tab", "pwr_reset_defaults"),
-        (REACTOR_MSR, "msr_active_tab", "msr_reset_defaults"),
-        (REACTOR_TOKAMAK, "tok_active_tab", "tok_reset_defaults"),
+        (REACTOR_PWR, "active_tab", "pwr_reset_defaults", "transient"),
+        (REACTOR_MSR, "msr_active_tab", "msr_reset_defaults", "transient"),
+        (REACTOR_MSR, "msr_active_tab", "msr_reset_defaults", "lifetime"),
+        (REACTOR_TOKAMAK, "tok_active_tab", "tok_reset_defaults", "transient"),
+        (REACTOR_TOKAMAK, "tok_active_tab", "tok_reset_defaults", "lifetime"),
     ],
 )
-@pytest.mark.parametrize("tab", ["transient", "lifetime"])
 def test_reset_button_is_present_in_every_section_and_mode(reactor, tab_key, button_key, tab):
     at = _run(reactor, **{tab_key: tab})
     assert any(b.key == button_key for b in at.sidebar.button), (

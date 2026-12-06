@@ -11,7 +11,6 @@ importlib.reload(_config)
 
 import streamlit as st
 
-from cache.baseline import ensure_baseline_pwr
 from cache.scenarios import ensure_scenarios_cached
 from config import (
     LF_P_LOW_DEFAULT_PCT,
@@ -35,8 +34,6 @@ from config import (
     PWR_DEFAULT_BORON_PPM,
     PWR_DEFAULT_COOLANT_FLOW_PCT,
     PWR_DEFAULT_ETA_THERMAL,
-    PWR_DEFAULT_LOAD_FOLLOWING,
-    PWR_DEFAULT_PLANT_YEAR,
     PWR_DEFAULT_POWER_PCT,
     PWR_DEFAULT_ROD_INSERTION_PCT,
     TOK_DEFAULT_B0_FRAC_PCT,
@@ -68,21 +65,16 @@ from ui.msr_dashboard import (
     render_msr_transient,
 )
 from ui.tokamak_dashboard import render_tokamak_lifetime, render_tokamak_transient
-from ui.lifetime import (
-    lf_effective_power_pct,
-    recommended_operating_boron,
-    render_lifetime_tab,
-)
 from ui.transient import render_transient_tab
 from ui.theme import inject_dark_theme
 
 ACTIVE_TRANSIENT = "transient"
-ACTIVE_LIFETIME = "lifetime"
-_PWR_MODES = (ACTIVE_TRANSIENT, ACTIVE_LIFETIME)
-_PWR_MODE_LABELS: dict[str, str] = {
+ACTIVE_LIFETIME = "lifetime"  # MSR / Tokamak only — PWR lifetime excised in Phase 3
+_MODE_LABELS: dict[str, str] = {
     ACTIVE_TRANSIENT: "Transient",
     ACTIVE_LIFETIME: "Lifetime",
 }
+_MSR_TOK_MODES = (ACTIVE_TRANSIENT, ACTIVE_LIFETIME)
 
 
 def _sidebar_section(title: str) -> None:
@@ -107,8 +99,7 @@ def _sidebar_section(title: str) -> None:
 
 _PWR_SLIDER_KEYS: tuple[str, ...] = (
     "pwr_eta_thermal", "power_pct", "rod_insertion_pct", "pwr_boron_ppm",
-    "coolant_flow_pct", "plant_year",
-    "pwr_load_following", "pwr_lf_low_pct", "pwr_lf_schedule",
+    "coolant_flow_pct",
 )
 
 _MSR_SLIDER_KEYS: tuple[str, ...] = (
@@ -151,75 +142,6 @@ def _render_reset_defaults_button(keys: tuple[str, ...], *, key: str) -> None:
         args=(keys,),
         help=blurb("reset_default_sliders"),
     )
-
-
-def _render_pwr_lifetime_sliders() -> dict[str, Any]:
-    """
-    Lifetime-mode operating inputs: sustained baseload power, cycle efficiency, flow.
-
-    Boron and control rods are deliberately NOT user controls here.  Over a fuel
-    cycle the soluble boron is the *dependent* variable operators dilute along the
-    letdown curve to hold criticality, and control rods run withdrawn at power;
-    both are derived from the operating point and shown as read-outs in the main
-    panel (Boron KPI + fuel-cycle letdown chart), never held constant as a slider.
-    """
-    _sidebar_section("Reactor configuration")
-    eta_thermal = st.slider(
-        "Power Cycle Efficiency", 0.25, 0.50, PWR_DEFAULT_ETA_THERMAL, 0.01,
-        key="pwr_eta_thermal",
-        help=blurb("pwr_eta_thermal"),
-    )
-
-    _sidebar_section("Grid operation")
-    load_following = st.toggle(
-        "Load following", value=PWR_DEFAULT_LOAD_FOLLOWING, key="pwr_load_following",
-        help=blurb("pwr_load_following"),
-    )
-
-    _sidebar_section("Operating inputs")
-    power_pct = st.slider(
-        "Daytime peak power (%)" if load_following else "Power (%)",
-        0, 100, PWR_DEFAULT_POWER_PCT, key="power_pct", help=blurb("power_pct"),
-    )
-
-    lf_low_pct = LF_P_LOW_DEFAULT_PCT
-    lf_schedule = LF_SCHEDULE_WEEKDAY
-    if load_following:
-        lf_low_pct = st.slider(
-            "Night-time low power (%)",
-            LF_P_LOW_MIN_PCT, LF_P_LOW_MAX_PCT, LF_P_LOW_DEFAULT_PCT,
-            key="pwr_lf_low_pct", help=blurb("pwr_lf_low_pct"),
-        )
-        lf_low_pct = min(lf_low_pct, power_pct)   # night low cannot exceed the peak
-        lf_schedule = st.radio(
-            "Manoeuvre schedule",
-            options=[LF_SCHEDULE_WEEKDAY, LF_SCHEDULE_EVERYDAY],
-            format_func=lambda s: {
-                LF_SCHEDULE_WEEKDAY: "Weekdays (5/7)",
-                LF_SCHEDULE_EVERYDAY: "Every day (7/7)",
-            }[s],
-            key="pwr_lf_schedule", help=blurb("pwr_lf_schedule"),
-        )
-        eff_pct = lf_effective_power_pct(power_pct, lf_low_pct, lf_schedule, True)
-        st.caption(
-            f"12-3-6-3 cycle · weekly-average **{eff_pct:.0f}%** power "
-            f"(daily {lf_low_pct}%↔{power_pct}%)"
-        )
-
-    coolant_flow_pct = st.slider(
-        "Coolant flow (%)", 0, 100, PWR_DEFAULT_COOLANT_FLOW_PCT, key="coolant_flow_pct",
-        help=blurb("coolant_flow_pct"),
-    )
-    return {
-        "power_pct":          power_pct,
-        "rod_insertion_pct":  0,        # rods withdrawn at power (derived, not a control)
-        "boron_ppm":          None,     # derived critical letdown — filled by caller
-        "coolant_flow_pct":   coolant_flow_pct,
-        "eta_thermal":        eta_thermal,
-        "load_following":     load_following,
-        "lf_low_pct":         lf_low_pct,
-        "lf_schedule":        lf_schedule,
-    }
 
 
 def _render_pwr_operating_sliders() -> dict[str, Any]:
@@ -279,79 +201,21 @@ def _render_sidebar_nav() -> str:
 
 
 def _render_pwr_section() -> None:
-    if "active_tab" not in st.session_state:
-        st.session_state["active_tab"] = ACTIVE_TRANSIENT
-
-    if "pwr_baseline" not in st.session_state:
-        with st.spinner("Computing 60-year baseline..."):
-            ensure_baseline_pwr(st.session_state, key="pwr_baseline")
+    """PWR Transient only — 60-year lifetime apparatus excised in Refinement Phase 3."""
+    st.session_state["active_tab"] = ACTIVE_TRANSIENT
 
     if "scenario_cache" not in st.session_state:
         with st.spinner("Loading safety scenario library..."):
             ensure_scenarios_cached(st.session_state)
 
-    baseline_pwr: dict[str, Any] = st.session_state["pwr_baseline"]
-
     with st.sidebar:
-        _sidebar_section("Simulation mode")
-        st.radio(
-            "Simulation mode",
-            options=list(_PWR_MODES),
-            format_func=lambda mode: _PWR_MODE_LABELS[mode],
-            key="active_tab",
-            label_visibility="collapsed",
-        )
-
-        transient_inputs: dict[str, Any] = {}
-        plant_year = 0.0
-        active_tab = st.session_state["active_tab"]
-
-        if active_tab == ACTIVE_TRANSIENT:
-            transient_inputs = _render_pwr_operating_sliders()
-        elif active_tab == ACTIVE_LIFETIME:
-            _sidebar_section("Lifetime parameters")
-            plant_year = st.slider(
-                "Plant year",
-                min_value=0.0,
-                max_value=60.0,
-                value=PWR_DEFAULT_PLANT_YEAR,
-                step=0.25,
-                key="plant_year",
-                help=blurb("plant_year"),
-            )
-            transient_inputs = _render_pwr_lifetime_sliders()
-            # Boron is DERIVED, not a control: the critical letdown that holds k=1 at
-            # this plant year / power / flow (rods withdrawn).  Under load following the
-            # letdown tracks the *weekly-average* power (same operating point the tab ages),
-            # so the Boron KPI and fuel-cycle chart stay on one curve.
-            _lf_on = bool(transient_inputs.get("load_following", False))
-            _eff_pct = lf_effective_power_pct(
-                transient_inputs["power_pct"],
-                transient_inputs.get("lf_low_pct", LF_P_LOW_DEFAULT_PCT),
-                transient_inputs.get("lf_schedule", LF_SCHEDULE_WEEKDAY),
-                _lf_on,
-            )
-            b_crit = recommended_operating_boron(
-                baseline_pwr,
-                plant_year,
-                power_pct=int(round(_eff_pct)),
-                rod_insertion_pct=0,
-                coolant_flow_pct=int(transient_inputs["coolant_flow_pct"]),
-            )
-            transient_inputs["boron_ppm"] = float(b_crit) if b_crit is not None else 0.0
-
+        transient_inputs = _render_pwr_operating_sliders()
         _render_reset_defaults_button(_PWR_SLIDER_KEYS, key="pwr_reset_defaults")
-
         st.divider()
-        _view_section = ACTIVE_TRANSIENT if active_tab == ACTIVE_TRANSIENT else ACTIVE_LIFETIME
-        render_side_reference_panels("PWR", _view_section)
+        render_side_reference_panels("PWR", ACTIVE_TRANSIENT)
 
     st.title("Pressurized Water Reactor")
-
-    if active_tab == ACTIVE_TRANSIENT:
-        render_transient_tab(transient_inputs)
-    else:
-        render_lifetime_tab(baseline_pwr, plant_year, transient_inputs)
+    render_transient_tab(transient_inputs)
 
 
 def _render_msr_section() -> None:
@@ -363,8 +227,8 @@ def _render_msr_section() -> None:
         _sidebar_section("Simulation mode")
         st.radio(
             "Simulation mode",
-            options=list(_PWR_MODES),
-            format_func=lambda mode: _PWR_MODE_LABELS[mode],
+            options=list(_MSR_TOK_MODES),
+            format_func=lambda mode: _MODE_LABELS[mode],
             key="msr_active_tab",
             label_visibility="collapsed",
         )
@@ -520,8 +384,8 @@ def _render_tokamak_section() -> None:
         _sidebar_section("Simulation mode")
         st.radio(
             "Simulation mode",
-            options=list(_PWR_MODES),
-            format_func=lambda mode: _PWR_MODE_LABELS[mode],
+            options=list(_MSR_TOK_MODES),
+            format_func=lambda mode: _MODE_LABELS[mode],
             key="tok_active_tab",
             label_visibility="collapsed",
         )

@@ -163,29 +163,6 @@ def test_keff_unity_at_hfp():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 5. Boron concentration at EOC (end of cycle)
-# ─────────────────────────────────────────────────────────────────────────────
-
-def test_eoc_boron_near_zero():
-    """
-    Boron letdown (Eq I.2.4) must produce B ≈ 0–300 ppm at EOC burnup.
-
-    Physical basis: boron concentration decreases from B_BOC to ~0 as
-    fuel burns up over the cycle, compensating for fuel reactivity loss.
-    """
-    from config import B_BOC, BU_EOC_CALIBRATED
-    from models.pwr.burnup import boron_letdown
-
-    B_eoc = boron_letdown(BU_EOC_CALIBRATED)
-
-    passed = 0.0 <= B_eoc <= 300.0
-    _log("Boron", "Boron at EOC", f"{B_eoc:.1f} ppm", "0–300 ppm", passed)
-    assert passed, (
-        f"Boron at EOC = {B_eoc:.1f} ppm; expected 0–300 ppm (Eq I.2.4)"
-    )
-
-
-# ─────────────────────────────────────────────────────────────────────────────
 # 6. Decay heat at 1 hour post-SCRAM
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -338,88 +315,6 @@ def test_alarm_core_delta_T_warning():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 10. Timescale transition: plant_age_years carries across mode switch
-# ─────────────────────────────────────────────────────────────────────────────
-
-def test_plant_age_persists_across_modes():
-    """
-    The shared plant_age_years anchor must persist in session_state when
-    switching between STRATEGIC / OPERATIONAL / TRANSIENT modes.
-
-    This is a logic-level check (no Streamlit server required):  verifies
-    the session_state key 'pwr_plant_age_years' is used by render_timescale_context.
-    """
-    import ast, inspect
-    from ui.timescale_context import render_timescale_context
-
-    src = inspect.getsource(render_timescale_context)
-    uses_session_state = "pwr_plant_age_years" in src
-    sets_session_state = "session_state[\"pwr_plant_age_years\"]" in src or \
-                         "session_state['pwr_plant_age_years']" in src
-
-    passed = uses_session_state and sets_session_state
-    _log(
-        "Timescale",
-        "plant_age_years persisted in session_state",
-        f"read={uses_session_state}, write={sets_session_state}",
-        "both read and write present",
-        passed,
-    )
-    assert passed, (
-        "render_timescale_context must read and write 'pwr_plant_age_years' "
-        "in st.session_state to carry plant age across mode switches"
-    )
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 11. Strategic chart downsampling ≤ 500 points
-# ─────────────────────────────────────────────────────────────────────────────
-
-def test_strategic_chart_downsample():
-    """
-    figures_strategic must downsample arrays longer than 500 points
-    to prevent UI lag on 60-year full-resolution baseline data (~22 000 pts).
-    """
-    import numpy as np
-    from ui.timescale_context import figures_strategic
-    from solvers.zoom import make_anchor
-
-    t = np.linspace(0.0, 60.0, 21900)   # 60-year full-resolution baseline
-    window = {
-        "t_years": t,
-        "B": np.random.rand(len(t)) * 1200,
-        "BU": np.random.rand(len(t)) * 23000,
-        "P_elec_MW": np.ones(len(t)) * 1060,
-        "delta_DBTT": np.linspace(0, 60, len(t)),
-        "delta_ox_um": np.linspace(0, 50, len(t)),
-    }
-    anchor = make_anchor("Year", 30)
-    figs = figures_strategic(window, anchor)
-
-    # Check all figures have ≤ 500 x-axis points
-    all_ok = True
-    for fig in figs:
-        for trace in fig.data:
-            x_data = getattr(trace, "x", None)
-            if x_data is None:
-                continue
-            n = len(x_data)
-            if n > 500:
-                all_ok = False
-                print(f"    FAIL: trace has {n} points (> 500)")
-
-    passed = all_ok and len(figs) > 0
-    _log(
-        "Perf",
-        "Strategic chart point count",
-        f"{len(figs)} charts, all ≤ 500 pts = {all_ok}",
-        "every chart ≤ 500 pts",
-        passed,
-    )
-    assert passed, "figures_strategic must downsample to ≤ 500 points"
-
-
-# ─────────────────────────────────────────────────────────────────────────────
 # Entry-point for standalone execution
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -431,13 +326,10 @@ if __name__ == "__main__":
         ("Xe equilibrium (–2500 ± 100 pcm)",  test_xenon_equilibrium_at_full_power),
         ("Sm equilibrium (–600 ± 100 pcm)",   test_samarium_equilibrium_at_full_power),
         ("k-eff = 1.000 ± 0.001 at HFP",      test_keff_unity_at_hfp),
-        ("EOC boron 0–300 ppm",                test_eoc_boron_near_zero),
         ("Decay heat ~1.36 % at t=1 hr",      test_decay_heat_at_one_hour),
         ("DNBR > 1.30 at rated power",         test_dnbr_at_rated_power_nominal_flow),
         ("DNBR=1.25 → TRIP alarm",             test_alarm_dnbr_trip),
         ("Core ΔT=95°C → WARNING alarm",       test_alarm_core_delta_T_warning),
-        ("plant_age_years persists in state",  test_plant_age_persists_across_modes),
-        ("Strategic chart ≤ 500 pts",          test_strategic_chart_downsample),
     ]
 
     passed_count = 0

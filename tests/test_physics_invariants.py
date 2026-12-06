@@ -1,7 +1,7 @@
 """
 tests/test_physics_invariants.py
 
-8 physics invariant checks for the nuclear reactor digital twin.
+Short-scale physics invariant checks (INV1–INV4) for the nuclear reactor digital twin.
 Encodes design-level correctness properties that should hold regardless of
 scenario parameters — not just regression checks.
 
@@ -19,7 +19,6 @@ import traceback
 
 import numpy as np
 import pytest
-from scipy.stats import linregress
 
 # Allow running as a script from any working directory.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -28,18 +27,11 @@ from config import (
     B_BOC,
     BETA_TOTAL,
     CP_COOLANT,
-    CYCLE_DAYS,
     IDX_N,
     IDX_TCOOL,
-    INV_DISCHARGE_BU_MAX_GWDTU,
-    INV_DISCHARGE_BU_MIN_GWDTU,
     INV_ENERGY_BALANCE_RESIDUAL,
-    INV_FLUENCE_R2_MIN,
     INV_PROMPT_JUMP_TOL,
     INV_RHO_POWER_WINDOW_S,
-    LONG_IDX_BU,
-    LONG_IDX_ETA_SG,
-    LONG_IDX_FLUENCE,
     MDOT_RATED,
     P_RATED_TH,
     REA_EVENT_TIME_S,
@@ -48,14 +40,7 @@ from config import (
     T_INLET,
 )
 from scenarios.library import BORON_DILUTION, LOFA, REA, SCRAM, SBO
-from solvers.long_scale import run_pwr_long
 from solvers.short_scale import build_steady_state, reactivity_components, run_pwr_short
-
-# Number of fuel cycles for lifetime invariants.
-# Must be ≥ 6 so the 3-batch BU mixing rule converges above the INV-6 lower bound.
-# Must be ≥ 14 (≈22 yr) so the year-20 SG replacement event fires for INV-7.
-_LONG_N_CYCLES = 14
-
 
 # ── Shared helpers ─────────────────────────────────────────────────────────────
 
@@ -97,19 +82,6 @@ def _run_scenario(scenario, t_eval=None):
         boron_func=boron_func,
     )
     return sol, comps, rho_bias
-
-
-def _lifetime_data():
-    """Run a lifetime simulation with SG fouling and replacement; cached at module level."""
-    if not hasattr(_lifetime_data, "_cache"):
-        _lifetime_data._cache = run_pwr_long(
-            n_cycles=_LONG_N_CYCLES,
-            enable_materials=True,
-            pts_per_day=1.0,
-            sg_replacement_years=[20.0],
-            enable_sg_fouling=True,
-        )
-    return _lifetime_data._cache
 
 
 # ── Invariant 1: Reactivity–power consistency ──────────────────────────────────
@@ -301,150 +273,6 @@ def test_inv4_rod_ejection_prompt_jump():
     )
 
 
-# ── Invariant 5: RPV fluence monotonic and linear in EFPD ─────────────────────
-
-def test_inv5_fluence_monotonic_linear():
-    """
-    Inv-5 — Cumulative RPV beltline fluence must be:
-      (a) Monotonically non-decreasing (frozen during outages, never negative).
-      (b) Linear in EFPD — R² of linear regression must exceed INV_FLUENCE_R2_MIN.
-    """
-    data = _lifetime_data()
-    fluence = data["fluence"]
-    pf = data["power_frac"]
-    t_days = data["t_days"]
-
-    # (a) Monotonicity — allow tiny floating-point noise (1e-3 n/cm² threshold).
-    dF = np.diff(fluence)
-    assert np.all(dF >= -1e-3), (
-        f"INV5-monotone: fluence decreased; min Δfluence = {float(dF.min()):.3e} n/cm²"
-    )
-
-    # (b) Linearity vs EFPD.
-    dt = np.diff(t_days)
-    pf_mid = 0.5 * (pf[:-1] + pf[1:])
-    efpd = np.concatenate([[0.0], np.cumsum(pf_mid * dt)])
-
-    mask = pf > 0.01
-    if mask.sum() < 10:
-        pytest.skip("Fewer than 10 operating points — R² check skipped")
-
-    _, _, r, _, _ = linregress(efpd[mask], fluence[mask])
-    r2 = float(r ** 2)
-    print(f"\n  Fluence vs EFPD R² = {r2:.6f}  (min {INV_FLUENCE_R2_MIN})")
-    assert r2 >= INV_FLUENCE_R2_MIN, (
-        f"INV5: fluence-vs-EFPD R² = {r2:.6f} < {INV_FLUENCE_R2_MIN}"
-    )
-
-
-# ── Invariant 6: Equilibrium discharge burnup in [45, 58] GWd/tU ──────────────
-
-def test_inv6_discharge_burnup_range():
-    """
-    Inv-6 — Equilibrium per-cycle discharge burnup (core-average BU at EOC, before the
-    refueling reset) must lie in [INV_DISCHARGE_BU_MIN_GWDTU, INV_DISCHARGE_BU_MAX_GWDTU].
-
-    Uses the EOC burnup of the last *complete* operating cycle.  The final refueling
-    outage's power-ascension tail (Phase 3-4, ~8 days) is tagged with the incoming
-    cycle number (long_scale.py — so boron uses that cycle's B_BOC), so the highest
-    cycle label is a short partial ramp, not a full cycle; reading it directly would
-    sample the ascension burnup instead of a converged discharge value.  The 3-batch
-    mixing rule BU_new = (2/3)·BU_prev converges the core-average EOC burnup to
-    ≈ 2·BU_EOC_CALIBRATED ≈ 46 GWd/tU, inside [45, 58].
-    """
-    data = _lifetime_data()
-    BU = data["BU"]
-    cycles = data["cycle"]
-    t_days = data["t_days"]
-
-    # A complete cycle spans a full operating phase (~CYCLE_DAYS); the trailing
-    # power-ascension tail spans only a few days, so exclude short partial cycles.
-    def _span_days(c: int) -> float:
-        mask = cycles == c
-        return float(t_days[mask].max() - t_days[mask].min())
-
-    complete = [int(c) for c in np.unique(cycles) if _span_days(int(c)) >= 0.5 * CYCLE_DAYS]
-    assert complete, "INV6: no complete operating cycle found in lifetime run"
-    last_cyc = max(complete)
-    BU_eoc = float(BU[cycles == last_cyc].max())
-    BU_eoc_gwd = BU_eoc / 1000.0
-
-    print(
-        f"\n  Cycle {last_cyc} EOC burnup = {BU_eoc_gwd:.2f} GWd/tU  "
-        f"(range [{INV_DISCHARGE_BU_MIN_GWDTU}, {INV_DISCHARGE_BU_MAX_GWDTU}])"
-    )
-    assert INV_DISCHARGE_BU_MIN_GWDTU <= BU_eoc_gwd <= INV_DISCHARGE_BU_MAX_GWDTU, (
-        f"INV6: EOC burnup {BU_eoc_gwd:.2f} GWd/tU outside "
-        f"[{INV_DISCHARGE_BU_MIN_GWDTU}, {INV_DISCHARGE_BU_MAX_GWDTU}]"
-    )
-
-
-# ── Invariant 7: η_SG contains ≥1 upward step (SG replacement) ────────────────
-
-def test_inv7_eta_sg_upward_step():
-    """
-    Inv-7 — η_SG must exhibit at least one upward step of > 1e-4 over the lifetime run,
-    indicating a steam-generator replacement event.
-
-    _lifetime_data() enables enable_sg_fouling=True and sg_replacement_years=[20.0].
-    Fast fouling (K_SG_FOULING=0.025/yr, tau=2yr) drives η_SG below the reset level
-    (0.95×ETA_SG_INIT=0.779) by year 20, so the replacement is an upward step.
-    """
-    data = _lifetime_data()
-    eta = data["eta_SG"]
-
-    d_eta = np.diff(eta)
-    n_steps = int(np.sum(d_eta > 1e-4))
-    print(
-        f"\n  η_SG range [{float(eta.min()):.5f}, {float(eta.max()):.5f}]  "
-        f"upward steps > 1e-4: {n_steps}"
-    )
-    assert n_steps >= 1, (
-        f"INV7: no η_SG upward steps in {_LONG_N_CYCLES}-cycle run "
-        f"(max_d_eta = {float(d_eta.max()):.2e})"
-    )
-
-
-# ── Invariant 8: Boron-letdown arrays differ between cycles ───────────────────
-
-def test_inv8_boron_letdown_differs():
-    """
-    Inv-8 — The boron-letdown array for cycle 1 and the last available cycle must NOT
-    be identical (max |B_c1 − B_cn| > 1 ppm).
-
-    The current boron formula B = B_BOC × (1 − delta_BU / BU_EOC_CALIBRATED) uses only
-    incremental burnup delta_BU which resets to 0 at every BOC.  Because B_BOC and
-    BU_EOC_CALIBRATED are constants, all cycles produce IDENTICAL boron profiles —
-    so this invariant is expected to FAIL.
-    """
-    data = _lifetime_data()
-    B = data["B"]
-    cycles = data["cycle"]
-    pf = data["power_frac"]
-
-    last_cyc = int(cycles.max())
-    mask_c1 = (cycles == 1) & (pf > 0.99)
-    mask_cn = (cycles == last_cyc) & (pf > 0.99)
-    B_c1 = B[mask_c1]
-    B_cn = B[mask_cn]
-
-    common = min(len(B_c1), len(B_cn))
-    if common < 5:
-        pytest.skip(f"Too few operating points to compare (c1={len(B_c1)}, last={len(B_cn)})")
-
-    max_diff = float(np.max(np.abs(B_c1[:common] - B_cn[:common])))
-    print(
-        f"\n  Cycle 1 boron: {float(B_c1[0]):.1f} → {float(B_c1[-1]):.1f} ppm"
-        f"\n  Cycle {last_cyc} boron: {float(B_cn[0]):.1f} → {float(B_cn[-1]):.1f} ppm"
-        f"\n  Max |difference| = {max_diff:.3f} ppm"
-    )
-    assert max_diff > 1.0, (
-        f"INV8: cycle-1 and cycle-{last_cyc} boron arrays are identical "
-        f"(max diff = {max_diff:.3f} ppm). "
-        f"boron_letdown() uses delta_BU only — resets identically each cycle."
-    )
-
-
 # ── __main__: print PASS/FAIL table with measured values ──────────────────────
 
 if __name__ == "__main__":
@@ -453,10 +281,6 @@ if __name__ == "__main__":
         ("INV2", "Single source of truth",          test_inv2_single_source_of_truth),
         ("INV3", "Steady-state energy balance",     test_inv3_steady_state_energy_balance),
         ("INV4", "Rod-ejection prompt jump",        test_inv4_rod_ejection_prompt_jump),
-        ("INV5", "Fluence monotonic + linear",      test_inv5_fluence_monotonic_linear),
-        ("INV6", "Discharge burnup in range",       test_inv6_discharge_burnup_range),
-        ("INV7", "η_SG upward step (SG replacement)", test_inv7_eta_sg_upward_step),
-        ("INV8", "Boron letdown differs by cycle",  test_inv8_boron_letdown_differs),
     ]
 
     print("\n" + "=" * 78)

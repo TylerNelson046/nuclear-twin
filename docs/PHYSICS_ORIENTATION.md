@@ -80,4 +80,4 @@ UI and `physics/reactivity.py` both call this module — no duplicate formula in
 - Dual KPI path that could disagree in sign with the ODE after rod ejection
 - UI criticality reconciliation / Xe–Sm pcm back-calc for Transient tiles
 
-Lifetime-tab burnup-aware critical searches still use `physics/reactivity.py` display helpers with ODE temps/poisons until Phase 3 removes the lifetime apparatus.
+Lifetime apparatus (60-year baseline, burnup, aging, events) was excised in Refinement Phase 3. The PWR page is Transient-only.

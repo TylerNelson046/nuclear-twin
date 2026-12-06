@@ -14,8 +14,7 @@ from config import (
     pcm,
 )
 from physics import constants as PC
-from models.pwr import burnup, efficiency, kinetics, samarium, xenon
-from solvers.long_scale import run_pwr_long
+from models.pwr import efficiency, kinetics, samarium, xenon
 
 
 # --- Config / SPEC constants ---
@@ -49,26 +48,6 @@ def test_doppler_pcm_per_degree():
     rho = kinetics.doppler_feedback(T_FUEL_REF + 10.0)
     assert pcm(rho) == pytest.approx(PC.alpha_D_pcm_per_C * 10.0, rel=0.1)
 
-
-# --- Phase 2 PWR ---
-
-def test_phase2_boron_and_cf():
-    res = run_pwr_long(n_cycles=1, pts_per_day=0.5)
-    B_eoc = res["B"][res["t_days"] <= 540][-1]
-    assert abs(B_eoc) < 5.0
-    assert 0.90 < res["CF"] < 0.96
-
-
-# --- Phase 3 PWR ---
-
-def test_phase3_eta_sg_drop_at_40yr():
-    years = 40
-    from config import CYCLE_DAYS, OUTAGE_DAYS
-    n_cycles = int(np.ceil(years * 365.25 / (CYCLE_DAYS + OUTAGE_DAYS)))
-    res = run_pwr_long(n_cycles=n_cycles, enable_materials=True, pts_per_day=0.25)
-    from config import ETA_SG_INIT
-    drop = ETA_SG_INIT - res["eta_SG"][-1]
-    assert 0.010 < drop < 0.030
 
 
 # --- Phase 8 documentation data ---

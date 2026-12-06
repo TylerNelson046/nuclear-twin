@@ -68,10 +68,9 @@ NUCLEARTWIN/   # = repo root
 │   └── tokamak/           # Tokamak [T-n] core
 │   # NOTE: there is NO physics/pwr/ — PWR ODE modules live under models/pwr/
 │
-├── models/pwr/            # kinetics, thermal, xenon, samarium (+ burnup/refueling/materials until Phase 3)
-├── solvers/               # short_scale, long_scale, zoom, msr_*, tokamak_*, helion_zoom
-├── events/                # PWR lifetime event scheduler (Phase 3 excision target)
-├── cache/                 # baseline + scenarios
+├── models/pwr/            # kinetics, thermal, xenon, samarium, rods, efficiency
+├── solvers/               # short_scale, zoom, msr_*, tokamak_*, helion_zoom
+├── cache/                 # scenarios (PWR 60-yr baseline excised Phase 3)
 ├── scenarios/             # Transient scenario library
 ├── ui/                    # Active Streamlit dashboards (all families)
 ├── helion_modes.py / helion_params.py / helion_presets.py  # fidelity/params (Phase 7)

@@ -169,7 +169,9 @@ def test_no_duplicate_labels(reactor):
 def test_pwr_core_physics_is_documented():
     """The equations that define a PWR must all be present (regression against omission)."""
     labels = " ".join(all_labels("PWR"))
-    for required in ("I.1.1a-b", "I.1.2", "I.1.3", "I.1.5a-c", "I.1.6a-c", "I.2.4", "I.4.1a-b"):
+    # Phase 3 excised burnup / refueling / embrittlement from the live twin —
+    # document only what the Transient ODE path still solves.
+    for required in ("I.1.1a-b", "I.1.2", "I.1.3", "I.1.5a-c", "I.1.6a-c", "I.2.5a-c"):
         assert required in labels, f"PWR missing core equation {required}"
 
 
