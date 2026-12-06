@@ -70,13 +70,12 @@ NUCLEARTWIN/
 ├── scenarios/library.py        # Transient scenario library
 │
 ├── ui/                         # Active dashboard (homepage, four twins, Compare, charts)
-├── helion/                     # FROZEN LEGACY package (Phase 1 excision target)
-├── helion_*.py                 # Root Helion orchestration (modes/params live; sweeps Phase 1)
+├── helion_modes.py / helion_params.py / helion_presets.py   # Helion fidelity/params (Phase 7 collapses modes)
 ├── sim_runner.py               # Helion run orchestration
-├── _archive/                   # Prior UI generation (Phase 1 deletion target)
-├── scripts/                    # e.g. helion_characterization_snapshot.py
 ├── docs/
 └── tests/                      # Physics + UI/render (AppTest via conftest.make_app_test)
+# Excised in Phase 1: _archive/, legacy helion/ package, root sweep scripts
+# (moved live orch into ui/helion_*.py), docs/SPEC_EXTENSIONS.md
 ```
 
 **There is no `physics/pwr/` directory.** Spec-aligned PWR lives in `models/pwr/`. The algebraic/display helpers live as `physics/steady_state.py`, `physics/reactivity.py`, etc.
@@ -88,7 +87,7 @@ NUCLEARTWIN/
 1. **Dual PWR physics paths.** Transient KPIs can come from `physics/steady_state.run_pwr()` while charts come from the ODE twin (`solvers/short_scale`). They can disagree in sign/magnitude after scenarios (e.g. rod ejection). Refinement Phase 2 collapses to the ODE path only.
 2. **Two Helion codebases.** Canonical: `physics/helion/`. Legacy frozen: `helion/` (still imported by `ui/layout.py` for a few constants, and by some `tests/validation/*`).
 3. **Four UI families share `app.py`.** Entry is not “minimal three-column PWR” — it is a full multi-reactor app with Transient/Lifetime modes for PWR/MSR/Tokamak and a Helion panel.
-4. **`_archive/`** is dead mass duplicating live `ui/` module names — not a restore path for the current app.
+4. **`_archive/`** and legacy **`helion/`** were excised in Phase 1 (recoverable from `pre-refine`).
 
 ---
 
@@ -119,7 +118,7 @@ NUCLEARTWIN/
 | Canonical physics | `physics/helion/` | `[H-n]` citations; KPI baseline fixture in `tests/helion/fixtures/` |
 | Fidelity / modes | `helion_modes.py`, `HelionTwoModeSpec.md` | Code still uses POLARIS/EXPERIMENTAL keys in places |
 | Live UI | `ui/helion_panel.py`, `ui/helion_sections.py` | Honesty triad (dispute / ghost / gap) |
-| Legacy | `helion/` | Frozen; Phase 1 deletes after migrating `helion.config` constants used by `ui/layout.py` |
+| Legacy | ~~`helion/`~~ | **Excised in Phase 1** — display limits live in `config.py` |
 
 Finding (not a bug): 0D does not sustain load-bearing T_i/T_e at burn density — Lackner-side reproduction. See `FaithfulHelionSpec.md` §3.4 / equipartition docstrings. Do not “fix” by altering [H-9] or closures.
 
