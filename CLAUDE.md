@@ -16,7 +16,7 @@ This is a **Streamlit multi-reactor digital twin / teaching simulator** with fou
 
 Active product campaign: **`Refinement.md`** (teaching-first excision/repair). Where process/scope conflict, `Refinement.md` wins for the campaign; the physics invariants below remain binding unless a refinement phase explicitly directs otherwise.
 
-> **Helion:** Canonical core is **`physics/helion/`** per **`FaithfulHelionSpec.md`**. UI fidelity (Faithful vs Exploration, levers) is **`HelionTwoModeSpec.md`**. Legacy **`helion/`** is frozen and scheduled for excision — do not extend it. Cite `[H-n]` in every `physics/helion/` docstring.
+> **Helion:** Canonical core is **`physics/helion/`** per **`FaithfulHelionSpec.md`**. UI fidelity (Faithful vs Exploration, levers) is **`HelionTwoModeSpec.md`**. Legacy **`helion/`** was excised in Phase 1. Cite `[H-n]` in every `physics/helion/` docstring.
 
 ---
 
@@ -74,12 +74,11 @@ NUCLEARTWIN/   # = repo root
 ├── cache/                 # baseline + scenarios
 ├── scenarios/             # Transient scenario library
 ├── ui/                    # Active Streamlit dashboards (all families)
-├── helion/                # FROZEN LEGACY — Phase 1 excision target; do not extend
-├── helion_*.py            # Root Helion orchestration (modes/params live; sweeps Phase 1 targets)
-└── tests/
+├── helion_modes.py / helion_params.py / helion_presets.py  # fidelity/params (Phase 7)
+└── tests/   # legacy helion/ and _archive/ excised in Phase 1
 ```
 
-> **Helion path:** All **new** Helion physics goes in **`physics/helion/`**. Legacy `helion/` is frozen.
+> **Helion path:** All Helion physics goes in **`physics/helion/`**. Live UI orch helpers live under `ui/helion_*.py`.
 
 ---
 

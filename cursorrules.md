@@ -63,15 +63,14 @@ NUCLEARTWIN/
 ├── cache/                 # baselines / scenarios
 ├── scenarios/             # Transient scenario library
 ├── ui/                    # Active dashboards (all families)
-├── helion/                # FROZEN LEGACY — Phase 1 excision; do not extend
-├── helion_*.py            # Root orchestration (modes/params live; sweeps Phase 1)
-└── tests/
+├── helion_modes.py / helion_params.py / helion_presets.py
+└── tests/   # legacy helion/ and _archive/ excised in Phase 1
 ```
 
 ### Helion Path Rules
-- **New Helion physics:** `physics/helion/` only — cite `[H-n]` from `FaithfulHelionSpec.md`
+- **Helion physics:** `physics/helion/` only — cite `[H-n]` from `FaithfulHelionSpec.md`
 - **Helion fidelity / UI modes:** `HelionTwoModeSpec.md`
-- **Legacy `helion/` package:** frozen — do not extend; scheduled for deletion in Refinement Phase 1
+- **Live Helion orch UI helpers:** `ui/helion_*.py` (sweeps/levers/gap/ghost); modes/params/presets at repo root until Phase 7
 - **No magic numbers** in `physics/helion/` — constants from `config.py`
 
 ---
