@@ -63,7 +63,7 @@ def test_comparison_strip_three_columns_target_below_one():
     from helion_modes import POLARIS, EXPERIMENTAL, effective_constants
     from helion_params import SinglePulseParams
     from sim_runner import run_mode_a
-    import helion_lever_cards as lc
+    import ui.helion_lever_cards as lc
 
     base = SinglePulseParams(n_points=60)
     baseline = effective_constants(POLARIS)
@@ -87,7 +87,7 @@ def test_sensitivity_ranks_l1_as_largest_mover():
     from helion_modes import POLARIS, EXPERIMENTAL, effective_constants
     from helion_params import SinglePulseParams
     from sim_runner import run_mode_a
-    import helion_lever_cards as lc
+    import ui.helion_lever_cards as lc
 
     base = SinglePulseParams(n_points=60)
     baseline = effective_constants(POLARIS)

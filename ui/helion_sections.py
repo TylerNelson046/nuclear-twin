@@ -25,7 +25,7 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 import config as cfg
-from helion_lever_cards import LEVER_CARDS
+from .helion_lever_cards import LEVER_CARDS
 from helion_params import LifetimeParams, MultiPulseParams, SinglePulseParams
 from helion_modes import (
     EXPERIMENTAL,

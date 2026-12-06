@@ -14,13 +14,13 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 import config as cfg
-from helion_cadence_sweep import (
+from .helion_cadence_sweep import (
     CROSSOVER_RATIO,
     CADENCE_SWEEP_DISCLAIMER,
     CadenceSweepResult,
     sweep_cadence,
 )
-from helion_eta_dec_sweep import (
+from .helion_eta_dec_sweep import (
     BREAKEVEN_Q_ENG,
     ETA_DEC_SWEEP_DISCLAIMER,
     ETA_DEC_THEORETICAL_MAX,
@@ -28,7 +28,7 @@ from helion_eta_dec_sweep import (
     EtaDecSweepResult,
     sweep_eta_dec,
 )
-from helion_system_power import (
+from .helion_system_power import (
     HELION_OPERATING_F_REP_HZ,
     SYSTEM_POWER_DISCLAIMER,
     SystemOverhead,
@@ -36,14 +36,14 @@ from helion_system_power import (
     compute_system_power,
     default_system_overhead,
 )
-from helion_recovery_sweep import (
+from .helion_recovery_sweep import (
     APPROACH_CURVE_CAPTION,
     APPROACH_CURVE_DISCLAIMER,
     RecoverySweepResult,
     TARGET_Q_ENG,
     sweep_recovery,
 )
-from helion_two_axis_readout import (
+from .helion_two_axis_readout import (
     ETA_CIRCUIT_DISCLAIMER,
     FUSION_DELTA_NOTE,
     Q_ENG_COLD_NOTE,
@@ -53,7 +53,7 @@ from helion_two_axis_readout import (
     TwoAxisGainReadout,
     build_two_axis_readout,
 )
-from helion_lever_cards import (
+from .helion_lever_cards import (
     ETA_RECOVER_CEILING,
     ETA_RECOVER_DEFAULT,
     EXPLORATION_BANNER,
@@ -743,7 +743,7 @@ def _section_column_count(n_metrics: int) -> int:
 
 def _exploration_budget_from_session(result: SinglePulseRunResult) -> Any:
     """[H-15] budget with live Exploration levers (η_recover, η_circuit) from session."""
-    from helion_two_axis_readout import cycle_budget_at_levers
+    from .helion_two_axis_readout import cycle_budget_at_levers
 
     c = result.constants or effective_constants(EXPERIMENTAL)
     levers = _lever_overrides_from_session()

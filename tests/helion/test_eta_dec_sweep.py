@@ -7,14 +7,14 @@ import math
 import pytest
 
 import config as cfg
-from helion_eta_dec_sweep import (
+from ui.helion_eta_dec_sweep import (
     BREAKEVEN_Q_ENG,
     ETA_DEC_SWEEP_DISCLAIMER,
     ETA_DEC_THEORETICAL_MAX,
     HELION_CLAIMED_ETA_DEC,
     sweep_eta_dec,
 )
-from helion_gap import gap_to_net_power
+from ui.helion_gap import gap_to_net_power
 from helion_modes import EXPERIMENTAL, POLARIS
 from helion_params import SinglePulseParams
 

@@ -32,7 +32,7 @@ from dataclasses import dataclass
 import numpy as np
 
 import config as cfg
-from helion_gap import NET_POWER_Q_ENG
+from .helion_gap import NET_POWER_Q_ENG
 from helion_modes import EXPERIMENTAL, POLARIS, effective_constants
 from helion_params import SinglePulseParams
 from physics.helion.gain import compute_cycle_energy_budget

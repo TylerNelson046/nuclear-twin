@@ -34,11 +34,11 @@ A3	Single homogeneous core region, uniform neutron flux
 A4	Keepin 6-group U-235 parametrization for all delayed neutrons
 A5	Feedback coefficients (Doppler, moderator) treated as constants across operating range
 A6	D-He3 fuel mix at 50/50 by number density for Helion twin
-A7	Helion confinement, compression specs, and direct energy conversion efficiency NOT modeled — user parameters only
+A7	[superseded] Helion physics assumptions — see FaithfulHelionSpec.md (canonical `physics/helion/` core)
 A8	Long-timescale calculations may freeze or interpolate short-timescale variables
 A9	Short-timescale calculations treat material properties and burnup as constants
 A10	Steam generator modeled as single lumped efficiency η_SG(t) — no explicit SG geometry or tube model
-A11	Helion direct energy conversion = user-supplied η_direct parameter; default 0.0; disclaimer shown in UI
+A11	[superseded] Helion η_direct / recovery — see FaithfulHelionSpec.md + HelionTwoModeSpec.md (user-supplied only; never hard-coded truth)
 A12	Refueling outage = 30-day simulated sequence (shutdown + refueling + physics tests + startup ramp); NOT instantaneous
 A13	Each refueling: 1/3 fuel replaced, burnup and Sm partially reset per mixing rule (Eq I.3.3a-c); SG tubes inspected
 A14	Samarium-149 modeled via Pm-149/Sm-149 Bateman chain; stable after shutdown, builds up over ~2 weeks

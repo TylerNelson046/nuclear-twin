@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 
 import config as cfg
-from helion_gap import (
+from ui.helion_gap import (
     GapReadout,
     e_cap_requirement,
     eta_dec_requirement,

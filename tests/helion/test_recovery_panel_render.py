@@ -14,7 +14,7 @@ def _panel_script() -> None:
     import ui.helion_panel as hp
     from helion_modes import EXPERIMENTAL
     from helion_params import SinglePulseParams
-    from helion_recovery_sweep import sweep_recovery
+    from ui.helion_recovery_sweep import sweep_recovery
 
     st.session_state["helion_profile"] = EXPERIMENTAL.key
     params = SinglePulseParams(n_points=80)

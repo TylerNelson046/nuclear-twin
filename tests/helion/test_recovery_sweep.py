@@ -12,7 +12,7 @@ from __future__ import annotations
 import pytest
 
 import config as cfg
-from helion_recovery_sweep import (
+from ui.helion_recovery_sweep import (
     APPROACH_CURVE_CAPTION,
     ETA_RECOVER_CEILING,
     ETA_RECOVER_FLOOR,

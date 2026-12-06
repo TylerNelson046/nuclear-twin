@@ -837,7 +837,7 @@ HELION_SYS_OVERHEAD_MAX_MW = 50.0       # overhead slider ceiling [MW]
 # DISCLAIMER: this is NOT a modeled physics parasitic from the 0D closure — it is a
 # user-adjustable plant engineering estimate (magnet recharge + controls + grid),
 # active only on Experimental multi/lifetime runs; per-pulse Q_eng is invariant of it.
-# Matches helion_system_power.default_system_overhead().total_W by construction (S7/S8).
+# Matches ui.helion_system_power.default_system_overhead().total_W by construction (S7/S8).
 HELION_P_PARASITIC_W = (
     HELION_SYS_OVERHEAD_MAGNET_MW
     + HELION_SYS_OVERHEAD_CONTROLS_MW

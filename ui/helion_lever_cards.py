@@ -33,9 +33,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import config as cfg
-from helion_gap import NET_POWER_Q_ENG
-from helion_recovery_sweep import q_eng_at_recovery
-from helion_two_axis_readout import build_two_axis_readout, cycle_budget_at_levers
+from .helion_gap import NET_POWER_Q_ENG
+from .helion_recovery_sweep import q_eng_at_recovery
+from .helion_two_axis_readout import build_two_axis_readout, cycle_budget_at_levers
 
 # Target net-gain line — shown, never asserted (§5.1, §5.2).
 TARGET_Q_ENG: float = NET_POWER_Q_ENG

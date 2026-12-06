@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 import config as cfg
-from helion_system_power import (
+from ui.helion_system_power import (
     HELION_OPERATING_F_REP_HZ,
     SYSTEM_POWER_DISCLAIMER,
     SystemOverhead,

@@ -10,7 +10,7 @@ AppTest = st_testing.AppTest
 
 def _panel_script() -> None:
     import ui.helion_panel as hp
-    from helion_cadence_sweep import sweep_cadence
+    from ui.helion_cadence_sweep import sweep_cadence
     from helion_modes import EXPERIMENTAL
     from helion_params import SinglePulseParams
     import streamlit as st

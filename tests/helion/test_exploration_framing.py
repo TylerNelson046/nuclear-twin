@@ -31,7 +31,7 @@ from __future__ import annotations
 import pytest
 
 import config as cfg
-import helion_lever_cards as lc
+import ui.helion_lever_cards as lc
 from helion_modes import EXPERIMENTAL, POLARIS, effective_constants
 from helion_params import SinglePulseParams
 from physics.helion.lifetime import run_lifetime

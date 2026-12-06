@@ -22,7 +22,7 @@ same recovery channel, so they combine into one factor — the dial, which defau
 
 Q_eng is always computed from the per-stage energy ledger — never assumed. f_rep (L2)
 never enters here: per-pulse Q_eng is invariant under repetition rate, which scales
-only average power downstream (helion_system_power.py).
+only average power downstream (ui/helion_system_power.py).
 """
 
 from __future__ import annotations

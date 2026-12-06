@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import math
 
-from helion_ghost import (
+from ui.helion_ghost import (
     NET_POWER_Q_ENG,
     compute_ghost_marker,
     find_q_eng_crossing,

@@ -14,7 +14,7 @@ def _panel_script() -> None:
     import ui.helion_panel as hp
     from helion_modes import EXPERIMENTAL
     from helion_params import SinglePulseParams
-    from helion_system_power import compute_system_power, default_system_overhead
+    from ui.helion_system_power import compute_system_power, default_system_overhead
 
     st.session_state["helion_profile"] = EXPERIMENTAL.key
     hp._init_session_state()

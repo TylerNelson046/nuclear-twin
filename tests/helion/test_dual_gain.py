@@ -168,7 +168,7 @@ def test_gate4_dual_gain_includes_circuit_recovery_channel() -> None:
 
 
 def test_p_parasitic_matches_sourced_overheads() -> None:
-    from helion_system_power import default_system_overhead
+    from ui.helion_system_power import default_system_overhead
 
     expected = (
         cfg.HELION_SYS_OVERHEAD_MAGNET_MW

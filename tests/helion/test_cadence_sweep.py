@@ -13,7 +13,7 @@ import math
 
 import pytest
 
-from helion_cadence_sweep import (
+from ui.helion_cadence_sweep import (
     CROSSOVER_RATIO,
     CADENCE_SWEEP_DISCLAIMER,
     CadenceSweepPoint,
