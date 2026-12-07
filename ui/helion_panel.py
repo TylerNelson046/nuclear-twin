@@ -841,14 +841,15 @@ def _render_eta_circuit_slider() -> float:
     )
     st.session_state["helion_lever_eta_circuit"] = cur
     st.slider(
-        "Magnetic circuit recovery (η_circuit)",
+        "Magnetic circuit recovery",
         min_value=float(cfg.ETA_CIRCUIT_FLOOR),
         max_value=float(cfg.ETA_CIRCUIT_SLIDER_MAX),
         step=0.01,
         key="helion_lever_eta_circuit",
         help=(
-            "Round-trip magnetic energy returned to the capacitors [H-15]. "
-            "Changing this re-runs the demonstration automatically."
+            "Magnetic circuit recovery (η_circuit) — round-trip magnetic energy "
+            "returned to the capacitors [H-15]. Changing this re-runs the "
+            "demonstration automatically."
         ),
     )
     return float(st.session_state["helion_lever_eta_circuit"])

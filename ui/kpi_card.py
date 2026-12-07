@@ -296,7 +296,9 @@ _KPI_CSS = """
     display:         flex;
     justify-content: space-between;
     align-items:     center;
+    gap:             0.35rem;
     margin-bottom:   0.05rem;
+    min-width:       0;
 }
 .kl-label {
     font-size:      0.59rem;
@@ -305,9 +307,10 @@ _KPI_CSS = """
     letter-spacing: 0.11em;
     color:          #7a8fa6;
     white-space:    nowrap;
-    overflow:       visible;
+    overflow:       hidden;
     text-overflow:  ellipsis;
-    max-width:      78%;
+    min-width:      0;
+    flex:           1 1 auto;
     display:        inline-flex;
     align-items:    center;
 }

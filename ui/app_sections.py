@@ -100,10 +100,56 @@ def _sidebar_section(title: str) -> None:
     st.markdown(f'<p class="sidebar-section-label">{title}:</p>', unsafe_allow_html=True)
 
 
-def _clear_slider_keys(keys: tuple[str, ...]) -> None:
-    """Drop widget state so the next run rebuilds each widget at its config default."""
+# Fixed (non machine-scoped) widget defaults. Machine-scoped tokamak keys are
+# popped instead so each slider's ``value=`` (machine reference) applies.
+_SLIDER_DEFAULTS: dict[str, Any] = {
+    "pwr_eta_thermal": PWR_DEFAULT_ETA_THERMAL,
+    "power_pct": PWR_DEFAULT_POWER_PCT,
+    "rod_insertion_pct": PWR_DEFAULT_ROD_INSERTION_PCT,
+    "pwr_boron_ppm": PWR_DEFAULT_BORON_PPM,
+    "coolant_flow_pct": PWR_DEFAULT_COOLANT_FLOW_PCT,
+    "msr_eta_thermal": MSR_DEFAULT_ETA_THERMAL,
+    "msr_power_pct": MSR_DEFAULT_POWER_PCT,
+    "msr_flow_pct": MSR_DEFAULT_FLOW_PCT,
+    "msr_control_pcm": MSR_DEFAULT_CONTROL_PCM,
+    "msr_offgas": MSR_DEFAULT_OFFGAS_ON,
+    "msr_plant_year": MSR_DEFAULT_PLANT_YEAR,
+    "msr_lt_power_pct": MSR_DEFAULT_POWER_PCT,
+    "msr_lt_flow_pct": MSR_DEFAULT_FLOW_PCT,
+    "msr_lt_offgas": MSR_DEFAULT_OFFGAS_ON,
+    "msr_load_following": MSR_DEFAULT_LOAD_FOLLOWING,
+    "msr_lf_low_pct": LF_P_LOW_DEFAULT_PCT,
+    "msr_lf_schedule": LF_SCHEDULE_WEEKDAY,
+    "msr_control_mode": MSR_CONTROL_SELF_REGULATING,
+    "tok_eta_electric": TOK_DEFAULT_ETA_ELECTRIC,
+    "tok_h98": TOK_DEFAULT_H98,
+    "tok_lt_h98": TOK_DEFAULT_H98,
+    "tok_tbr": TOK_DEFAULT_TBR,
+    "tok_plant_year": TOK_DEFAULT_PLANT_YEAR,
+    "tok_ip_frac": TOK_DEFAULT_IP_FRAC_PCT,
+    "tok_b0_frac": TOK_DEFAULT_B0_FRAC_PCT,
+}
+
+
+def _reset_sliders_to_defaults(keys: tuple[str, ...]) -> None:
+    """
+    Restore widget values before the next render (Phase 5.10).
+
+    Known keys are written to their config defaults so Streamlit sliders show
+    those values on the next run. Machine-scoped keys are popped so each
+    widget's ``value=`` argument (machine reference) applies. Also clears any
+    PWR safety-scenario overlay so KPIs follow the restored sliders.
+    """
     for key in keys:
-        st.session_state.pop(key, None)
+        if key in _SLIDER_DEFAULTS:
+            st.session_state[key] = _SLIDER_DEFAULTS[key]
+        else:
+            st.session_state.pop(key, None)
+    # Drop scenario overlay / stale ODE fingerprint so Transient recomputes.
+    st.session_state.pop("active_scenario_key", None)
+    st.session_state.pop("active_scenario", None)
+    st.session_state.pop("pending_scenario", None)
+    st.session_state.pop("last_transient_ode_fp", None)
 
 
 def _render_reset_defaults_button(keys: tuple[str, ...], *, key: str) -> None:
@@ -111,15 +157,15 @@ def _render_reset_defaults_button(keys: tuple[str, ...], *, key: str) -> None:
     "Restore default sliders" control for one reactor section.
 
     Runs as an on_click callback, not inline: callbacks fire before the script
-    re-executes, so session_state is cleared while no widget has been instantiated
-    yet.  Clearing inline would hit Streamlit's "cannot be modified after the
-    widget is instantiated" guard for every slider rendered above the button.
+    re-executes, so session_state is updated while no widget has been
+    instantiated yet.  Writing inline would hit Streamlit's "cannot be modified
+    after the widget is instantiated" guard for every slider above the button.
     """
     st.button(
         "↺ Restore default sliders",
         key=key,
         use_container_width=True,
-        on_click=_clear_slider_keys,
+        on_click=_reset_sliders_to_defaults,
         args=(keys,),
         help=blurb("reset_default_sliders"),
     )

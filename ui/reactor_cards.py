@@ -11,10 +11,10 @@ REACTORS = {
         "name": "Generic PWR",
         "type": "Pressurized Water Reactor",
         "power": (
-            f"{PC.rated_electrical_power_MWe:.0f} MWe / "
+            f"{PC.rated_electrical_power_MWe:.0f} MWe nameplate / "
             f"{PC.rated_thermal_power_MWth:.0f} MWth"
         ),
-        "desc": "60-year point-kinetics twin with burnup, Xe/Sm, and material aging.",
+        "desc": "ODE transient twin — kinetics, Xe/Sm poisons, and thermal feedback.",
     },
     "MSR": {
         "name": "Molten Salt",

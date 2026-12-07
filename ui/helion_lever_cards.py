@@ -121,7 +121,7 @@ LEVER_CARDS: tuple[LeverCard, ...] = (
     LeverCard(
         lever_id="L1",
         key="eta_recover",
-        name="Direct conversion efficiency (η_recover)",
+        name="Direct conversion efficiency",
         h_eq="[H-15]",
         couples="E_recovered = η·(W_exp + charged fusion); raises the recovered fraction",
         helion_quote=(

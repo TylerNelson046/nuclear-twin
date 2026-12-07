@@ -765,31 +765,20 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             st.error(f"Scenario load failed: {_sc_exc}")
             st.session_state["pending_scenario"] = None
 
-    # ODE-equilibrium snapshot at commanded sliders (single criticality mechanism).
-    snap = ode_steady_snapshot(
-        power_frac,
-        B_ppm=boron_ppm,
-        mdot_kg_s=mdot,
-        rod_fraction=rod_frac,
-        force_critical=False,
-    )
-    T_fuel_avg = snap.T_fuel_C
-    T_outlet = snap.T_cool_C
-    delta_T = T_outlet - float(T_INLET)
-    T_cool_avg = T_outlet - delta_T / 2.0
-    q_linear_kW_m: float = power_frac * _Q_LINEAR_RATED_KW_M
-    T_clad: float = clad_outer_surface_temp(q_linear_kW_m, T_outlet).value
+    # Phase 5.10 rule: after a scenario load, any slider change clears the scenario
+    # so KPI tiles + ledger always share ONE state (never scenario temps with
+    # slider-derived MWe/DNBR, or a stale scenario after the user retunes).
+    _fp_now = _ode_input_fingerprint(inputs)
+    if _active_scenario() is not None:
+        _fp_locked = st.session_state.get("last_transient_ode_fp")
+        if _fp_locked is not None and _fp_now != _fp_locked:
+            _set_active_scenario(None)
+            st.info(
+                "Scenario cleared — operating point follows the sidebar sliders."
+            )
 
-    crit_power_frac, _crit_search_capped = find_critical_power_fraction(
-        B_ppm=boron_ppm,
-        flow_frac=flow_frac,
-        rod_fraction=rod_frac,
-    )
-    operating_power_frac, _supercritical = _operating_power_fraction(
-        power_frac, crit_power_frac,
-    )
-
-    # Prefer end-of-transient ODE comps when a scenario (or live solve) is active.
+    # Prefer end-of-scenario ODE state when a scenario is active; otherwise
+    # the ODE-equilibrium snapshot at commanded sliders.
     _meta_ts = st.session_state.get("last_transient_meta")
     _sol_ts = st.session_state.get("last_transient_sol")
     _use_sol_kpis = (
@@ -797,6 +786,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         and _meta_ts is not None
         and _active_scenario() is not None
     )
+
     if _use_sol_kpis:
         comps_dk = snapshot_from_ode_result(
             _sol_ts,
@@ -811,8 +801,36 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         T_outlet = float(_sol_ts.y[IDX_TCOOL, -1])
         delta_T = T_outlet - float(T_INLET)
         T_cool_avg = T_outlet - delta_T / 2.0
+        operating_power_frac = float(_sol_ts.y[IDX_N, -1])
+        flow_frac_kpi = float(_meta_ts.get("mdot", mdot)) / float(MDOT_RATED)
+        _supercritical = False
+        crit_power_frac = operating_power_frac
+        _crit_search_capped = False
     else:
+        snap = ode_steady_snapshot(
+            power_frac,
+            B_ppm=boron_ppm,
+            mdot_kg_s=mdot,
+            rod_fraction=rod_frac,
+            force_critical=False,
+        )
         comps = snap.comps_pcm()
+        T_fuel_avg = snap.T_fuel_C
+        T_outlet = snap.T_cool_C
+        delta_T = T_outlet - float(T_INLET)
+        T_cool_avg = T_outlet - delta_T / 2.0
+        crit_power_frac, _crit_search_capped = find_critical_power_fraction(
+            B_ppm=boron_ppm,
+            flow_frac=flow_frac,
+            rod_fraction=rod_frac,
+        )
+        operating_power_frac, _supercritical = _operating_power_fraction(
+            power_frac, crit_power_frac,
+        )
+        flow_frac_kpi = flow_frac
+
+    q_linear_kW_m = operating_power_frac * _Q_LINEAR_RATED_KW_M
+    T_clad = clad_outer_surface_temp(q_linear_kW_m, T_outlet).value
 
     rho_pcm: float = float(comps["total"])
     k_eff: float = _k_eff_from_rho_pcm(rho_pcm)
@@ -832,31 +850,44 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         )
 
     _thermal_W_kpi: float = operating_power_frac * float(P_RATED_TH)
-    T_outlet_kpi: float = _outlet_temp_from_power(_thermal_W_kpi, flow_frac)
-    mwe: float = _electric_mwe(operating_power_frac, flow_frac, T_outlet_kpi, eta_thermal)
+    T_outlet_kpi: float = (
+        T_outlet if _use_sol_kpis
+        else _outlet_temp_from_power(_thermal_W_kpi, flow_frac_kpi)
+    )
+    mwe: float = _electric_mwe(
+        operating_power_frac, flow_frac_kpi, T_outlet_kpi, eta_thermal,
+    )
 
     # Fuel centerline is not part of the ODE thermal node (pellet-average only).
     # Never swallow a missing model — always show an explicit "not modelled" tile.
     T_centerline: float | None = None
 
-    _dnbr_T_outlet = _outlet_temp_from_power(
-        crit_power_frac * float(P_RATED_TH), flow_frac,
-    )
-    _dnbr_q_linear = crit_power_frac * _Q_LINEAR_RATED_KW_M
-    if _supercritical:
+    if _use_sol_kpis:
+        _dnbr_T_outlet = T_outlet
+        _dnbr_q_linear = operating_power_frac * _Q_LINEAR_RATED_KW_M
         _dnbr_desc = (
-            f"At {crit_power_frac * 100:.0f}% critical power — "
-            f"{power_frac * 100:.0f}% commanded (+{rho_pcm:.0f} pcm)"
-        )
-    elif operating_power_frac < power_frac * 0.98:
-        _dnbr_desc = (
-            f"At {crit_power_frac * 100:.0f}% critical power "
-            f"({power_frac * 100:.0f}% commanded)"
+            f"At scenario end-state "
+            f"({operating_power_frac * 100:.0f}% thermal power, W-3 approx)"
         )
     else:
-        _dnbr_desc = (
-            f"At {crit_power_frac * 100:.0f}% critical thermal power (W-3 approx)"
+        _dnbr_T_outlet = _outlet_temp_from_power(
+            crit_power_frac * float(P_RATED_TH), flow_frac_kpi,
         )
+        _dnbr_q_linear = crit_power_frac * _Q_LINEAR_RATED_KW_M
+        if _supercritical:
+            _dnbr_desc = (
+                f"At {crit_power_frac * 100:.0f}% critical power — "
+                f"{power_frac * 100:.0f}% commanded (+{rho_pcm:.0f} pcm)"
+            )
+        elif operating_power_frac < power_frac * 0.98:
+            _dnbr_desc = (
+                f"At {crit_power_frac * 100:.0f}% critical power "
+                f"({power_frac * 100:.0f}% commanded)"
+            )
+        else:
+            _dnbr_desc = (
+                f"At {crit_power_frac * 100:.0f}% critical thermal power (W-3 approx)"
+            )
     dnbr_value: float | None = None
     try:
         h_local_kJ_kg = SAT_LIQUID_ENTHALPY_KJ_KG - (CP_COOLANT / 1000.0) * (
@@ -867,7 +898,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             P_psia=PRIMARY_PRESSURE_PSIA,
             G_kg_m2s=_G_RATED_KG_M2S,
             h_local_kJ_kg=h_local_kJ_kg,
-            flow_frac=flow_frac,
+            flow_frac=flow_frac_kpi,
         )
         raw = dnbr_res.value
         dnbr_value = raw if math.isfinite(raw) else None
@@ -879,7 +910,9 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     # k-eff · net ρ · MWe · DNBR · fuel avg · coolant avg · pressure · Xe worth
     # ─────────────────────────────────────────────────────────────────────────
     render_chart_title("Operating snapshot", "kpi_strip")
-    _p_expected_mwe = _electric_mwe(operating_power_frac, flow_frac, T_outlet_kpi, eta_thermal)
+    _p_expected_mwe = _electric_mwe(
+        operating_power_frac, flow_frac_kpi, T_outlet_kpi, eta_thermal,
+    )
     _elec_desc, _elec_status = _electrical_snapshot_meta(
         power_frac=power_frac,
         power_pct=int(inputs["power_pct"]),

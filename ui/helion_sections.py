@@ -530,7 +530,6 @@ def render_polaris_sidebar() -> None:
         value=cfg.HELION_V_MERGE_NOMINAL, key=_POLARIS_KEYS["vmerge"], step=1.0e4, format="%.2e",
     )
 
-    st.markdown("**Magnetic circuit recovery (η_circuit)**")
     _render_eta_circuit_slider()
 
     if st.button("Run Pulse", key="polaris_run", type="primary", use_container_width=True):
@@ -838,7 +837,6 @@ def render_hypothetical_orion_sidebar() -> None:
     # bar. Removed; the L1–L4 comparison charts now mirror these live values.
     _render_hyp_lever_sliders_sidebar()
 
-    st.markdown("**Magnetic circuit recovery (η_circuit)**")
     _render_eta_circuit_slider()
 
     if st.button("Run Pulse", key="hyp_run", type="primary", use_container_width=True):
@@ -1096,7 +1094,6 @@ def _render_orion_sidebar_controls() -> None:
             value=cfg.ORION_F_REP_HZ, key=_ORION_KEYS["frep"], step=0.1, format="%.4f",
         )
 
-    st.markdown("**Magnetic circuit recovery (η_circuit)**")
     _render_eta_circuit_slider()
 
     if st.button("Run Pulse", key="orion_run", type="primary", use_container_width=True):
@@ -1227,13 +1224,14 @@ def render_helion_narrative_sidebar() -> None:
         "being able to fake crossing it."
     )
     st.slider(
-        "Direct conversion efficiency (η_recover)",
+        "Direct conversion efficiency",
         cfg.ETA_RECOVER_SWEEP_FLOOR, cfg.ETA_RECOVER_CEILING,
         key="helion_lever_eta_recover", step=0.01,
-        help="L1 (S1/S2/S3). Hard-capped at 0.95 — Helion's own stated breakeven-recovery "
-             "threshold — so the demo trends toward but cannot fake Q_eng = 1. "
-             "⚠ Helion's direct energy conversion efficiency is proprietary and not modelled. "
-             "This is a hypothetical input only.",
+        help="Direct conversion efficiency (η_recover) — L1 (S1/S2/S3). Hard-capped "
+             "at 0.95 — Helion's own stated breakeven-recovery threshold — so the demo "
+             "trends toward but cannot fake Q_eng = 1. ⚠ Helion's direct energy "
+             "conversion efficiency is proprietary and not modelled. This is a "
+             "hypothetical input only.",
     )
     st.slider(
         "Ion vs electron temp ratio T_i/T_e",
@@ -1248,11 +1246,10 @@ def render_helion_narrative_sidebar() -> None:
         key="helion_lever_f_rep", step=0.1,
         help="L2 (S7/S8). Raises AVERAGE power only — per-pulse Q_eng is invariant under it.",
     )
-    st.markdown("**Magnetic circuit recovery**")
+    # Slider label carries the plain-language name — no duplicate heading.
     _render_eta_circuit_slider()
     st.caption(
-        "η_circuit — round-trip magnetic energy returned to the capacitors [H-15] §3.9 "
-        "(S10). Feeds the faithful and Orion demonstration runs; changing the slider "
+        "Feeds the faithful and Orion demonstration runs; changing the slider "
         "recomputes them automatically."
     )
 
