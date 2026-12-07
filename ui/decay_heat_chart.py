@@ -32,7 +32,7 @@ from config import (
     DECAY_HEAT_UNCERTAINTY_FACTOR,
     P_RATED_TH,
 )
-from ui.theme import COLORS, apply_plotly_theme
+from ui.theme import COLORS, apply_plotly_theme, render_plotly_chart
 
 # ─── ANS-5.1 helpers ──────────────────────────────────────────────────────────
 
@@ -449,7 +449,7 @@ def render_decay_heat_chart(
         t_cursor_s=t_cursor_s,
         p_rated_th_W=P_RATED_TH,
     )
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
     # ── Animation advance (triggers rerun until anim_pct reaches 100) ─────────
     if scram_fired and anim_pct < 100:

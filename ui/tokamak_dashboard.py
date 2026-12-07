@@ -26,7 +26,7 @@ from solvers.tokamak_short import (
 from solvers.tokamak_long import run_tokamak_long
 from ui.info_blurbs import blurb, render_chart_title
 from ui.kpi_card import KPICard, StatusLevel, make_informational_card, render_kpi_grid
-from ui.theme import COLORS, apply_plotly_theme
+from ui.theme import COLORS, apply_plotly_theme, render_plotly_chart
 
 _C = COLORS
 
@@ -224,6 +224,10 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
     # discharge while never being reachable for ITER.
     p_e_ref_MW = eta_electric * m.P_fus_ref
     crossed = _disruption_boundaries(d)
+    # Phase 5.5 — gross / house-load / net (house load = heating wall-plug)
+    _p_gross = bop.P_electric / 1e6
+    _p_recirc = bop.P_recirc / 1e6
+    _p_net = _p_gross - _p_recirc
     return [
         _fusion_gain_card(d),
         _unreachable(KPICard(
@@ -290,14 +294,29 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             display_max=5.0,
         ),
         _unreachable(KPICard(
-            "Net electric", bop.P_electric / 1e6, "MWe",
+            "Gross electric", _p_gross, "MWe",
             limit=0.1 * p_e_ref_MW, warning_threshold=0.5 * p_e_ref_MW,
             direction="higher_is_safer",
             description=(
-                f"Electricity at your power-cycle efficiency · plant gain {bop.Q_eng:.2f}"
+                f"Thermal→electric at your cycle efficiency · Q_eng {bop.Q_eng:.2f}"
             ),
             help_key="tok_kpi_electric",
-            display_max=max(1.3 * p_e_ref_MW, bop.P_electric / 1e6 * 1.2),
+            display_max=max(1.3 * p_e_ref_MW, _p_gross * 1.2),
+            limit_display_label="ref",
+            limit_display=p_e_ref_MW,
+        ), crossed),
+        _unreachable(KPICard(
+            "Net electric", _p_net, "MWe",
+            limit=0.0, warning_threshold=0.1 * p_e_ref_MW,
+            direction="higher_is_safer",
+            description=(
+                f"Gross − house load ({_p_recirc:.0f} MWe heating wall-plug)"
+            ),
+            help_key="tok_kpi_electric",
+            display_min=min(-50.0, _p_net * 1.1),
+            display_max=max(1.3 * p_e_ref_MW, abs(_p_net) * 1.2, 50.0),
+            limit_display=0.0,
+            limit_display_label="breakeven",
         ), crossed),
     ]
 
@@ -487,16 +506,16 @@ def render_tokamak_transient(inputs: dict[str, Any]) -> None:
             render_kpi_grid(_transient_kpi_cards(runs[k], eta_electric=eta_electric),
                             cols_desktop=5)
         render_chart_title("Self-regulating burn", "tok_transient_chart")
-        st.plotly_chart(_transient_figure(runs), use_container_width=True)
+        render_plotly_chart(_transient_figure(runs), use_container_width=True)
         for k in _ALL_MACHINES:
             st.caption(_transient_pulse_caption(k))
         col1, col2 = st.columns(2)
         with col1:
             render_chart_title("POPCON · ITER", "tok_popcon_chart")
-            st.plotly_chart(_popcon_figure(runs[cfg.TOK_MACHINE_ITER]), use_container_width=True)
+            render_plotly_chart(_popcon_figure(runs[cfg.TOK_MACHINE_ITER]), use_container_width=True)
         with col2:
             render_chart_title("POPCON · SPARC", "tok_popcon_chart")
-            st.plotly_chart(_popcon_figure(runs[cfg.TOK_MACHINE_SPARC]), use_container_width=True)
+            render_plotly_chart(_popcon_figure(runs[cfg.TOK_MACHINE_SPARC]), use_container_width=True)
         return
 
     machine_key = inputs["machine"]
@@ -511,20 +530,20 @@ def render_tokamak_transient(inputs: dict[str, Any]) -> None:
     col1, col2 = st.columns((3, 2))
     with col1:
         render_chart_title("Fusion-gain map", "tok_popcon_chart")
-        st.plotly_chart(_popcon_figure(run), use_container_width=True)
+        render_plotly_chart(_popcon_figure(run), use_container_width=True)
     with col2:
         render_chart_title("Power balance vs T", "tok_power_balance_chart")
-        st.plotly_chart(_power_balance_figure(run), use_container_width=True)
+        render_plotly_chart(_power_balance_figure(run), use_container_width=True)
 
     render_chart_title("Self-regulating burn", "tok_self_limiting_section")
     col3, col4 = st.columns((3, 2))
     with col3:
         render_chart_title("Temperature & fusion power", "tok_transient_chart")
-        st.plotly_chart(_transient_figure({machine_key: run}), use_container_width=True)
+        render_plotly_chart(_transient_figure({machine_key: run}), use_container_width=True)
         st.caption(_transient_pulse_caption(machine_key))
     with col4:
         render_chart_title("Operating-space margins", "tok_limits_chart")
-        st.plotly_chart(_limit_bars_figure(run), use_container_width=True)
+        render_plotly_chart(_limit_bars_figure(run), use_container_width=True)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1263,41 +1282,41 @@ def render_tokamak_lifetime(inputs: dict[str, Any], plant_year: float) -> None:
         col1, col2 = st.columns(2)
         with col1:
             render_chart_title("First-wall neutron damage", "tok_damage_chart")
-            st.plotly_chart(_damage_figure(lt, plant_year), use_container_width=True)
+            render_plotly_chart(_damage_figure(lt, plant_year), use_container_width=True)
         with col2:
             render_chart_title("Magnet neutron dose", "tok_magnet_dose_chart")
-            st.plotly_chart(_magnet_dose_figure(lt, plant_year), use_container_width=True)
+            render_plotly_chart(_magnet_dose_figure(lt, plant_year), use_container_width=True)
         _render_magnet_life_caption(lt)
         render_chart_title(
             "Component life — the wall is replaced, the magnets are not", "tok_component_life_chart",
         )
-        st.plotly_chart(_component_life_figure(lt), use_container_width=True)
+        render_plotly_chart(_component_life_figure(lt), use_container_width=True)
 
     elif chart_mode == "Tritium fuel cycle":
         render_chart_title("Tritium self-sufficiency", "tok_tritium_chart")
-        st.plotly_chart(_tritium_figure(lt, plant_year), use_container_width=True)
+        render_plotly_chart(_tritium_figure(lt, plant_year), use_container_width=True)
         render_chart_title(
             "The breeding knife-edge — TBR above or below 1 decides the plant",
             "tok_tbr_sensitivity_chart",
         )
-        st.plotly_chart(
+        render_plotly_chart(
             _tbr_sensitivity_figure(inputs, machine_key, plant_year),
             use_container_width=True,
         )
 
     elif chart_mode == "Plant output":
         render_chart_title("Cumulative electricity", "tok_energy_chart")
-        st.plotly_chart(_energy_figure(lt, plant_year), use_container_width=True)
+        render_plotly_chart(_energy_figure(lt, plant_year), use_container_width=True)
         render_chart_title(
             "Where the fusion power actually goes", "tok_power_flow_chart",
         )
-        st.plotly_chart(_power_flow_figure(lt), use_container_width=True)
+        render_plotly_chart(_power_flow_figure(lt), use_container_width=True)
 
     elif chart_mode == "Plant availability":
         render_chart_title(
             "Availability vs capacity — two different questions", "tok_availability_chart",
         )
-        st.plotly_chart(_availability_figure(lt, plant_year), use_container_width=True)
+        render_plotly_chart(_availability_figure(lt, plant_year), use_container_width=True)
 
     # ─── SECTION 3 — component replacement detail (conditional) ──────────────
     _render_component_detail(lt, plant_year)
@@ -1326,29 +1345,29 @@ def _render_lifetime_compare(inputs: dict[str, Any], plant_year: float) -> None:
     col1, col2 = st.columns(2)
     with col1:
         render_chart_title("First-wall neutron damage", "tok_damage_chart")
-        st.plotly_chart(_damage_figure(lt_iter, plant_year, overlay_lt=lt_sparc),
+        render_plotly_chart(_damage_figure(lt_iter, plant_year, overlay_lt=lt_sparc),
                         use_container_width=True)
     with col2:
         render_chart_title("Magnet neutron dose", "tok_magnet_dose_chart")
-        st.plotly_chart(_magnet_dose_figure(lt_iter, plant_year, overlay_lt=lt_sparc),
+        render_plotly_chart(_magnet_dose_figure(lt_iter, plant_year, overlay_lt=lt_sparc),
                         use_container_width=True)
     _render_magnet_life_caption(lt_iter, lt_sparc)
     render_chart_title(
         "Component life — the wall is replaced, the magnets are not", "tok_component_life_chart",
     )
-    st.plotly_chart(_component_life_figure(lt_iter, overlay_lt=lt_sparc),
+    render_plotly_chart(_component_life_figure(lt_iter, overlay_lt=lt_sparc),
                     use_container_width=True)
     col3, col4 = st.columns(2)
     with col3:
         render_chart_title("Tritium self-sufficiency", "tok_tritium_chart")
-        st.plotly_chart(_tritium_figure(lt_iter, plant_year, overlay_lt=lt_sparc),
+        render_plotly_chart(_tritium_figure(lt_iter, plant_year, overlay_lt=lt_sparc),
                         use_container_width=True)
     with col4:
         render_chart_title("Cumulative electricity", "tok_energy_chart")
-        st.plotly_chart(_energy_figure(lt_iter, plant_year, overlay_lt=lt_sparc),
+        render_plotly_chart(_energy_figure(lt_iter, plant_year, overlay_lt=lt_sparc),
                         use_container_width=True)
     render_chart_title(
         "Availability vs capacity — two different questions", "tok_availability_chart",
     )
-    st.plotly_chart(_availability_figure(lt_iter, plant_year, overlay_lt=lt_sparc),
+    render_plotly_chart(_availability_figure(lt_iter, plant_year, overlay_lt=lt_sparc),
                     use_container_width=True)

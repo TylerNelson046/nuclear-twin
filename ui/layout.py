@@ -27,7 +27,7 @@ from config import (
 from models.pwr import efficiency as eff_model
 from models.pwr import xenon as xe_model
 from ui.physics_docs import assumptions_for_view, section_context
-from ui.theme import COLORS, inject_dark_theme
+from ui.theme import COLORS, inject_dark_theme, render_plotly_chart
 
 
 def ensure_sim_run_id() -> str:
@@ -136,7 +136,9 @@ def _render_limits_panel(
     key: str,
 ) -> None:
     """Grouped theoretical limits inside a collapsed expander."""
-    with st.expander(expander_label, expanded=False, key=key):
+    # Streamlit ≤1.54 expander has no `key=` — label uniqueness is enough here.
+    _ = key
+    with st.expander(expander_label, expanded=False):
         parts: list[str] = []
         for group_title, rows in groups:
             parts.append(f'<div class="limit-group"><div class="limit-group-title">{group_title}</div>')
@@ -360,4 +362,4 @@ def render_main_charts_area(figures: list[Any], *, caption: str | None = None) -
         st.caption(caption)
     for fig in figures:
         if fig is not None:
-            st.plotly_chart(fig, width="stretch", key=None)
+            render_plotly_chart(fig, width="stretch", key=None)

@@ -725,13 +725,24 @@ BLURBS: dict[str, str] = {
     ),
     "dnbr": (
         "Departure from Nucleate Boiling Ratio at the critical-power thermal state (k = 1). "
-        "Tracks boron alongside k-eff: lower boron raises critical power and tightens margin."
+        "Tracks boron alongside k-eff: lower boron raises critical power and tightens margin. "
+        "Status uses the 1.30 SAFDL acceptance limit; physical DNB is below 1.0."
+    ),
+    "primary_pressure": (
+        "Passive primary-system pressure readout. Anchored at 15.51 MPa at rated coolant "
+        "temperature and follows the coolant average softly — display only, not a "
+        "thermal-hydraulics solve."
+    ),
+    "xenon_worth": (
+        "Xe-135 reactivity taken from the ODE reactivity ledger (Eq I.1.5c). More negative "
+        "means more poison absorbing neutrons."
     ),
     "operating_status": (
         "Overall safety label from k-effective, DNBR, and peak fuel temperature."
     ),
     "kpi_strip": (
-        "Snapshot values at your current slider settings (algebraic steady-state model)."
+        "Operating snapshot from the ODE twin: value, governing limit, and status chip "
+        "on every tile (Phase 5 KPI grammar)."
     ),
 
     # ── Transient tab — criticality row ─────────────────────────────────────

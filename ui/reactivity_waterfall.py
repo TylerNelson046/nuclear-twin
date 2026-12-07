@@ -22,7 +22,7 @@ from __future__ import annotations
 import plotly.graph_objects as go
 import streamlit as st
 
-from ui.theme import COLORS, apply_plotly_theme
+from ui.theme import COLORS, apply_plotly_theme, render_plotly_chart
 
 # ─── Component display order — top to bottom per prompt specification ─────────
 # (display_label, comps_key, color_when_negative)
@@ -335,6 +335,6 @@ def render_reactivity_waterfall_chart(
     # ── Build and display figure ───────────────────────────────────────────────
     labels, vals_pcm, total_pcm = _snapshot_pcm(comps, t_idx)
     fig = _build_figure(labels, vals_pcm, total_pcm, t_sel)
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
     st.markdown("</div>", unsafe_allow_html=True)

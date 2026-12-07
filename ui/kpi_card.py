@@ -128,6 +128,9 @@ class KPICard:
     value_override:     str | None = None
     show_footer:        bool = True
     status_override:    StatusLevel | None = None
+    # Phase 5.1 — optional override for the printed "limit" line (e.g. DNBR SAFDL 1.30)
+    limit_display:      float | None = None
+    limit_display_label: str | None = None
 
     # Derived (set in __post_init__, not user-supplied)
     status:       StatusLevel = field(init=False, repr=False)
@@ -325,6 +328,21 @@ _KPI_CSS = """
 .kl-badge-trip    { background: #e74c3c; color: #fff; }
 
 /* ── Value row ──────────────────────────────────────────────────────────── */
+/* Phase 5.1 — explicit limit readout under the value */
+.kl-limit-readout {
+    font-size:   0.62rem;
+    color:       #7a8fa6;
+    letter-spacing: 0.04em;
+    margin-top:  -0.05rem;
+    white-space: nowrap;
+    overflow:    hidden;
+    text-overflow: ellipsis;
+}
+.kl-limit-readout strong {
+    color: #e8eef4;
+    font-weight: 600;
+}
+
 .kl-value-row {
     display:     flex;
     align-items: baseline;
@@ -680,6 +698,26 @@ def _build_card_html(card: KPICard) -> str:
     )
     unit_html = f'<span class="kl-unit">{unit_label}</span>' if show_unit else ""
 
+    # Phase 5.1 grammar: value / limit / status — print the governing limit explicitly.
+    # Suppress when the value is overridden (e.g. "Trip") so unit/limit text does not leak.
+    if card.value_override is not None:
+        limit_html = ""
+    else:
+        limit_val = card.limit if card.limit_display is None else float(card.limit_display)
+        limit_name = card.limit_display_label or "limit"
+        if abs(limit_val) >= 100.0:
+            limit_txt = f"{limit_val:.0f}"
+        elif abs(limit_val) >= 10.0:
+            limit_txt = f"{limit_val:.1f}"
+        else:
+            limit_txt = f"{limit_val:.2f}"
+        limit_html = (
+            f'<div class="kl-limit-readout">{html.escape(limit_name)} '
+            f'<strong>{limit_txt}</strong>'
+            f'{(" " + html.escape(card.unit)) if card.unit and card.unit != "—" else ""}'
+            f'</div>'
+        )
+
     bar_html = ""
     if card.show_margin_bar:
         tick1_pct = min(card.warning_pct, card.limit_pct)
@@ -719,6 +757,7 @@ def _build_card_html(card: KPICard) -> str:
         f'    <span class="kl-number kl-number-{sl}">{display_val}</span>'
         f'    {unit_html}'
         f'  </div>'
+        f'  {limit_html}'
         f'  {bar_html}'
         f'  {footer_html}'
         f'</div>'
@@ -778,6 +817,8 @@ def render_kpi_grid(
                 value_override=card.value_override,
                 show_footer=False,
                 status_override=card.status_override,
+                limit_display=card.limit_display,
+                limit_display_label=card.limit_display_label,
             )
         parts.append(_build_card_html(card))
     parts.append("</div>")
@@ -840,13 +881,16 @@ def make_dnbr_card(
         label="DNBR",
         value=value,
         unit="—",
-        limit=1.0,
-        warning_threshold=float(DNBR_LIMIT),
+        limit=1.0,  # physical DNB trip
+        warning_threshold=float(DNBR_LIMIT),  # SAFDL acceptance
         direction="higher_is_safer",
         description=description or "Departure from Nucleate Boiling Ratio (W-3 approx)",
         help_key="dnbr",
         delta=delta,
         display_max=display_max or 4.0,
+        # Phase 5.2 — show the 1.30 acceptance limit as the status grammar limit
+        limit_display=float(DNBR_LIMIT),
+        limit_display_label="SAFDL",
     )
 
 

@@ -97,7 +97,7 @@ from sim_runner import (
 )
 from ui.helion_net_energy_bar import render_net_energy_bar
 from ui.info_blurbs import blurb, render_chart_title
-from ui.theme import COLORS, apply_plotly_theme, inject_dark_theme
+from ui.theme import COLORS, apply_plotly_theme, inject_dark_theme, render_plotly_chart
 
 # ---------------------------------------------------------------------------
 # SPEC Step 8 audit maps (§2b sliders, §2c KPIs) — authoritative reference
@@ -841,11 +841,15 @@ def _render_eta_circuit_slider() -> float:
     )
     st.session_state["helion_lever_eta_circuit"] = cur
     st.slider(
-        "Circuit Recovery",
+        "Magnetic circuit recovery (η_circuit)",
         min_value=float(cfg.ETA_CIRCUIT_FLOOR),
         max_value=float(cfg.ETA_CIRCUIT_SLIDER_MAX),
         step=0.01,
         key="helion_lever_eta_circuit",
+        help=(
+            "Round-trip magnetic energy returned to the capacitors [H-15]. "
+            "Changing this re-runs the demonstration automatically."
+        ),
     )
     return float(st.session_state["helion_lever_eta_circuit"])
 
@@ -999,7 +1003,7 @@ def _render_trajectory_plots(result: SinglePulseRunResult) -> None:
     fig.update_yaxes(title_text="Temperature [keV]", row=1, col=2)
     fig.update_yaxes(title_text="Power density [W/m³]", row=1, col=3)
     _styled_figure(fig, height=360, title="Pulse Trajectory")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
 
 def _render_contested_ratios(result: SinglePulseRunResult, diag: BurnPeakDiagnostics) -> None:
@@ -1036,7 +1040,7 @@ def _render_contested_ratios(result: SinglePulseRunResult, diag: BurnPeakDiagnos
     fig.update_yaxes(title_text="Ratio", row=1, col=1)
     fig.update_yaxes(title_text="Power density [W/m³]", row=1, col=2)
     _styled_figure(fig, height=340, title="This Pulse: Ratio Collapse & Power Balance")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
     st.caption(
         "Measured along **this run's own trajectory** — the ratio the model actually "
         "produces, and where the heat-transfer drain sits against fusion power as the "
@@ -1119,7 +1123,7 @@ def _render_lackner_dispute() -> None:
     fig.update_yaxes(title_text="Ratio", type="log", row=2, col=1)
     fig.update_xaxes(title_text="Ion Temp [keV]", row=2, col=1)
     _styled_figure(fig, height=520, title="The Dispute: Heat Transfer vs Fusion Across Ion Temperature")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
     st.caption(
         "**How to read this:** the shaded gap in the top panel is how far ion→electron "
         "heat transfer ([H-9]) outruns fusion power ([H-13]) at each ion temperature. "
@@ -1167,7 +1171,7 @@ def _render_ecap_partition(result: SinglePulseRunResult) -> None:
         height=300,
         title=dict(text="Capacitor Energy Partition", font=dict(size=13, color=COLORS["muted"])),
     )
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
     cols = st.columns(4)
     with cols[0]:
@@ -1292,7 +1296,7 @@ def _render_cadence_sensitivity(base_params: SinglePulseParams) -> None:
     fig.update_yaxes(title_text="Fusion Energy [J]", row=1, col=1)
     fig.update_yaxes(title_text="Q eng", row=2, col=1)
     _styled_figure(fig, height=480, title="Cadence Sensitivity")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
 
 def _lever_trajectory(base_params: SinglePulseParams, *, ti_te_ratio: float):
@@ -1462,7 +1466,7 @@ def _render_lever_sensitivity(faithful_traj, ceiling_traj, baseline: dict) -> No
     fig.update_xaxes(title_text="ΔQ eng")
     fig.update_yaxes(autorange="reversed")
     _styled_figure(fig, height=300, title="Lever Sensitivity")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
 
 def _render_comparison_kpi_strip(
@@ -1625,7 +1629,7 @@ def _render_recovery_approach_curve(base_params: SinglePulseParams) -> None:
     )
     fig.update_yaxes(title_text="Q eng", range=[0.0, band_top])
     _styled_figure(fig, height=440, title="Q eng vs Recovery Efficiency")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
 
 def _render_eta_dec_sensitivity(base_params: SinglePulseParams) -> None:
@@ -1705,7 +1709,7 @@ def _render_eta_dec_sensitivity(base_params: SinglePulseParams) -> None:
     )
     fig.update_yaxes(title_text="Q eng")
     _styled_figure(fig, height=420, title="Q eng vs Recovery Efficiency")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
 
 def _system_overhead_from_session() -> SystemOverhead:
@@ -1834,7 +1838,7 @@ def _render_system_power(base_params: SinglePulseParams, profile: ModeProfile) -
     fig.update_xaxes(title_text="Repetition Rate [Hz]", type="log")
     fig.update_yaxes(title_text="Power [MW]")
     _styled_figure(fig, height=420, title="Net Power vs Repetition Rate")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
 
 def _render_single_pulse_panel() -> None:
@@ -1977,7 +1981,7 @@ def _render_lifetime_fusion_split(lt: Any) -> None:
     fig.update_yaxes(title_text="Fraction of P_fus [—]", row=1, col=1)
     fig.update_yaxes(title_text="Fusion power [MW]", row=2, col=1)
     _styled_figure(fig, height=420, title="Fusion Mix Over Lifetime")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
 
 def _render_lifetime_trajectories(lt: Any) -> None:
@@ -2013,7 +2017,7 @@ def _render_lifetime_trajectories(lt: Any) -> None:
         fig.update_yaxes(title_text=y_label, tickformat=".2f", row=row, col=col)
     fig.update_xaxes(title_text="Core age [yr]")
     _styled_figure(fig, height=520, title="Core Inventory Over Lifetime")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
 
 def _render_multi_pulse_panel() -> None:

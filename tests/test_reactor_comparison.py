@@ -61,15 +61,28 @@ def test_every_reactor_appears_once_in_display_order(profiles):
 
 def test_pwr_column_matches_the_pwr_model(profiles):
     """Primary power is rated thermal power; net electric is the Transient tab's own figure."""
-    from ui.transient import _electric_mwe, _outlet_temp_from_power
+    from solvers.short_scale import find_critical_power_fraction
+    from ui.transient import (
+        _electric_mwe,
+        _operating_power_fraction,
+        _outlet_temp_from_power,
+    )
 
     pwr = _p(profiles, REACTOR_PWR)
     assert pwr.P_primary_MW == pytest.approx(float(c.P_RATED_TH) / 1e6)
     power_frac = c.PWR_DEFAULT_POWER_PCT / 100.0
     flow_frac = c.PWR_DEFAULT_COOLANT_FLOW_PCT / 100.0
+    rod_frac = c.PWR_DEFAULT_ROD_INSERTION_PCT / 100.0
+    # Phase 5.5 — same criticality-limited operating power as Transient
+    crit_pf, _ = find_critical_power_fraction(
+        B_ppm=float(c.PWR_DEFAULT_BORON_PPM),
+        flow_frac=flow_frac,
+        rod_fraction=rod_frac,
+    )
+    operating_pf, _ = _operating_power_fraction(power_frac, crit_pf)
     expected = _electric_mwe(
-        power_frac, flow_frac,
-        _outlet_temp_from_power(power_frac * float(c.P_RATED_TH), flow_frac),
+        operating_pf, flow_frac,
+        _outlet_temp_from_power(operating_pf * float(c.P_RATED_TH), flow_frac),
         c.PWR_DEFAULT_ETA_THERMAL,
     )
     assert pwr.P_net_MWe == pytest.approx(expected)

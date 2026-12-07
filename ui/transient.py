@@ -37,6 +37,7 @@ from config import (
     T_INLET,
     TRANSIENT_PLOT_WINDOW_S,
 )
+from models.pwr.efficiency import plant_electrical_mwe, primary_pressure_mpa
 from models.pwr.flux_shape import axial_flux_shape
 from models.pwr.kinetics import alpha_doppler_pcm_C, alpha_mod_pcm_C
 from models.pwr.rods import invert_rod_worth_pcm
@@ -57,14 +58,12 @@ from ui.kpi_card import (
     KPICard,
     StatusLevel,
     electric_power_display_max_mwe,
-    make_boron_for_k1_card,
     make_dnbr_card,
-    make_fuel_temp_card,
     make_keff_card,
     make_reactivity_card,
     render_kpi_grid,
 )
-from ui.theme import COLORS, apply_plotly_theme
+from ui.theme import COLORS, add_event_marker, apply_plotly_theme, render_plotly_chart
 from scenarios.library import SCENARIOS, Scenario
 from cache.scenarios import get_cached_scenario, scenario_run_meta
 
@@ -175,14 +174,18 @@ def _render_transient_timeseries_panels(
     scenario_name: str | None = None,
     power_label: str = "Relative power",
     t_xmax: float | None = None,
+    t_event_s: float | None = None,
+    event_label: str | None = None,
 ) -> None:
-    """Four stacked transient charts, each with a titled hover-help blurb.
+    """Hero power chart + drawer charts (Phase 5.4).
 
     n_ts may be fission power alone (n) or total thermal power (n + decay heat / P_rated)
     depending on the caller. power_label should reflect which quantity is plotted.
 
     Args:
         t_xmax: upper limit of the shared time axis [s]; None → full simulation span
+        t_event_s: scenario/step event time [s] for the vertical marker
+        event_label: short label for the event marker
     """
     _t_end = float(t[-1])
     _t_plot_max = _t_end if t_xmax is None else min(float(t_xmax), _t_end)
@@ -198,7 +201,11 @@ def _render_transient_timeseries_panels(
     _n_t0 = float(n_vis[0]) if len(n_vis) and float(n_vis[0]) > 0.0 else 1e-9
     _use_log_power = _n_peak > 5.0 * _n_t0
 
-    # ── Panel 1: Power ───────────────────────────────────────────────────────
+    def _mark(fig: go.Figure) -> None:
+        if t_event_s is not None and 0.0 <= float(t_event_s) <= _t_plot_max:
+            add_event_marker(fig, float(t_event_s), event_label or "Event")
+
+    # ── HERO: Power (full width) ─────────────────────────────────────────────
     render_chart_title("Relative power", "chart_power_normalized")
     fig_power = go.Figure()
     fig_power.add_trace(go.Scatter(
@@ -230,119 +237,127 @@ def _render_transient_timeseries_panels(
             tickmode="array",
         )
     _time_xaxis(fig_power, _x_range)
-    _styled_ts_figure(fig_power, margin_left=72)
-    st.plotly_chart(fig_power, use_container_width=True, key="ts_panel_power")
+    _mark(fig_power)
+    _styled_ts_figure(fig_power, height=320, margin_left=72)
+    render_plotly_chart(fig_power, use_container_width=True, key="ts_panel_power")
 
-    # ── Panel 2: Net reactivity ──────────────────────────────────────────────
-    render_chart_title("Net reactivity", "chart_rho_pcm")
-    fig_rho = go.Figure()
-    fig_rho.add_trace(go.Scatter(
-        x=t_vis, y=rho_vis, mode="lines",
-        line=dict(color=COLORS["orange"], width=2.0),
-    ))
-    fig_rho.add_hline(y=0.0, line_dash="dot", line_color=COLORS["muted"], line_width=1)
-    fig_rho.update_yaxes(
-        title_text="Net reactivity (pcm)",
-        range=_symmetric_pcm_range(rho_vis, floor=150.0),
-        tickformat=".0f",
-    )
-    _time_xaxis(fig_rho, _x_range)
-    _styled_ts_figure(fig_rho)
-    st.plotly_chart(fig_rho, use_container_width=True, key="ts_panel_rho")
-
-    # ── Panel 3: Temperature — ΔT_fuel (left axis) + T_cool absolute (right axis) ──
-    render_chart_title("Fuel and coolant temperatures", "chart_delta_t")
-    _dt_fuel = tf_vis - _T_fuel_ss
-    fig_dt = go.Figure()
-    fig_dt.add_trace(go.Scatter(
-        x=t_vis, y=_dt_fuel, mode="lines",
-        name=f"Fuel temp change (ref {_T_fuel_ss:.0f} °C)",
-        line=dict(color=_COL_TRIP, width=2.0),
-        yaxis="y",
-    ))
-    fig_dt.add_trace(go.Scatter(
-        x=t_vis, y=tc_vis, mode="lines",
-        name="Coolant temperature (°C)",
-        line=dict(color="#4a90d9", width=2.0),
-        yaxis="y2",
-    ))
-    _t_sat_c = float(SAT_TEMP_PRIMARY_C)
-    fig_dt.add_trace(go.Scatter(
-        x=[float(t_vis[0]), float(t_vis[-1])], y=[_t_sat_c, _t_sat_c], mode="lines",
-        name=f"T_sat {_t_sat_c:.0f}°C",
-        line=dict(color="#f39c12", width=1, dash="dot"),
-        yaxis="y2",
-    ))
-
-    _sat_cross_mask = tc_vis >= _t_sat_c
-    if _sat_cross_mask.any():
-        _t_sat_cross = float(t_vis[int(np.argmax(_sat_cross_mask))])
-        fig_dt.add_vline(
-            x=_t_sat_cross,
-            line=dict(color="#f39c12", width=1.5, dash="dash"),
-            annotation_text=f"T_sat @ {_t_sat_cross:.1f} s",
-            annotation_position="top right",
-            annotation_font=dict(color="#f39c12", size=9),
-            annotation_yref="paper",
+    # ── Drawers: remaining time-series ───────────────────────────────────────
+    with st.expander("Net reactivity", expanded=False):
+        render_chart_title("Net reactivity", "chart_rho_pcm")
+        fig_rho = go.Figure()
+        fig_rho.add_trace(go.Scatter(
+            x=t_vis, y=rho_vis, mode="lines",
+            line=dict(color=COLORS["orange"], width=2.0),
+        ))
+        fig_rho.add_hline(y=0.0, line_dash="dot", line_color=COLORS["muted"], line_width=1)
+        fig_rho.update_yaxes(
+            title_text="Net reactivity (pcm)",
+            range=_symmetric_pcm_range(rho_vis, floor=150.0),
+            tickformat=".0f",
         )
+        _time_xaxis(fig_rho, _x_range)
+        _mark(fig_rho)
+        _styled_ts_figure(fig_rho)
+        render_plotly_chart(fig_rho, use_container_width=True, key="ts_panel_rho")
 
-    _time_xaxis(fig_dt, _x_range)
-    _styled_ts_figure(fig_dt, height=220)
-    fig_dt.update_layout(
-        yaxis=dict(
-            title_text="Fuel temperature change (°C)",
-            range=_minspan_range(_dt_fuel, floor=max(2.0, float(np.max(np.abs(_dt_fuel))) * 0.25)),
-            tickformat=".1f",
-            zeroline=True,
-            zerolinecolor=COLORS["border"],
-            gridcolor=COLORS["border"],
-        ),
-        yaxis2=dict(
-            title_text="Coolant temperature (°C)",
-            overlaying="y",
-            side="right",
-            range=_minspan_range(
-                np.concatenate([tc_vis, [_t_sat_c]]), floor=8.0,
+    # ── Drawer: Temperature ──────────────────────────────────────────────────
+    with st.expander("Fuel and coolant temperatures", expanded=False):
+        render_chart_title("Fuel and coolant temperatures", "chart_delta_t")
+        _dt_fuel = tf_vis - _T_fuel_ss
+        fig_dt = go.Figure()
+        fig_dt.add_trace(go.Scatter(
+            x=t_vis, y=_dt_fuel, mode="lines",
+            name=f"Fuel temp change (ref {_T_fuel_ss:.0f} °C)",
+            line=dict(color=_COL_TRIP, width=2.0),
+            yaxis="y",
+        ))
+        fig_dt.add_trace(go.Scatter(
+            x=t_vis, y=tc_vis, mode="lines",
+            name="Coolant temperature (°C)",
+            line=dict(color="#4a90d9", width=2.0),
+            yaxis="y2",
+        ))
+        _t_sat_c = float(SAT_TEMP_PRIMARY_C)
+        fig_dt.add_trace(go.Scatter(
+            x=[float(t_vis[0]), float(t_vis[-1])], y=[_t_sat_c, _t_sat_c], mode="lines",
+            name=f"T_sat {_t_sat_c:.0f}°C",
+            line=dict(color="#f39c12", width=1, dash="dot"),
+            yaxis="y2",
+        ))
+
+        _sat_cross_mask = tc_vis >= _t_sat_c
+        if _sat_cross_mask.any():
+            _t_sat_cross = float(t_vis[int(np.argmax(_sat_cross_mask))])
+            fig_dt.add_vline(
+                x=_t_sat_cross,
+                line=dict(color="#f39c12", width=1.5, dash="dash"),
+                annotation_text=f"T_sat @ {_t_sat_cross:.1f} s",
+                annotation_position="top right",
+                annotation_font=dict(color="#f39c12", size=9),
+                annotation_yref="paper",
+            )
+
+        _time_xaxis(fig_dt, _x_range)
+        _mark(fig_dt)
+        _styled_ts_figure(fig_dt, height=220)
+        fig_dt.update_layout(
+            yaxis=dict(
+                title_text="Fuel temperature change (°C)",
+                range=_minspan_range(
+                    _dt_fuel, floor=max(2.0, float(np.max(np.abs(_dt_fuel))) * 0.25)
+                ),
+                tickformat=".1f",
+                zeroline=True,
+                zerolinecolor=COLORS["border"],
+                gridcolor=COLORS["border"],
             ),
-            showgrid=False,
-            tickformat=".1f",
-        ),
-        showlegend=True,
-        legend=dict(
-            bgcolor="rgba(0,0,0,0)",
-            font=dict(color=COLORS["muted"], size=9),
-            x=0.01, y=0.98,
-        ),
-    )
-    st.plotly_chart(fig_dt, use_container_width=True, key="ts_panel_delta_t")
-
-    # ── Panel 4: Xenon reactivity ────────────────────────────────────────────
-    render_chart_title("Xenon poison reactivity", "chart_rho_xe")
-    fig_xe = go.Figure()
-    fig_xe.add_trace(go.Scatter(
-        x=t_vis, y=xe_vis, mode="lines",
-        line=dict(color="#a855f7", width=2.0),
-    ))
-    _time_xaxis(fig_xe, _x_range)
-    fig_xe.update_yaxes(
-        title_text="Xenon reactivity (pcm)",
-        range=_minspan_range(xe_vis, floor=max(80.0, float(np.ptp(xe_vis)) * 0.35)),
-        tickformat=".0f",
-    )
-    _styled_ts_figure(fig_xe)
-    st.plotly_chart(fig_xe, use_container_width=True, key="ts_panel_rho_xe")
-
-    if _sat_cross_mask.any():
-        _t_sat_cross = float(t_vis[int(np.argmax(_sat_cross_mask))])
-        _t_peak_cool = float(t_vis[int(np.argmax(tc_vis))])
-        _t_peak_val = float(tc_vis[int(np.argmax(tc_vis))])
-        st.warning(
-            f"**Two-phase onset detected**: T_coolant crossed T_sat ({_t_sat_c:.0f} °C) "
-            f"at **t = {_t_sat_cross:.1f} s** — peak T_cool = {_t_peak_val:.0f} °C "
-            f"at t = {_t_peak_cool:.1f} s. "
-            "The single-phase thermal model (Eq I.1.4a-b) is no longer physically valid "
-            "beyond this point. Results above T_sat are indicative trend only."
+            yaxis2=dict(
+                title_text="Coolant temperature (°C)",
+                overlaying="y",
+                side="right",
+                range=_minspan_range(
+                    np.concatenate([tc_vis, [_t_sat_c]]), floor=8.0,
+                ),
+                showgrid=False,
+                tickformat=".1f",
+            ),
+            showlegend=True,
+            legend=dict(
+                bgcolor="rgba(0,0,0,0)",
+                font=dict(color=COLORS["muted"], size=9),
+                x=0.01, y=0.98,
+            ),
         )
+        render_plotly_chart(fig_dt, use_container_width=True, key="ts_panel_delta_t")
+
+        if _sat_cross_mask.any():
+            _t_sat_cross = float(t_vis[int(np.argmax(_sat_cross_mask))])
+            _t_peak_cool = float(t_vis[int(np.argmax(tc_vis))])
+            _t_peak_val = float(tc_vis[int(np.argmax(tc_vis))])
+            st.warning(
+                f"**Two-phase onset detected**: T_coolant crossed T_sat ({_t_sat_c:.0f} °C) "
+                f"at **t = {_t_sat_cross:.1f} s** — peak T_cool = {_t_peak_val:.0f} °C "
+                f"at t = {_t_peak_cool:.1f} s. "
+                "The single-phase thermal model (Eq I.1.4a-b) is no longer physically valid "
+                "beyond this point. Results above T_sat are indicative trend only."
+            )
+
+    with st.expander("Xenon poison reactivity", expanded=False):
+        render_chart_title("Xenon poison reactivity", "chart_rho_xe")
+        fig_xe = go.Figure()
+        fig_xe.add_trace(go.Scatter(
+            x=t_vis, y=xe_vis, mode="lines",
+            line=dict(color="#a855f7", width=2.0),
+        ))
+        _time_xaxis(fig_xe, _x_range)
+        _mark(fig_xe)
+        fig_xe.update_yaxes(
+            title_text="Xenon reactivity (pcm)",
+            range=_minspan_range(xe_vis, floor=max(80.0, float(np.ptp(xe_vis)) * 0.35)),
+            tickformat=".0f",
+        )
+        _styled_ts_figure(fig_xe)
+        render_plotly_chart(fig_xe, use_container_width=True, key="ts_panel_rho_xe")
 
 
 # ── Status display colors (dark-theme palette, ui/theme.py)
@@ -627,28 +642,18 @@ def _electric_mwe(
     eta_sg_factor: float = 1.0,
 ) -> float:
     """
-    Net electrical output [MWe] from the unified plant efficiency. SPEC I.2.5a-c.
+    Net electrical output [MWe]. SPEC I.2.5a-c.
 
-    η_elec = η_thermal_BOL × (η_SG(t)/η_SG,0) × (ṁ/ṁ_rated)^0.3 × outlet_correction
-
-    η_thermal is the beginning-of-life overall cycle efficiency (the sidebar
-    "Power Cycle Efficiency" slider, ≈0.33 = η_Carnot·η_turb·η_gen·η_SG,0).
-    eta_sg_factor = η_SG(t)/η_SG,0 ages it down over plant life (1.0 at BOL);
-    the Transient tab operates at BOL so its callers leave it at 1.0.  This is
-    the single electrical-power definition shared by the Transient and Lifetime
-    tabs and by the lifetime-energy integral, so all three stay consistent.
-
-    Args:
-        power_frac:     sustainable thermal power fraction [0–1]
-        flow_frac:      coolant flow fraction [0–1]
-        outlet_temp_C:  core outlet temperature [°C]
-        eta_thermal:    BOL overall cycle efficiency [dimensionless]
-        eta_sg_factor:  η_SG(t)/η_SG,0 aging factor [dimensionless]; 1.0 at BOL
+    Thin UI wrapper around models.pwr.efficiency.plant_electrical_mwe — the
+    single electrical-power definition for Transient and Compare (Phase 5.5).
     """
-    thermal_mw = power_frac * (float(P_RATED_TH) / 1e6)
-    flow_sg_factor = flow_frac ** 0.3
-    outlet_correction = max(0.85, 1.0 - 0.001 * (outlet_temp_C - 325.5))
-    return thermal_mw * eta_thermal * eta_sg_factor * flow_sg_factor * outlet_correction
+    return plant_electrical_mwe(
+        power_frac,
+        flow_frac,
+        outlet_temp_C,
+        eta_thermal,
+        eta_sg_factor=eta_sg_factor,
+    )
 
 
 def _electrical_snapshot_meta(
@@ -870,7 +875,8 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         dnbr_value = None
 
     # ─────────────────────────────────────────────────────────────────────────
-    # SECTION 1 — KPI strip
+    # SECTION 1 — Phase 5.2 KPI set (value / limit / status)
+    # k-eff · net ρ · MWe · DNBR · fuel avg · coolant avg · pressure · Xe worth
     # ─────────────────────────────────────────────────────────────────────────
     render_chart_title("Operating snapshot", "kpi_strip")
     _p_expected_mwe = _electric_mwe(operating_power_frac, flow_frac, T_outlet_kpi, eta_thermal)
@@ -885,7 +891,10 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         supercritical=_supercritical,
     )
     _elec_tripped = _elec_status == StatusLevel.TRIP
-    kpi_cards = [
+    rho_xe_pcm = float(comps.get("xenon", 0.0))
+    P_mpa = primary_pressure_mpa(T_cool_avg)
+
+    kpi_cards: list[KPICard] = [
         make_keff_card(k_eff, status_override=_crit_kpi_status),
         make_reactivity_card(rho_pcm, status_override=_crit_kpi_status),
         KPICard(
@@ -910,151 +919,108 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
                 "DNBR",
                 2.0,
                 "—",
-                limit=float(DNBR_LIMIT),
-                warning_threshold=1.50,
+                limit=1.0,
+                warning_threshold=float(DNBR_LIMIT),
                 direction="higher_is_safer",
                 description="Could not compute — check power and flow",
                 help_key="dnbr",
                 show_margin_bar=False,
                 value_override="N/A",
                 status_override=StatusLevel.WARNING,
+                limit_display=float(DNBR_LIMIT),
+                limit_display_label="SAFDL",
             )
         )
     else:
         kpi_cards.append(make_dnbr_card(dnbr_value, display_max=4.0, description=_dnbr_desc))
 
-    B_crit, _crit_status = find_critical_boron_ppm(
-        power_frac,
-        flow_frac=flow_frac,
-        rod_fraction=rod_frac,
-    )
-    _rod_crit_for_k1: float | None = None
-    if B_crit is None and _crit_status == "infeasible_supercritical":
-        _rod_crit_for_k1, _ = find_critical_rod_fraction_ode(
-            power_frac,
-            B_ppm=boron_ppm,
-            flow_frac=flow_frac,
-        )
-    kpi_cards.append(
-        make_boron_for_k1_card(
-            B_crit=B_crit,
-            boron_ppm=boron_ppm,
-            crit_status=_crit_status,
-            rod_crit=_rod_crit_for_k1,
-        )
-    )
-
-    render_kpi_grid(kpi_cards, cols_desktop=5, compact=True)
-
-    st.divider()
-
-    # ─────────────────────────────────────────────────────────────────────────
-    # SECTION 2 — Temperature stack (60%) + Reactivity bar chart (40%)
-    # ─────────────────────────────────────────────────────────────────────────
-    left_col, right_col = st.columns([3, 2])
-
-    with left_col:
-        render_chart_title("Temperature stack", "temperature_stack")
-        temp_cards: list[KPICard] = []
-        temp_cards.append(
-            KPICard(
-                "Fuel Temperature (Center)",
-                0.0,
-                "°C",
-                limit=FUEL_CENTERLINE_TEMP_LIMIT_C,
-                warning_threshold=FUEL_CENTERLINE_TEMP_LIMIT_C * 0.9,
-                direction="lower_is_safer",
-                description=(
-                    "Not modelled — ODE thermal node is pellet-average only "
-                    "(Eq I.1.4a); radial centerline conduction is not in the twin."
-                ),
-                help_key="t_fuel_centerline",
-                show_margin_bar=False,
-                value_override="not modelled",
-                status_override=StatusLevel.NORMAL,
-            )
-        )
-        temp_cards.append(
-            KPICard(
-                "Fuel Average Temp",
-                T_fuel_avg,
-                "°C",
-                limit=FUEL_MELT_TEMP_C,
-                warning_threshold=FUEL_MELT_TEMP_C * 0.9,
-                direction="lower_is_safer",
-                description=f"{FUEL_MELT_TEMP_C:.0f} °C UO₂ melt limit",
-                help_key="t_fuel_average",
-            )
-        )
-        temp_cards.append(
-            KPICard(
-                "Cladding Margin",
-                SAT_TEMP_PRIMARY_C - T_clad,
-                "°C to T_sat",
-                limit=-5.0,
-                warning_threshold=0.0,
-                direction="higher_is_safer",
-                description=f"Cladding outer T = {T_clad:.0f} °C at core exit",
-                help_key="t_cladding",
-                display_min=-15.0,
-                display_max=50.0,
-            )
-        )
-        temp_cards.append(
-            KPICard(
-                "Coolant Outlet Temperature",
-                T_outlet,
-                "°C",
-                limit=SAT_TEMP_PRIMARY_C,
-                warning_threshold=SAT_TEMP_PRIMARY_C - 15.0,
-                direction="lower_is_safer",
-                description=f"Inlet {T_INLET:.0f} °C",
-                help_key="t_coolant_outlet",
-            )
-        )
-        temp_cards.append(
-            KPICard(
-                "Core ΔT",
-                delta_T,
-                "°C",
-                limit=380.0,
-                warning_threshold=300.0,
-                direction="lower_is_safer",
-                description=f"Outlet − inlet (T_out = {T_outlet:.0f} °C)",
-                help_key="core_delta_t",
-                display_max=420.0,
-            )
-        )
-        render_kpi_grid(temp_cards, cols_desktop=2)
-
-    with right_col:
-        render_chart_title("Reactivity ledger", "reactivity_chart")
-        _comp_labels = ["Doppler", "Mod Temp", "Boron", "Ctrl Rods", "Xenon", "Samarium", "Excess/Bias"]
-        _comp_keys   = ["doppler", "moderator", "boron", "external", "xenon", "samarium", "bias"]
-        _comp_values = [float(comps.get(k, 0.0)) for k in _comp_keys]
-        _bar_colors  = [_COL_CYAN if v <= 0 else _COL_NORMAL for v in _comp_values]
-
-        fig = go.Figure(go.Bar(
-            x=_comp_values,
-            y=_comp_labels,
-            orientation="h",
-            marker_color=_bar_colors,
-            text=[f"{v:+.0f}" for v in _comp_values],
-            textposition="auto",
-            textfont=dict(color=COLORS["text"], size=11),
-        ))
-        fig.update_layout(
-            xaxis_title="Reactivity (pcm)",
-            xaxis=dict(
-                zeroline=True,
-                zerolinecolor=COLORS["border"],
-                zerolinewidth=2,
+    kpi_cards.extend([
+        KPICard(
+            "Fuel average temp",
+            T_fuel_avg,
+            "°C",
+            limit=FUEL_MELT_TEMP_C,
+            warning_threshold=FUEL_MELT_TEMP_C * 0.9,
+            direction="lower_is_safer",
+            description="Pellet-average ODE node (Eq I.1.4a) — centerline not modelled",
+            help_key="t_fuel_average",
+        ),
+        KPICard(
+            "Coolant average temp",
+            T_cool_avg,
+            "°C",
+            limit=SAT_TEMP_PRIMARY_C,
+            warning_threshold=SAT_TEMP_PRIMARY_C - 15.0,
+            direction="lower_is_safer",
+            description=f"Mean of inlet {T_INLET:.0f} °C and outlet {T_outlet:.0f} °C",
+            help_key="t_coolant_outlet",
+        ),
+        KPICard(
+            "Primary pressure",
+            P_mpa,
+            "MPa",
+            limit=17.2,
+            warning_threshold=16.5,
+            direction="lower_is_safer",
+            description=(
+                "Passive readout — follows coolant average; anchored 15.51 MPa at rated T "
+                "(display only, not a hydraulics solve)"
             ),
-            yaxis=dict(autorange="reversed"),
-            margin=dict(t=28, b=40, l=10, r=10),
-        )
-        apply_plotly_theme(fig, height=300)
-        st.plotly_chart(fig, use_container_width=True)
+            help_key="primary_pressure",
+            limit_display=15.51,
+            limit_display_label="rated",
+            show_margin_bar=True,
+            display_min=14.0,
+            display_max=17.5,
+        ),
+        KPICard(
+            "Xenon worth",
+            rho_xe_pcm,
+            "pcm",
+            limit=-3500.0,
+            warning_threshold=-2800.0,
+            direction="higher_is_safer",
+            description="Xe-135 reactivity from the ODE ledger (Eq I.1.5c)",
+            help_key="xenon_worth",
+            display_min=-4000.0,
+            display_max=0.0,
+        ),
+    ])
+
+    render_kpi_grid(kpi_cards, cols_desktop=4, compact=True)
+
+    # Net reactivity component breakdown sits with the KPIs (Phase 5.2)
+    render_chart_title("Reactivity ledger", "reactivity_chart")
+    _comp_labels = ["Doppler", "Mod Temp", "Boron", "Ctrl Rods", "Xenon", "Samarium", "Excess/Bias"]
+    _comp_keys = ["doppler", "moderator", "boron", "external", "xenon", "samarium", "bias"]
+    _comp_values = [float(comps.get(k, 0.0)) for k in _comp_keys]
+    _bar_colors = [_COL_CYAN if v <= 0 else _COL_NORMAL for v in _comp_values]
+
+    fig_ledger = go.Figure(go.Bar(
+        x=_comp_values,
+        y=_comp_labels,
+        orientation="h",
+        marker_color=_bar_colors,
+        text=[f"{v:+.0f}" for v in _comp_values],
+        textposition="auto",
+        textfont=dict(color=COLORS["text"], size=11),
+    ))
+    fig_ledger.update_layout(
+        xaxis_title="Reactivity (pcm)",
+        xaxis=dict(
+            zeroline=True,
+            zerolinecolor=COLORS["border"],
+            zerolinewidth=2,
+        ),
+        yaxis=dict(autorange="reversed"),
+        margin=dict(t=28, b=40, l=10, r=10),
+        title=dict(
+            text=f"Net ρ = {rho_pcm:+.0f} pcm  ·  k-eff = {k_eff:.5f}",
+            font=dict(size=12, color=COLORS["text"]),
+        ),
+    )
+    apply_plotly_theme(fig_ledger, height=320)
+    render_plotly_chart(fig_ledger, use_container_width=True, key="pwr_reactivity_ledger")
 
     st.divider()
 
@@ -1157,21 +1123,98 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
                 st.error(f"Integration failed: {_exc}")
 
     # ─────────────────────────────────────────────────────────────────────────
-    # SECTIONS 5 & 6 — Time-series (left) and axial flux (right)
+    # SECTION 5 — Hero time-series (full width) + drawers for secondary charts
     # ─────────────────────────────────────────────────────────────────────────
-    ts_col, flux_col = st.columns([3, 1])
+    _sol_ts = st.session_state.get("last_transient_sol")
+    _meta_ts = st.session_state.get("last_transient_meta")
 
-    # ── Section 6 — Axial flux shape + integral S-curve ──────────────────────
-    # Shape from models.pwr.flux_shape (APPROXIMATION — teaching only).
-    # NOTE: AO = +0.000 in rod-ejection scenarios — fixed-shape point-kinetics (no spatial
-    # modes). Real rod ejection drives local axial/radial peaking near the ejected rod that
-    # this view does not resolve.
-    with flux_col:
+    if _sol_ts is not None and _meta_ts is not None:
+        _rod_dk_k_ts = _meta_ts.get("rod_worth_dk_k", 0.0)
+        _rho_ext_ts_stored = _meta_ts.get("rho_ext_func")
+        _rho_ext_ts = (
+            _rho_ext_ts_stored
+            if _rho_ext_ts_stored is not None
+            else (lambda _r: lambda _t: _r)(_rod_dk_k_ts)
+        )
+        _rho_dict = reactivity_components(
+            _sol_ts,
+            rho_ext_func=_rho_ext_ts,
+            rho_bias=_meta_ts["rho_bias"],
+            B_ppm=_meta_ts["B_ppm"],
+            boron_func=_meta_ts.get("boron_func"),
+        )
+
+        _t = _sol_ts.t
+        _n_ts = _sol_ts.y[IDX_N]
+        _rho_pcm_ts = _rho_dict["total"] * 1e5
+        _T_fuel_ts = _sol_ts.y[IDX_TFUEL]
+        _T_cool_ts = _sol_ts.y[IDX_TCOOL]
+        _rho_xe_pcm = -K_XE * _sol_ts.y[IDX_XE] * 1e5  # Eq I.1.5c in pcm
+
+        # Add decay-heat floor to displayed power when the scenario provides it.
+        _decay_heat_f_ts = _meta_ts.get("decay_heat_func")
+        if _decay_heat_f_ts is not None:
+            _decay_frac = np.array(
+                [_decay_heat_f_ts(float(_ti)) for _ti in _t]
+            ) / P_RATED_TH
+            _n_display = _n_ts + _decay_frac
+        else:
+            _n_display = _n_ts
+
+        _active_sc = _active_scenario()
+        _scenario_name = _scenario_label(_active_sc) if _active_sc else None
+        _pwr_label = (
+            "Total thermal power (fission + decay)"
+            if _decay_heat_f_ts is not None
+            else "Relative power"
+        )
+
+        # Phase 5.4 — chart window equals the solved transient duration
+        _sim_t_end = float(_t[-1])
+        _t_xmax = _sim_t_end
+        _evt = (
+            float(getattr(_active_sc, "t_event_s", 0.0) or 0.0)
+            if _active_sc is not None
+            else None
+        )
+        _evt_label = _scenario_name if _evt is not None and _evt > 0.0 else None
+
+        _time_sub = f"0–{_sim_t_end:.0f} s"
+        _ts_subtitle = f"{_scenario_name} · {_time_sub}" if _scenario_name else _time_sub
+        render_chart_title(
+            "Transient time series",
+            "transient_timeseries",
+            subtitle=_ts_subtitle,
+        )
+
+        _render_transient_timeseries_panels(
+            _t,
+            _n_display,
+            _rho_pcm_ts,
+            _T_fuel_ts,
+            _T_cool_ts,
+            _rho_xe_pcm,
+            scenario_name=_scenario_name,
+            power_label=_pwr_label,
+            t_xmax=_t_xmax,
+            t_event_s=_evt if _evt and _evt > 0.0 else None,
+            event_label=_evt_label,
+        )
+        if _active_sc:
+            render_chart_title(
+                "Scenario outcome",
+                "scenario_expected",
+                subtitle=_active_sc.expected,
+            )
+    else:
+        st.info(blurb("transient_timeseries_empty"))
+
+    # ── Drawers: axial flux + rod S-curve (Phase 5.4) ────────────────────────
+    # APPROXIMATION: teaching shape only — not a SPEC equation.
+    with st.expander("Axial flux shape & rod worth curve", expanded=False):
         _H = float(ACTIVE_FUEL_HEIGHT_M)
         _f_ax = float(rod_frac)
         _z, _phi_bare, _phi_actual, _z_tip, _ao = axial_flux_shape(_f_ax, _H)
-
-        # Normalize to current neutron power (1.0 if no ODE solution yet)
         _sol_ax = st.session_state.get("last_transient_sol")
         _n_frac_ax: float = float(_sol_ax.y[IDX_N, -1]) if _sol_ax is not None else 1.0
         _phi_peak_ax = max(float(_phi_actual.max()), 1e-10)
@@ -1179,8 +1222,6 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         _phi_ref = _phi_bare / max(float(_phi_bare.max()), 1e-10) * _n_frac_ax
 
         fig_flux = go.Figure()
-
-        # Amber shading for rodded zone (background only — no red flux bars)
         if _f_ax > 0.0:
             fig_flux.add_hrect(
                 y0=_z_tip, y1=_H / 2.0,
@@ -1193,16 +1234,12 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             fig_flux.add_hline(
                 y=_z_tip, line=dict(color="#f3a033", width=1, dash="dot")
             )
-
-        # Unrodded reference cosine (shown when rods meaningfully inserted)
         if _f_ax > 0.01:
             fig_flux.add_trace(go.Scatter(
                 x=_phi_ref, y=_z, name="Unrodded reference",
                 mode="lines",
                 line=dict(color=_COL_MUTED, width=1, dash="dash"),
             ))
-
-        # Actual flux — single positive hump, filled toward x = 0
         fig_flux.add_trace(go.Scatter(
             x=_phi_plot, y=_z,
             name=f"Current flux  (tilt {_ao:+.3f})",
@@ -1211,11 +1248,8 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             fill="tozerox",
             fillcolor="rgba(79,209,237,0.10)",
         ))
-
-        # Core boundary lines
         for _y_b in (-_H / 2.0, _H / 2.0):
             fig_flux.add_hline(y=_y_b, line=dict(color=_COL_MUTED, width=1.5))
-
         _x_max_ax = max(_n_frac_ax * 1.18, 0.05)
         fig_flux.update_layout(
             xaxis_title="Relative neutron flux",
@@ -1237,9 +1271,8 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             "axial_flux",
             subtitle=f"Power tilt AO = {_ao:+.3f}",
         )
-        st.plotly_chart(fig_flux, use_container_width=True)
+        render_plotly_chart(fig_flux, use_container_width=True, key="pwr_axial_flux")
 
-        # Integral S-curve: worth vs insertion — 0% → 0 pcm; 100% → −ROD_WORTH_TOTAL_PCM
         _f_arr = np.linspace(0.0, 1.0, 101)
         _w_arr = np.array([rod_s_curve_worth_pcm(float(f)) for f in _f_arr])
         fig_sc = go.Figure()
@@ -1249,7 +1282,6 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             line=dict(color=_COL_CYAN, width=2),
             showlegend=False,
         ))
-        # Single marker for current operating point (no vline — avoids duplicate markers)
         fig_sc.add_trace(go.Scatter(
             x=[rod_insertion_pct], y=[rod_worth_pcm],
             mode="markers",
@@ -1268,97 +1300,4 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         )
         apply_plotly_theme(fig_sc, height=200)
         render_chart_title("Control rod worth curve", "rod_worth_curve")
-        st.plotly_chart(fig_sc, use_container_width=True)
-
-    # ── Section 5 — Time-series (renders only when ODE result is available) ─
-    with ts_col:
-        _sol_ts = st.session_state.get("last_transient_sol")
-        _meta_ts = st.session_state.get("last_transient_meta")
-
-        if _sol_ts is not None and _meta_ts is not None:
-            _rod_dk_k_ts = _meta_ts.get("rod_worth_dk_k", 0.0)
-            _rho_ext_ts_stored = _meta_ts.get("rho_ext_func")
-            _rho_ext_ts = (
-                _rho_ext_ts_stored
-                if _rho_ext_ts_stored is not None
-                else (lambda _r: lambda _t: _r)(_rod_dk_k_ts)
-            )
-            _rho_dict = reactivity_components(
-                _sol_ts,
-                rho_ext_func=_rho_ext_ts,
-                rho_bias=_meta_ts["rho_bias"],
-                B_ppm=_meta_ts["B_ppm"],
-                boron_func=_meta_ts.get("boron_func"),
-            )
-
-            _t = _sol_ts.t
-            _n_ts = _sol_ts.y[IDX_N]
-            _rho_pcm = _rho_dict["total"] * 1e5
-            _T_fuel_ts = _sol_ts.y[IDX_TFUEL]
-            _T_cool_ts = _sol_ts.y[IDX_TCOOL]
-            _rho_xe_pcm = -K_XE * _sol_ts.y[IDX_XE] * 1e5  # Eq I.1.5c in pcm
-
-            # Add decay-heat floor to displayed power when the scenario provides it.
-            # n [dimensionless] is fission power only; total thermal power also includes
-            # fission-product decay heat, which asymptotes to ~2–3% post-SCRAM.
-            # Without this the power plot drops to ~0 rather than the correct floor.
-            _decay_heat_f_ts = _meta_ts.get("decay_heat_func")
-            if _decay_heat_f_ts is not None:
-                _decay_frac = np.array(
-                    [_decay_heat_f_ts(float(_ti)) for _ti in _t]
-                ) / P_RATED_TH
-                _n_display = _n_ts + _decay_frac
-            else:
-                _n_display = _n_ts
-
-            _active_sc = _active_scenario()
-            _scenario_name = _scenario_label(_active_sc) if _active_sc else None
-            _pwr_label = (
-                "Total thermal power (fission + decay)"
-                if _decay_heat_f_ts is not None
-                else "Relative power"
-            )
-
-            _sim_t_end = float(_t[-1])
-            _show_full = st.checkbox(
-                "Show full simulation window",
-                value=False,
-                key="transient_show_full_window",
-                help=blurb("transient_plot_window_zoom"),
-            )
-            _t_xmax = _sim_t_end if _show_full else min(TRANSIENT_PLOT_WINDOW_S, _sim_t_end)
-            if _active_sc is not None and not _show_full:
-                _evt = float(getattr(_active_sc, "t_event_s", 0.0) or 0.0)
-                _t_xmax = min(_sim_t_end, max(_t_xmax, _evt + 20.0))
-
-            _time_sub = (
-                f"0–{_sim_t_end:.0f} s"
-                if _show_full or _sim_t_end <= _t_xmax
-                else f"0–{_t_xmax:.0f} s (of {_sim_t_end:.0f} s)"
-            )
-            _ts_subtitle = f"{_scenario_name} · {_time_sub}" if _scenario_name else _time_sub
-            render_chart_title(
-                "Transient time series",
-                "transient_timeseries",
-                subtitle=_ts_subtitle,
-            )
-
-            _render_transient_timeseries_panels(
-                _t,
-                _n_display,
-                _rho_pcm,
-                _T_fuel_ts,
-                _T_cool_ts,
-                _rho_xe_pcm,
-                scenario_name=_scenario_name,
-                power_label=_pwr_label,
-                t_xmax=_t_xmax,
-            )
-            if _active_sc:
-                render_chart_title(
-                    "Scenario outcome",
-                    "scenario_expected",
-                    subtitle=_active_sc.expected,
-                )
-        else:
-            st.info(blurb("transient_timeseries_empty"))
+        render_plotly_chart(fig_sc, use_container_width=True, key="pwr_rod_scurve")

@@ -12,7 +12,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from physics.helion.gain import CycleEnergyBudget, DualGain
-from ui.theme import COLORS, apply_plotly_theme
+from ui.theme import COLORS, apply_plotly_theme, render_plotly_chart
 
 _MIN_BREAKDOWN_PCT = 0.05  # hide negligible slices in the breakdown rows
 
@@ -205,7 +205,7 @@ def render_net_energy_bar(
             )
         st.markdown(headline)
 
-    st.plotly_chart(_build_main_bar_figure(data), use_container_width=True, key=f"{key_prefix}_net_energy_main")
+    render_plotly_chart(_build_main_bar_figure(data), use_container_width=True, key=f"{key_prefix}_net_energy_main")
 
     show_breakdown = st.checkbox(
         "Show energy sources & sinks",
@@ -213,7 +213,7 @@ def render_net_energy_bar(
         key=f"{key_prefix}_net_energy_breakdown",
     )
     if show_breakdown and (data.sources or data.sinks):
-        st.plotly_chart(
+        render_plotly_chart(
             _build_breakdown_figure(data.sources, data.sinks),
             use_container_width=True,
             key=f"{key_prefix}_net_energy_detail",

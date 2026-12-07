@@ -38,7 +38,7 @@ from ui.reactor_selector import (
     REACTOR_PWR,
     REACTOR_TOKAMAK,
 )
-from ui.theme import COLORS, apply_plotly_theme, inject_dark_theme
+from ui.theme import COLORS, apply_plotly_theme, inject_dark_theme, render_plotly_chart
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Palette — four entities, one fixed hue each
@@ -161,11 +161,12 @@ class ReactorProfile:
 
 def _pwr_profile() -> ReactorProfile:
     """PWR at the Transient defaults: rated power, rods out, critical boron. Eq I.1.1c."""
-    from solvers.short_scale import ode_steady_snapshot
+    from solvers.short_scale import find_critical_power_fraction, ode_steady_snapshot
     from ui.transient import (
         _electric_mwe,
         _k_eff_from_rho_pcm,
         _net_rho_pcm_at_power,
+        _operating_power_fraction,
         _outlet_temp_from_power,
     )
 
@@ -179,8 +180,15 @@ def _pwr_profile() -> ReactorProfile:
         rod_fraction=rod_frac,
         force_critical=False,
     )
-    T_outlet = _outlet_temp_from_power(power_frac * float(cfg.P_RATED_TH), flow_frac)
-    P_net = _electric_mwe(power_frac, flow_frac, T_outlet, cfg.PWR_DEFAULT_ETA_THERMAL)
+    # Phase 5.5 — same operating-power path as Transient (criticality-limited)
+    crit_pf, _ = find_critical_power_fraction(
+        B_ppm=float(cfg.PWR_DEFAULT_BORON_PPM),
+        flow_frac=flow_frac,
+        rod_fraction=rod_frac,
+    )
+    operating_pf, _ = _operating_power_fraction(power_frac, crit_pf)
+    T_outlet = _outlet_temp_from_power(operating_pf * float(cfg.P_RATED_TH), flow_frac)
+    P_net = _electric_mwe(operating_pf, flow_frac, T_outlet, cfg.PWR_DEFAULT_ETA_THERMAL)
 
     # Design CF from the outage schedule (Eq I.5) — no 60-year baseline after Phase 3.
     capacity_factor = float(cfg.CYCLE_DAYS) / float(cfg.CYCLE_TOTAL_DAYS)
@@ -493,6 +501,12 @@ def design_point_rows(profiles: tuple[ReactorProfile, ...]) -> list[tuple[str, l
         ("Fuel", [html.escape(p.fuel) for p in profiles]),
         ("Primary power", [
             f"{_fmt_power(p.P_primary_MW)}<span class='cmp-sub'>{html.escape(p.primary_basis)}</span>"
+            for p in profiles
+        ]),
+        ("Gross electric power", [_fmt_power(p.P_gross_MWe) for p in profiles]),
+        ("House load (recirc.)", [
+            _fmt_power(p.P_recirc_MWe) if p.P_recirc_MWe > 0.0
+            else "<span class='cmp-sub'>none modelled</span>"
             for p in profiles
         ]),
         ("Net electric power", [
@@ -819,18 +833,18 @@ def render_reactor_comparison() -> None:
     left, right = st.columns(2)
     with left:
         render_chart_title("Does it deliver electricity?", "cmp_delivered_chart")
-        st.plotly_chart(delivered_fraction_figure(profiles), use_container_width=True)
+        render_plotly_chart(delivered_fraction_figure(profiles), use_container_width=True)
     with right:
         render_chart_title("How big is the plant?", "cmp_scale_chart")
-        st.plotly_chart(plant_scale_figure(profiles), use_container_width=True)
+        render_plotly_chart(plant_scale_figure(profiles), use_container_width=True)
 
     left2, right2 = st.columns(2)
     with left2:
         render_chart_title("Efficiency and uptime", "cmp_efficiency_chart")
-        st.plotly_chart(efficiency_availability_figure(profiles), use_container_width=True)
+        render_plotly_chart(efficiency_availability_figure(profiles), use_container_width=True)
     with right2:
         render_chart_title("How hot does it run?", "cmp_temperature_chart")
-        st.plotly_chart(operating_temperature_figure(profiles), use_container_width=True)
+        render_plotly_chart(operating_temperature_figure(profiles), use_container_width=True)
 
     render_chart_title("What each number is worth", "cmp_provenance")
     for p in profiles:

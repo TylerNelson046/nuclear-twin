@@ -308,3 +308,56 @@ def apply_plotly_theme(fig: go.Figure, *, height: int | None = None) -> go.Figur
     fig.update_xaxes(gridcolor=COLORS["border"], zerolinecolor=COLORS["border"])
     fig.update_yaxes(gridcolor=COLORS["border"], zerolinecolor=COLORS["border"])
     return fig
+
+
+# Refinement Phase 5.4 — modebar off on every chart; single render entry point.
+PLOTLY_DISPLAY_CONFIG: dict[str, object] = {"displayModeBar": False}
+
+
+def render_plotly_chart(fig: go.Figure, **kwargs) -> None:
+    """
+    Streamlit Plotly render with Phase-5 chart rules.
+
+    Always sets displayModeBar=False. Maps legacy use_container_width to width=.
+    """
+    config = dict(kwargs.pop("config", {}) or {})
+    merged = {**PLOTLY_DISPLAY_CONFIG, **config}
+    if "width" not in kwargs and "use_container_width" in kwargs:
+        stretch = bool(kwargs.pop("use_container_width"))
+        kwargs["width"] = "stretch" if stretch else "content"
+    elif "use_container_width" in kwargs:
+        kwargs.pop("use_container_width")
+    st.plotly_chart(fig, config=merged, **kwargs)
+
+
+def add_event_marker(
+    fig: go.Figure,
+    t_event_s: float,
+    label: str,
+    *,
+    color: str | None = None,
+) -> None:
+    """
+    Vertical event marker + label at a scenario/step instant (Phase 5.4).
+
+    Args:
+        fig: Plotly figure
+        t_event_s: event time [s]
+        label: short annotation text
+        color: line/annotation color; defaults to theme orange
+    """
+    col = color or COLORS["orange"]
+    fig.add_vline(
+        x=float(t_event_s),
+        line=dict(color=col, width=1.5, dash="dash"),
+    )
+    fig.add_annotation(
+        x=float(t_event_s),
+        y=1.02,
+        yref="paper",
+        text=label,
+        showarrow=False,
+        font=dict(color=col, size=10),
+        bgcolor="rgba(18,24,32,0.75)",
+        xanchor="left",
+    )

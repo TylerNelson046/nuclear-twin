@@ -38,7 +38,7 @@ from physics.transient import (
     poison_equilibria_at_rated,
     solve_poison_bateman,
 )
-from ui.theme import COLORS, apply_plotly_theme
+from ui.theme import COLORS, apply_plotly_theme, render_plotly_chart
 
 # ─── Scenario labels (match physics.transient POISON_SCENARIO_* ) ─────────────
 
@@ -535,7 +535,7 @@ def render_xenon_transient_chart(
 
     # ── Build and display figure ───────────────────────────────────────────────
     fig = _build_dual_panel(data, current_scenario, t_end_h, available_rod_pcm, anim_pct)
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
     # ── Animation advance (Post-Shutdown only) ────────────────────────────────
     if current_scenario == _POST and anim_pct < 100:

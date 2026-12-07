@@ -273,6 +273,20 @@ def render_msr_section() -> None:
                 "Control-rod step", -300, 300, MSR_DEFAULT_CONTROL_PCM, 10,
                 key="msr_control_pcm", help=blurb("msr_control_pcm"),
             )
+            # Phase 5.6 — one-click self-regulation demo; does NOT change defaults.
+            def _msr_demonstrate_self_regulation() -> None:
+                st.session_state["msr_control_pcm"] = 100
+
+            st.button(
+                "Demonstrate self-regulation",
+                key="msr_demo_self_reg",
+                use_container_width=True,
+                on_click=_msr_demonstrate_self_regulation,
+                help=(
+                    "Applies a +100 pcm control-rod step so you can watch fuel-salt "
+                    "temperature feedback settle the power on its own. Defaults unchanged."
+                ),
+            )
             inputs["offgas_on"] = st.toggle(
                 "Off-gas xenon removal", value=MSR_DEFAULT_OFFGAS_ON, key="msr_offgas",
                 help=blurb("msr_offgas"),

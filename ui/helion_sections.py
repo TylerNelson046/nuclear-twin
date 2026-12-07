@@ -75,7 +75,7 @@ from ui.helion_panel import (
 )
 from ui.helion_net_energy_bar import render_net_energy_bar
 from ui.info_blurbs import blurb
-from ui.theme import COLORS
+from ui.theme import COLORS, render_plotly_chart
 
 # UI sampling resolutions (display only — NOT physics constants).
 _RATIO_SWEEP_N = 9          # held-ratio sweep points (graph 1, Hypothetical)
@@ -530,7 +530,7 @@ def render_polaris_sidebar() -> None:
         value=cfg.HELION_V_MERGE_NOMINAL, key=_POLARIS_KEYS["vmerge"], step=1.0e4, format="%.2e",
     )
 
-    st.markdown("**Circuit Recovery**")
+    st.markdown("**Magnetic circuit recovery (η_circuit)**")
     _render_eta_circuit_slider()
 
     if st.button("Run Pulse", key="polaris_run", type="primary", use_container_width=True):
@@ -569,7 +569,7 @@ def _render_polaris_collapse_plot(snap: PolarisSnapshot) -> None:
     fig.update_yaxes(title_text="Temperature [keV]", secondary_y=False)
     fig.update_yaxes(title_text="Ion vs Electron Temp Ratio", secondary_y=True)
     _styled_figure(fig, height=380, title="Temperature Ratio Over Pulse")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
 
 def _render_recirc_waterfall(snap: PolarisSnapshot) -> None:
@@ -602,7 +602,7 @@ def _render_recirc_waterfall(snap: PolarisSnapshot) -> None:
     ))
     fig.update_yaxes(title_text="Energy per pulse [J]")
     _styled_figure(fig, height=360, title="Energy Recovery")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
 
 def _render_power_balance_log(snap: PolarisSnapshot) -> None:
@@ -624,7 +624,7 @@ def _render_power_balance_log(snap: PolarisSnapshot) -> None:
     fig.update_xaxes(title_text="Pulse time [µs]")
     fig.update_yaxes(title_text="Power density [W/m³]", type="log")
     _styled_figure(fig, height=360, title="Power Balance")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
 
 def _render_polaris_standard_graphs(result: SinglePulseRunResult, diag: BurnPeakDiagnostics) -> None:
@@ -838,7 +838,7 @@ def render_hypothetical_orion_sidebar() -> None:
     # bar. Removed; the L1–L4 comparison charts now mirror these live values.
     _render_hyp_lever_sliders_sidebar()
 
-    st.markdown("**Circuit Recovery**")
+    st.markdown("**Magnetic circuit recovery (η_circuit)**")
     _render_eta_circuit_slider()
 
     if st.button("Run Pulse", key="hyp_run", type="primary", use_container_width=True):
@@ -885,7 +885,7 @@ def _render_hyp_ratio_sweep(
     fig.update_xaxes(title_text="Ion vs Electron Temp Ratio")
     fig.update_yaxes(title_text="Q eng")
     _styled_figure(fig, height=360, title="Q eng vs Temperature Ratio")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
 
 def _render_hyp_fus_vs_brem(params: SinglePulseParams, eta: float, f_rep: float) -> None:
@@ -899,7 +899,7 @@ def _render_hyp_fus_vs_brem(params: SinglePulseParams, eta: float, f_rep: float)
     fig.update_xaxes(title_text="Ion vs Electron Temp Ratio")
     fig.update_yaxes(title_text="Power density [W/m³]", type="log")
     _styled_figure(fig, height=340, title="Fusion Power vs Radiation Loss")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
 
 def _render_hyp_wallplug(snap: HypotheticalSnapshot) -> None:
@@ -933,7 +933,7 @@ def _render_hyp_wallplug(snap: HypotheticalSnapshot) -> None:
     fig.update_yaxes(title_text="Power [W]", secondary_y=False)
     fig.update_yaxes(title_text="Q eng", secondary_y=True)
     _styled_figure(fig, height=340, title="Net Power vs Repetition Rate")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
 
 def _render_hyp_two_channel_waterfall(snap: HypotheticalSnapshot) -> None:
@@ -956,7 +956,7 @@ def _render_hyp_two_channel_waterfall(snap: HypotheticalSnapshot) -> None:
     ))
     fig.update_yaxes(title_text="Energy per pulse [J]")
     _styled_figure(fig, height=340, title="Energy Recovery")
-    st.plotly_chart(fig, use_container_width=True)
+    render_plotly_chart(fig, use_container_width=True)
 
 
 def _render_hyp_standard_graphs(snap: HypotheticalSnapshot) -> None:
@@ -1096,7 +1096,7 @@ def _render_orion_sidebar_controls() -> None:
             value=cfg.ORION_F_REP_HZ, key=_ORION_KEYS["frep"], step=0.1, format="%.4f",
         )
 
-    st.markdown("**Circuit Recovery**")
+    st.markdown("**Magnetic circuit recovery (η_circuit)**")
     _render_eta_circuit_slider()
 
     if st.button("Run Pulse", key="orion_run", type="primary", use_container_width=True):
@@ -1174,11 +1174,13 @@ def _narrative_base_params() -> SinglePulseParams:
 def _ensure_faithful_snapshot(
     params: SinglePulseParams, *, eta_circuit: float, force: bool = False,
 ) -> PolarisSnapshot:
-    """Faithful (seeded, Polaris) snapshot — beats ①②③. Lever-independent; cached."""
+    """Faithful (seeded, Polaris) snapshot — beats ①②③. Cached by η_circuit (Phase 5.7)."""
     snap = st.session_state.get("polaris_snapshot")
-    if force or snap is None:
+    cached_eta = st.session_state.get("polaris_snapshot_eta_circuit")
+    if force or snap is None or cached_eta != float(eta_circuit):
         snap = compute_polaris_snapshot(params, eta_circuit=eta_circuit)
         st.session_state["polaris_snapshot"] = snap
+        st.session_state["polaris_snapshot_eta_circuit"] = float(eta_circuit)
     return snap
 
 
@@ -1187,9 +1189,10 @@ def _ensure_orion_snapshot(
 ) -> HypotheticalSnapshot:
     """Orion (scaled-device) snapshot for beat ④, run at FAVORABLE assumptions
     (contested ratio + recovery both at their ceilings) to make the point that even so
-    Q_eng lands far below 1. Cached; recomputed on the sidebar button."""
+    Q_eng lands far below 1. Cached by η_circuit — auto-reruns on slider change (Phase 5.7)."""
     snap = st.session_state.get("orion_snapshot")
-    if force or snap is None:
+    cached_eta = st.session_state.get("orion_snapshot_eta_circuit")
+    if force or snap is None or cached_eta != float(eta_circuit):
         snap = compute_orion_snapshot(
             params,
             profile=ORION_VOLUME_2X,
@@ -1200,6 +1203,7 @@ def _ensure_orion_snapshot(
             eta_circuit=eta_circuit,
         )
         st.session_state["orion_snapshot"] = snap
+        st.session_state["orion_snapshot_eta_circuit"] = float(eta_circuit)
     return snap
 
 
@@ -1223,11 +1227,13 @@ def render_helion_narrative_sidebar() -> None:
         "being able to fake crossing it."
     )
     st.slider(
-        "Recovery efficiency η_recover",
+        "Direct conversion efficiency (η_recover)",
         cfg.ETA_RECOVER_SWEEP_FLOOR, cfg.ETA_RECOVER_CEILING,
         key="helion_lever_eta_recover", step=0.01,
         help="L1 (S1/S2/S3). Hard-capped at 0.95 — Helion's own stated breakeven-recovery "
-             "threshold — so the demo trends toward but cannot fake Q_eng = 1.",
+             "threshold — so the demo trends toward but cannot fake Q_eng = 1. "
+             "⚠ Helion's direct energy conversion efficiency is proprietary and not modelled. "
+             "This is a hypothetical input only.",
     )
     st.slider(
         "Ion vs electron temp ratio T_i/T_e",
@@ -1242,25 +1248,13 @@ def render_helion_narrative_sidebar() -> None:
         key="helion_lever_f_rep", step=0.1,
         help="L2 (S7/S8). Raises AVERAGE power only — per-pulse Q_eng is invariant under it.",
     )
-    st.markdown("**Circuit Recovery**")
+    st.markdown("**Magnetic circuit recovery**")
     _render_eta_circuit_slider()
     st.caption(
         "η_circuit — round-trip magnetic energy returned to the capacitors [H-15] §3.9 "
-        "(S10). Unlike the three levers above, this one feeds the faithful **and** Orion "
-        "runs, so it only takes effect when you press **Recompute demonstration** below."
+        "(S10). Feeds the faithful and Orion demonstration runs; changing the slider "
+        "recomputes them automatically."
     )
-
-    if st.button(
-        "Recompute demonstration", key="helion_narr_run",
-        type="primary", use_container_width=True,
-    ):
-        params = _narrative_base_params()
-        eta_circuit = float(
-            st.session_state.get("helion_lever_eta_circuit", cfg.ETA_CIRCUIT_DEFAULT)
-        )
-        with st.spinner("Running pulses…"):
-            _ensure_faithful_snapshot(params, eta_circuit=eta_circuit, force=True)
-            _ensure_orion_snapshot(params, eta_circuit=eta_circuit, force=True)
 
 
 def _render_beat_tech(faithful: PolarisSnapshot) -> None:

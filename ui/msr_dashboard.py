@@ -31,7 +31,7 @@ from ui.kpi_card import (
     make_informational_card,
     render_kpi_grid,
 )
-from ui.theme import COLORS, apply_plotly_theme
+from ui.theme import COLORS, apply_plotly_theme, render_plotly_chart
 
 _C = COLORS
 
@@ -313,10 +313,10 @@ def render_msr_transient(inputs: dict[str, Any]) -> None:
         col1, col2 = st.columns(2)
         with col1:
             render_chart_title("Delayed neutrons vs salt flow", "msr_beta_flow_chart")
-            st.plotly_chart(_beta_flow_figure(flow_frac, cycles), use_container_width=True)
+            render_plotly_chart(_beta_flow_figure(flow_frac, cycles), use_container_width=True)
         with col2:
             render_chart_title("Delayed-neutron inventory", "msr_precursor_chart")
-            st.plotly_chart(
+            render_plotly_chart(
                 _precursor_figure(runs[cycles[0]].sol.t, runs, in_core_only=False),
                 use_container_width=True,
             )
@@ -333,18 +333,18 @@ def render_msr_transient(inputs: dict[str, Any]) -> None:
                 "Reactor power",
                 _step_blurb(control_pcm, "msr_power_chart", "msr_power_chart_steady"),
             )
-            st.plotly_chart(
+            render_plotly_chart(
                 _power_figure(runs[cycles[0]].sol.t, runs, control_pcm=control_pcm),
                 use_container_width=True,
             )
         with col4:
             render_chart_title("Fuel salt temperature", "msr_temperature_chart")
-            st.plotly_chart(
+            render_plotly_chart(
                 _temperature_figure(runs[cycles[0]].sol.t, runs, compare_mode=True),
                 use_container_width=True,
             )
         render_chart_title("Net reactivity balance", "msr_reactivity_chart")
-        st.plotly_chart(
+        render_plotly_chart(
             _reactivity_figure(runs[cycles[0]].sol.t, runs, net_only=True),
             use_container_width=True,
         )
@@ -365,45 +365,50 @@ def render_msr_transient(inputs: dict[str, Any]) -> None:
         cols_desktop=5,
     )
 
-    render_chart_title("How salt flow affects control", "msr_circulating_fuel_section")
-    col1, col2 = st.columns(2)
-    with col1:
-        render_chart_title("Delayed neutrons vs salt flow", "msr_beta_flow_chart")
-        st.plotly_chart(_beta_flow_figure(flow_frac, [fuel_cycle]), use_container_width=True)
-    with col2:
-        render_chart_title("Delayed-neutron inventory", "msr_precursor_chart")
-        st.plotly_chart(
-            _precursor_figure(run.sol.t, {fuel_cycle: run}, in_core_only=False),
-            use_container_width=True,
-        )
-
+    # Phase 5.4 — hero power chart full width; secondary charts in drawers
     render_chart_title(
         "Self-regulating transient",
         _step_blurb(
             control_pcm, "msr_self_limiting_section", "msr_self_limiting_section_steady",
         ),
     )
-    col3, col4 = st.columns(2)
-    with col3:
-        render_chart_title(
-            "Reactor power",
-            _step_blurb(control_pcm, "msr_power_chart", "msr_power_chart_steady"),
-        )
-        st.plotly_chart(
-            _power_figure(run.sol.t, {fuel_cycle: run}, control_pcm=control_pcm),
-            use_container_width=True,
-        )
-    with col4:
+    render_chart_title(
+        "Reactor power",
+        _step_blurb(control_pcm, "msr_power_chart", "msr_power_chart_steady"),
+    )
+    render_plotly_chart(
+        _power_figure(run.sol.t, {fuel_cycle: run}, control_pcm=control_pcm),
+        use_container_width=True,
+        key="msr_hero_power",
+    )
+
+    with st.expander("Temperatures & reactivity", expanded=False):
         render_chart_title("Temperatures", "msr_temperature_chart")
-        st.plotly_chart(
+        render_plotly_chart(
             _temperature_figure(run.sol.t, {fuel_cycle: run}, compare_mode=False),
             use_container_width=True,
+            key="msr_temps",
         )
-    render_chart_title("What drives reactivity", "msr_reactivity_chart")
-    st.plotly_chart(
-        _reactivity_figure(run.sol.t, {fuel_cycle: run}, net_only=False),
-        use_container_width=True,
-    )
+        render_chart_title("Net reactivity balance", "msr_reactivity_chart")
+        render_plotly_chart(
+            _reactivity_figure(run.sol.t, {fuel_cycle: run}, net_only=False),
+            use_container_width=True,
+            key="msr_reactivity",
+        )
+
+    with st.expander("How salt flow affects control", expanded=False):
+        render_chart_title("Delayed neutrons vs salt flow", "msr_beta_flow_chart")
+        render_plotly_chart(
+            _beta_flow_figure(flow_frac, [fuel_cycle]),
+            use_container_width=True,
+            key="msr_beta_flow",
+        )
+        render_chart_title("Delayed-neutron inventory", "msr_precursor_chart")
+        render_plotly_chart(
+            _precursor_figure(run.sol.t, {fuel_cycle: run}, in_core_only=False),
+            use_container_width=True,
+            key="msr_precursors",
+        )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -768,36 +773,36 @@ def render_msr_lifetime(inputs: dict[str, Any], plant_year: float) -> None:
         render_chart_title(
             "Fuel energy extracted — no refuelling sawtooth", "msr_burnup_chart",
         )
-        st.plotly_chart(_burnup_figure(lt, plant_year), use_container_width=True)
+        render_plotly_chart(_burnup_figure(lt, plant_year), use_container_width=True)
         render_chart_title(
             "Vessel alloy corrosion — the clock load following cannot slow",
             "msr_corrosion_chart",
         )
-        st.plotly_chart(_corrosion_figure(lt, plant_year), use_container_width=True)
+        render_plotly_chart(_corrosion_figure(lt, plant_year), use_container_width=True)
 
     elif chart_mode == "Graphite & materials":
         col1, col2 = st.columns(2)
         with col1:
             render_chart_title("Graphite neutron exposure & replacement", "msr_graphite_chart")
-            st.plotly_chart(_graphite_figure(lt, plant_year), use_container_width=True)
+            render_plotly_chart(_graphite_figure(lt, plant_year), use_container_width=True)
         with col2:
             render_chart_title("Vessel neutron exposure", "msr_vessel_chart")
-            st.plotly_chart(_vessel_figure(lt, plant_year), use_container_width=True)
+            render_plotly_chart(_vessel_figure(lt, plant_year), use_container_width=True)
         render_chart_title("Vessel steel embrittlement", "msr_dbtt_chart")
-        st.plotly_chart(_dbtt_figure(lt, plant_year), use_container_width=True)
+        render_plotly_chart(_dbtt_figure(lt, plant_year), use_container_width=True)
 
     elif chart_mode == "Plant availability":
         render_chart_title(
             "Availability vs capacity — two different questions", "msr_availability_chart",
         )
-        st.plotly_chart(
+        render_plotly_chart(
             _availability_figure(lt, plant_year, load_following=load_following),
             use_container_width=True,
         )
 
     elif chart_mode == "Thorium breeding":
         render_chart_title("Thorium breeding inventories", "msr_breeding_chart")
-        st.plotly_chart(_breeding_figure(lt, plant_year), use_container_width=True)
+        render_plotly_chart(_breeding_figure(lt, plant_year), use_container_width=True)
 
     elif chart_mode == "Load-following day":
         render_chart_title(
@@ -866,16 +871,16 @@ def _render_lifetime_compare(
     col1, col2 = st.columns(2)
     with col1:
         render_chart_title("Graphite neutron exposure", "msr_graphite_chart")
-        st.plotly_chart(
+        render_plotly_chart(
             _graphite_figure(lt_u, plant_year, overlay_lt=lt_th), use_container_width=True,
         )
     with col2:
         render_chart_title("Vessel neutron exposure", "msr_vessel_chart")
-        st.plotly_chart(
+        render_plotly_chart(
             _vessel_figure(lt_u, plant_year, overlay_lt=lt_th), use_container_width=True,
         )
     render_chart_title("Thorium breeding inventories", "msr_breeding_chart")
-    st.plotly_chart(_breeding_figure(lt_th, plant_year), use_container_width=True)
+    render_plotly_chart(_breeding_figure(lt_th, plant_year), use_container_width=True)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1003,6 +1008,10 @@ def _power_figure(
         ))
     stacked = np.concatenate(y_all)
     fig.update_yaxes(range=_y_range_minspan(stacked, floor=0.12), tickformat=".3f")
+    # Phase 5.4 / 5.6 — mark the control-rod step when non-zero
+    if abs(control_pcm) >= 1.0:
+        from ui.theme import add_event_marker
+        add_event_marker(fig, 5.0, f"{control_pcm:+.0f} pcm step")
     return fig
 
 
@@ -1526,18 +1535,18 @@ def _render_lf_day_view(sim: dict[str, Any], eta_thermal: float) -> None:
     """KPI strip + charts + narrative for the MSR load-following day detail. [M-22]"""
     render_kpi_grid(_lf_day_cards(sim, eta_thermal), cols_desktop=6)
 
-    st.plotly_chart(_lf_demand_figure(sim), use_container_width=True)
+    render_plotly_chart(_lf_demand_figure(sim), use_container_width=True)
 
     c1, c2 = st.columns(2)
     with c1:
         render_chart_title("Xenon poison stays small — off-gas at work", "msr_lf_xenon")
-        st.plotly_chart(_lf_xenon_figure(sim), use_container_width=True)
+        render_plotly_chart(_lf_xenon_figure(sim), use_container_width=True)
     with c2:
         render_chart_title("Operator reactivity trim", "msr_lf_reactivity")
-        st.plotly_chart(_lf_reactivity_figure(sim), use_container_width=True)
+        render_plotly_chart(_lf_reactivity_figure(sim), use_container_width=True)
 
     render_chart_title("Core temperatures over the day", "msr_lf_temps")
-    st.plotly_chart(_lf_temperature_figure(sim), use_container_width=True)
+    render_plotly_chart(_lf_temperature_figure(sim), use_container_width=True)
 
     self_reg = sim["control_mode"] == cfg.MSR_CONTROL_SELF_REGULATING
     ramp_ratio = cfg.MSR_RAMP_RATE_PCT_PER_MIN / (cfg.RAMP_RATE * 100.0 * 60.0)
