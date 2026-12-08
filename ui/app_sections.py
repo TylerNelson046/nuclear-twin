@@ -11,17 +11,9 @@ import streamlit as st
 
 from cache.scenarios import ensure_scenarios_cached
 from config import (
-    LF_P_LOW_DEFAULT_PCT,
-    LF_P_LOW_MAX_PCT,
-    LF_P_LOW_MIN_PCT,
-    LF_SCHEDULE_EVERYDAY,
-    LF_SCHEDULE_WEEKDAY,
-    MSR_CONTROL_CONSTANT_T_OUT,
-    MSR_CONTROL_SELF_REGULATING,
     MSR_DEFAULT_CONTROL_PCM,
     MSR_DEFAULT_ETA_THERMAL,
     MSR_DEFAULT_FLOW_PCT,
-    MSR_DEFAULT_LOAD_FOLLOWING,
     MSR_DEFAULT_OFFGAS_ON,
     MSR_DEFAULT_PLANT_YEAR,
     MSR_DEFAULT_POWER_PCT,
@@ -38,9 +30,6 @@ from config import (
     TOK_DEFAULT_ETA_ELECTRIC,
     TOK_DEFAULT_H98,
     TOK_DEFAULT_IP_FRAC_PCT,
-    TOK_DEFAULT_PLANT_YEAR,
-    TOK_DEFAULT_TBR,
-    TOK_LIFETIME_YEARS,
     TOK_MACHINE_COMPARE,
     TOK_MACHINE_ITER,
     TOK_MACHINE_SPARC,
@@ -59,16 +48,16 @@ from ui.reactor_selector import (
     REACTOR_TOKAMAK,
     render_reactor_selector,
 )
-from ui.tokamak_dashboard import render_tokamak_lifetime, render_tokamak_transient
+from ui.tokamak_dashboard import render_tokamak_transient
 from ui.transient import render_transient_tab
 
 ACTIVE_TRANSIENT = "transient"
-ACTIVE_LIFETIME = "lifetime"  # MSR / Tokamak only — PWR lifetime excised in Phase 3
+ACTIVE_LIFETIME = "lifetime"  # MSR years-of-operation summary (Phase 6); Tokamak cut
 _MODE_LABELS: dict[str, str] = {
     ACTIVE_TRANSIENT: "Transient",
-    ACTIVE_LIFETIME: "Lifetime",
+    ACTIVE_LIFETIME: "Years of operation",
 }
-_MSR_TOK_MODES = (ACTIVE_TRANSIENT, ACTIVE_LIFETIME)
+_MSR_MODES = (ACTIVE_TRANSIENT, ACTIVE_LIFETIME)
 
 # Widget keys cleared by "Restore default sliders". Deliberately NOT reset:
 # Simulation mode, MSR fuel cycle, tokamak machine (view selectors, not setpoints).
@@ -80,18 +69,15 @@ _PWR_SLIDER_KEYS: tuple[str, ...] = (
 
 _MSR_SLIDER_KEYS: tuple[str, ...] = (
     "msr_eta_thermal", "msr_power_pct", "msr_flow_pct", "msr_control_pcm", "msr_offgas",
-    "msr_plant_year", "msr_lt_power_pct", "msr_lt_flow_pct", "msr_lt_offgas",
-    "msr_load_following", "msr_lf_low_pct", "msr_lf_schedule", "msr_control_mode",
+    "msr_plant_year", "msr_lt_power_pct",
 )
 
 _TOK_SLIDER_KEYS: tuple[str, ...] = (
-    "tok_eta_electric", "tok_h98", "tok_lt_h98", "tok_tbr", "tok_plant_year",
-    "tok_ip_frac", "tok_b0_frac",
+    "tok_eta_electric", "tok_h98", "tok_ip_frac", "tok_b0_frac",
 ) + tuple(
     f"{base}_{machine}"
     for machine in (TOK_MACHINE_ITER, TOK_MACHINE_SPARC)
-    for base in ("tok_paux", "tok_fg", "tok_zeff", "tok_ip", "tok_b0",
-                 "tok_lt_paux", "tok_lt_fg")
+    for base in ("tok_paux", "tok_fg", "tok_zeff", "tok_ip", "tok_b0")
 )
 
 
@@ -115,17 +101,8 @@ _SLIDER_DEFAULTS: dict[str, Any] = {
     "msr_offgas": MSR_DEFAULT_OFFGAS_ON,
     "msr_plant_year": MSR_DEFAULT_PLANT_YEAR,
     "msr_lt_power_pct": MSR_DEFAULT_POWER_PCT,
-    "msr_lt_flow_pct": MSR_DEFAULT_FLOW_PCT,
-    "msr_lt_offgas": MSR_DEFAULT_OFFGAS_ON,
-    "msr_load_following": MSR_DEFAULT_LOAD_FOLLOWING,
-    "msr_lf_low_pct": LF_P_LOW_DEFAULT_PCT,
-    "msr_lf_schedule": LF_SCHEDULE_WEEKDAY,
-    "msr_control_mode": MSR_CONTROL_SELF_REGULATING,
     "tok_eta_electric": TOK_DEFAULT_ETA_ELECTRIC,
     "tok_h98": TOK_DEFAULT_H98,
-    "tok_lt_h98": TOK_DEFAULT_H98,
-    "tok_tbr": TOK_DEFAULT_TBR,
-    "tok_plant_year": TOK_DEFAULT_PLANT_YEAR,
     "tok_ip_frac": TOK_DEFAULT_IP_FRAC_PCT,
     "tok_b0_frac": TOK_DEFAULT_B0_FRAC_PCT,
 }
@@ -246,7 +223,7 @@ def render_pwr_section() -> None:
 
 
 def render_msr_section() -> None:
-    """Molten Salt Reactor section — Transient + Lifetime, mirroring the PWR layout."""
+    """Molten Salt Reactor section — Transient + years-of-operation summary (Phase 6.1)."""
     if "msr_active_tab" not in st.session_state:
         st.session_state["msr_active_tab"] = ACTIVE_TRANSIENT
 
@@ -254,7 +231,7 @@ def render_msr_section() -> None:
         _sidebar_section("Simulation mode")
         st.radio(
             "Simulation mode",
-            options=list(_MSR_TOK_MODES),
+            options=list(_MSR_MODES),
             format_func=lambda mode: _MODE_LABELS[mode],
             key="msr_active_tab",
             label_visibility="collapsed",
@@ -264,7 +241,6 @@ def render_msr_section() -> None:
 
         _sidebar_section("Reactor configuration")
         # Compare-both is transient-only (overlays two short-scale kinetics runs).
-        # Lifetime picks a single fuel cycle; drop Compare if it was left selected.
         fuel_cycle_options = [MSR_FUEL_CYCLE_ENRICHED_U, MSR_FUEL_CYCLE_THORIUM]
         if active_tab == ACTIVE_TRANSIENT:
             fuel_cycle_options.append(MSR_FUEL_CYCLE_COMPARE)
@@ -313,13 +289,11 @@ def render_msr_section() -> None:
                 "Pump / salt flow (%)", 0, 150, MSR_DEFAULT_FLOW_PCT, key="msr_flow_pct",
                 help=blurb("msr_flow_pct"),
             )
-            # Defaults to 0 pcm — an undisturbed reactor holding rated power.  Move it
-            # off zero to watch the salt's own temperature feedback absorb the step.
             inputs["control_pcm"] = st.slider(
                 "Control-rod step", -300, 300, MSR_DEFAULT_CONTROL_PCM, 10,
                 key="msr_control_pcm", help=blurb("msr_control_pcm"),
             )
-            # Phase 5.6 — one-click self-regulation demo; does NOT change defaults.
+
             def _msr_demonstrate_self_regulation() -> None:
                 st.session_state["msr_control_pcm"] = 100
 
@@ -338,58 +312,16 @@ def render_msr_section() -> None:
                 help=blurb("msr_offgas"),
             )
         else:
-            _sidebar_section("Lifetime parameters")
+            # Phase 6.1 — slim years-of-operation controls (no LF / graphite depth).
+            _sidebar_section("Years of operation")
             plant_year = st.slider(
                 "Plant year", 0.0, float(MSR_LIFETIME_YEARS), MSR_DEFAULT_PLANT_YEAR, 0.5,
                 key="msr_plant_year", help=blurb("msr_plant_year"),
             )
-            # Sustained operating power — the whole 30-yr life is re-run at this power (or
-            # at its load-following weekly average), so burnup, fluence, availability and
-            # energy all move with it. [M-22j]
             inputs["power_pct"] = st.slider(
                 "Sustained power (%)", 20, 100, MSR_DEFAULT_POWER_PCT, 5,
                 key="msr_lt_power_pct", help=blurb("msr_lt_power_pct"),
             )
-            inputs["flow_pct"] = st.slider(
-                "Pump / salt flow (%)", 50, 150, MSR_DEFAULT_FLOW_PCT, 5,
-                key="msr_lt_flow_pct", help=blurb("msr_lt_flow_pct"),
-            )
-            inputs["offgas_on"] = st.toggle(
-                "Off-gas xenon removal", value=MSR_DEFAULT_OFFGAS_ON, key="msr_lt_offgas",
-                help=blurb("msr_lt_offgas"),
-            )
-
-            _sidebar_section("Load following")
-            inputs["load_following"] = st.toggle(
-                "Follow grid demand", value=MSR_DEFAULT_LOAD_FOLLOWING,
-                key="msr_load_following", help=blurb("msr_load_following"),
-            )
-            if inputs["load_following"]:
-                _low = st.slider(
-                    "Night-time low (%)",
-                    LF_P_LOW_MIN_PCT, LF_P_LOW_MAX_PCT, LF_P_LOW_DEFAULT_PCT, 5,
-                    key="msr_lf_low_pct", help=blurb("msr_lf_low_pct"),
-                )
-                # Night low cannot exceed the daytime peak (same guard as the PWR sidebar).
-                inputs["lf_low_pct"] = min(_low, inputs["power_pct"])
-                inputs["lf_schedule"] = st.radio(
-                    "Manoeuvre schedule",
-                    options=[LF_SCHEDULE_WEEKDAY, LF_SCHEDULE_EVERYDAY],
-                    format_func=lambda s: {
-                        LF_SCHEDULE_WEEKDAY: "Weekdays (baseload weekends)",
-                        LF_SCHEDULE_EVERYDAY: "Every day",
-                    }[s],
-                    key="msr_lf_schedule", help=blurb("msr_lf_schedule"),
-                )
-                inputs["control_mode"] = st.radio(
-                    "Control mode",
-                    options=[MSR_CONTROL_SELF_REGULATING, MSR_CONTROL_CONSTANT_T_OUT],
-                    format_func=lambda m: {
-                        MSR_CONTROL_SELF_REGULATING: "Self-regulating (rods parked)",
-                        MSR_CONTROL_CONSTANT_T_OUT: "Hold outlet temperature (MSRE style)",
-                    }[m],
-                    key="msr_control_mode", help=blurb("msr_control_mode"),
-                )
 
         _render_reset_defaults_button(_MSR_SLIDER_KEYS, key="msr_reset_defaults")
 
@@ -415,32 +347,14 @@ def _tok_key(base: str, machine_key: str) -> str:
 
 
 def render_tokamak_section() -> None:
-    """Tokamak (magnetic-confinement fusion) section — Transient + Lifetime."""
+    """Tokamak discharge view only (Phase 6.2) — lifetime / component-life UI cut."""
     from physics.tokamak.machines import get_machine
 
-    if "tok_active_tab" not in st.session_state:
-        st.session_state["tok_active_tab"] = ACTIVE_TRANSIENT
+    st.session_state["tok_active_tab"] = ACTIVE_TRANSIENT
 
     with st.sidebar:
-        _sidebar_section("Simulation mode")
-        st.radio(
-            "Simulation mode",
-            options=list(_MSR_TOK_MODES),
-            format_func=lambda mode: _MODE_LABELS[mode],
-            key="tok_active_tab",
-            label_visibility="collapsed",
-        )
-        active_tab = st.session_state["tok_active_tab"]
-
         _sidebar_section("Machine")
-        # Compare-both is transient-only. Lifetime re-projects a single machine;
-        # drop Compare if it was left selected when switching into Lifetime.
-        machine_options = [TOK_MACHINE_ITER, TOK_MACHINE_SPARC]
-        if active_tab == ACTIVE_TRANSIENT:
-            machine_options.append(TOK_MACHINE_COMPARE)
-        elif st.session_state.get("tok_machine") == TOK_MACHINE_COMPARE:
-            st.session_state["tok_machine"] = TOK_MACHINE_ITER
-
+        machine_options = [TOK_MACHINE_ITER, TOK_MACHINE_SPARC, TOK_MACHINE_COMPARE]
         machine_mode = st.radio(
             "Machine",
             options=machine_options,
@@ -453,9 +367,7 @@ def render_tokamak_section() -> None:
             help=blurb("tok_machine"),
             label_visibility="collapsed",
         )
-        compare = (
-            active_tab == ACTIVE_TRANSIENT and machine_mode == TOK_MACHINE_COMPARE
-        )
+        compare = machine_mode == TOK_MACHINE_COMPARE
         machine_key = TOK_MACHINE_ITER if compare else machine_mode
         m = get_machine(machine_key)
 
@@ -470,80 +382,50 @@ def render_tokamak_section() -> None:
             "compare_machines": compare,
             "eta_electric": eta_electric,
         }
-        plant_year = 0.0
 
-        if active_tab == ACTIVE_TRANSIENT:
-            # Defaults are each machine's published reference design at H98 = 1.0.
-            _sidebar_section("Operating point")
-            inputs["P_aux_MW"] = st.slider(
-                "Auxiliary heating [MW]", 1.0, 150.0, float(m.P_aux_ref), 1.0,
-                key=_tok_key("tok_paux", machine_key), help=blurb("tok_paux"),
-            )
-            inputs["f_G"] = st.slider(
-                "Plasma density", 0.10, 1.15, float(m.fG_ref), 0.01,
-                key=_tok_key("tok_fg", machine_key), help=blurb("tok_fg"),
-            )
-            inputs["H98"] = st.slider(
-                "Confinement quality", 0.5, 1.5, TOK_DEFAULT_H98, 0.05,
-                key="tok_h98", help=blurb("tok_h98"),
-            )
-            inputs["Z_eff"] = st.slider(
-                "Impurity level", 1.0, 3.0, float(m.Zeff_ref), 0.1,
-                key=_tok_key("tok_zeff", machine_key), help=blurb("tok_zeff"),
-            )
-            if compare:
-                inputs["Ip_frac"] = st.slider(
-                    "Plasma current [% of design]", 40, 140, TOK_DEFAULT_IP_FRAC_PCT, 5,
-                    key="tok_ip_frac", help=blurb("tok_ip"),
-                ) / 100.0
-                inputs["B0_frac"] = st.slider(
-                    "Magnetic field [% of design]", 60, 130, TOK_DEFAULT_B0_FRAC_PCT, 5,
-                    key="tok_b0_frac", help=blurb("tok_b0"),
-                ) / 100.0
-            else:
-                inputs["Ip"] = st.slider(
-                    "Plasma current [MA]",
-                    round(0.4 * m.Ip, 1), round(1.4 * m.Ip, 1), float(m.Ip), 0.1,
-                    key=_tok_key("tok_ip", machine_key), help=blurb("tok_ip"),
-                )
-                inputs["B0"] = st.slider(
-                    "Magnetic field [T]",
-                    round(0.6 * m.B0, 1), round(1.3 * m.B0, 1), float(m.B0), 0.1,
-                    key=_tok_key("tok_b0", machine_key), help=blurb("tok_b0"),
-                )
+        _sidebar_section("Operating point")
+        inputs["P_aux_MW"] = st.slider(
+            "Auxiliary heating [MW]", 1.0, 150.0, float(m.P_aux_ref), 1.0,
+            key=_tok_key("tok_paux", machine_key), help=blurb("tok_paux"),
+        )
+        # f_G kept so learners can push past Greenwald (Phase 6.3 pedagogy).
+        inputs["f_G"] = st.slider(
+            "Plasma density", 0.10, 1.15, float(m.fG_ref), 0.01,
+            key=_tok_key("tok_fg", machine_key), help=blurb("tok_fg"),
+        )
+        inputs["H98"] = st.slider(
+            "Confinement quality", 0.5, 1.5, TOK_DEFAULT_H98, 0.05,
+            key="tok_h98", help=blurb("tok_h98"),
+        )
+        inputs["Z_eff"] = st.slider(
+            "Impurity level", 1.0, 3.0, float(m.Zeff_ref), 0.1,
+            key=_tok_key("tok_zeff", machine_key), help=blurb("tok_zeff"),
+        )
+        if compare:
+            inputs["Ip_frac"] = st.slider(
+                "Plasma current [% of design]", 40, 140, TOK_DEFAULT_IP_FRAC_PCT, 5,
+                key="tok_ip_frac", help=blurb("tok_ip"),
+            ) / 100.0
+            inputs["B0_frac"] = st.slider(
+                "Magnetic field [% of design]", 60, 130, TOK_DEFAULT_B0_FRAC_PCT, 5,
+                key="tok_b0_frac", help=blurb("tok_b0"),
+            ) / 100.0
         else:
-            _sidebar_section("Lifetime parameters")
-            plant_year = st.slider(
-                "Plant year", 0.0, float(TOK_LIFETIME_YEARS), TOK_DEFAULT_PLANT_YEAR, 0.5,
-                key="tok_plant_year", help=blurb("tok_plant_year"),
+            inputs["Ip"] = st.slider(
+                "Plasma current [MA]",
+                round(0.4 * m.Ip, 1), round(1.4 * m.Ip, 1), float(m.Ip), 0.1,
+                key=_tok_key("tok_ip", machine_key), help=blurb("tok_ip"),
             )
-            inputs["TBR"] = st.slider(
-                "Tritium breeding ratio", 0.90, 1.30, TOK_DEFAULT_TBR, 0.01,
-                key="tok_tbr", help=blurb("tok_tbr"),
-            )
-
-            _sidebar_section("Sustained flat-top")
-            inputs["lt_P_aux_MW"] = st.slider(
-                "Auxiliary heating [MW]", 1.0, 150.0, float(m.P_aux_ref), 1.0,
-                key=_tok_key("tok_lt_paux", machine_key), help=blurb("tok_lt_paux"),
-            )
-            inputs["lt_f_G"] = st.slider(
-                "Plasma density", 0.10, 1.15, float(m.fG_ref), 0.01,
-                key=_tok_key("tok_lt_fg", machine_key), help=blurb("tok_lt_fg"),
-            )
-            inputs["lt_H98"] = st.slider(
-                "Confinement quality", 0.5, 1.5, TOK_DEFAULT_H98, 0.05,
-                key="tok_lt_h98", help=blurb("tok_lt_h98"),
+            inputs["B0"] = st.slider(
+                "Magnetic field [T]",
+                round(0.6 * m.B0, 1), round(1.3 * m.B0, 1), float(m.B0), 0.1,
+                key=_tok_key("tok_b0", machine_key), help=blurb("tok_b0"),
             )
 
         _render_reset_defaults_button(_TOK_SLIDER_KEYS, key="tok_reset_defaults")
 
     st.title("Tokamak — Magnetic-Confinement Fusion")
-
-    if active_tab == ACTIVE_TRANSIENT:
-        render_tokamak_transient(inputs)
-    else:
-        render_tokamak_lifetime(inputs, plant_year)
+    render_tokamak_transient(inputs)
 
 
 def route_active_reactor(active_reactor: str) -> None:

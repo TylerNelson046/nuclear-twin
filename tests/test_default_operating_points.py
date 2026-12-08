@@ -274,14 +274,11 @@ _PWR_STATES = [
 _MSR_STATES = [
     {"msr_active_tab": "transient"},
     {"msr_active_tab": "lifetime"},
-    {"msr_active_tab": "lifetime", "msr_load_following": True},
 ]
 _TOK_STATES = [
-    {"tok_active_tab": "transient", "tok_machine": c.TOK_MACHINE_ITER},
-    {"tok_active_tab": "transient", "tok_machine": c.TOK_MACHINE_SPARC},
-    {"tok_active_tab": "transient", "tok_machine": c.TOK_MACHINE_COMPARE},
-    {"tok_active_tab": "lifetime", "tok_machine": c.TOK_MACHINE_ITER},
-    {"tok_active_tab": "lifetime", "tok_machine": c.TOK_MACHINE_SPARC},
+    {"tok_machine": c.TOK_MACHINE_ITER},
+    {"tok_machine": c.TOK_MACHINE_SPARC},
+    {"tok_machine": c.TOK_MACHINE_COMPARE},
 ]
 
 
@@ -380,27 +377,25 @@ def test_reset_restores_tokamak_defaults_for_the_active_machine():
 
 
 def test_reset_leaves_the_view_selection_alone():
-    """A reset restores the plant, not the page: mode and machine survive the click."""
-    at = _run(REACTOR_TOKAMAK, tok_active_tab="lifetime", tok_machine=c.TOK_MACHINE_SPARC)
+    """A reset restores the plant, not the page: machine survives the click."""
+    at = _run(REACTOR_TOKAMAK, tok_machine=c.TOK_MACHINE_SPARC)
     at.button(key="tok_reset_defaults").click().run()
 
     assert not at.exception
-    assert at.session_state["tok_active_tab"] == "lifetime"
     assert at.session_state["tok_machine"] == c.TOK_MACHINE_SPARC
 
 
 @pytest.mark.parametrize(
-    "reactor, tab_key, button_key, tab",
+    "reactor, session, button_key",
     [
-        (REACTOR_PWR, "active_tab", "pwr_reset_defaults", "transient"),
-        (REACTOR_MSR, "msr_active_tab", "msr_reset_defaults", "transient"),
-        (REACTOR_MSR, "msr_active_tab", "msr_reset_defaults", "lifetime"),
-        (REACTOR_TOKAMAK, "tok_active_tab", "tok_reset_defaults", "transient"),
-        (REACTOR_TOKAMAK, "tok_active_tab", "tok_reset_defaults", "lifetime"),
+        (REACTOR_PWR, {"active_tab": "transient"}, "pwr_reset_defaults"),
+        (REACTOR_MSR, {"msr_active_tab": "transient"}, "msr_reset_defaults"),
+        (REACTOR_MSR, {"msr_active_tab": "lifetime"}, "msr_reset_defaults"),
+        (REACTOR_TOKAMAK, {"tok_machine": c.TOK_MACHINE_ITER}, "tok_reset_defaults"),
     ],
 )
-def test_reset_button_is_present_in_every_section_and_mode(reactor, tab_key, button_key, tab):
-    at = _run(reactor, **{tab_key: tab})
+def test_reset_button_is_present_in_every_section_and_mode(reactor, session, button_key):
+    at = _run(reactor, **session)
     assert any(b.key == button_key for b in at.sidebar.button), (
-        f"no reset button in {reactor} / {tab}"
+        f"no reset button in {reactor} / {session}"
     )

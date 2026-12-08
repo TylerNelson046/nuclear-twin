@@ -75,26 +75,31 @@ def test_capacity_factor_series_monotone_operating_time():
     assert np.all(np.diff(operating_days) >= -1e-6)
 
 
-# ---------- Prompt 6: Compare-Both lifetime KPI de-duplication ----------
+# ---------- Phase 6.1: years-of-operation summary cards ----------
 
-def test_aging_kpis_are_fuel_agnostic():
-    """Aging KPIs (CF, graphite life, ΔDBTT, corrosion) are identical for both cycles at
-    constant power — justifying the single shared block in the Compare-Both lifetime view."""
+def test_years_summary_energy_tracks_eta_and_year():
+    """Summary energy card integrates through plant_year at the chosen η. [M-15]"""
+    lt = ml.run_msr_long(years=30.0, fuel_cycle_name=ENRICHED)
+    cards = {k.label: k for k in d._years_summary_cards(lt, 15.0, eta_thermal=0.44)}
+    assert cards["Lifetime energy"].value == pytest.approx(
+        d._cumulative_energy_twh_e(lt, 15.0, 0.44), rel=1e-12,
+    )
+
+
+def test_years_summary_cards_are_fuel_agnostic_except_via_solver():
+    """At equal power the energy/CF/burnup summary numbers match across cycles."""
     lt_u = ml.run_msr_long(years=30.0, fuel_cycle_name=ENRICHED)
     lt_th = ml.run_msr_long(years=30.0, fuel_cycle_name=THORIUM)
     for py in (5.0, 15.0, 25.0):
-        vals_u = [card.value for card in d._lifetime_aging_cards(lt_u, py)]
-        vals_th = [card.value for card in d._lifetime_aging_cards(lt_th, py)]
-        # Identical to machine precision (the ~1e-14 residual is adaptive-solver step noise from
-        # thorium's extra breeding-chain states, not a physical difference) → safe to render once.
+        vals_u = [card.value for card in d._years_summary_cards(lt_u, py, eta_thermal=0.44)]
+        vals_th = [card.value for card in d._years_summary_cards(lt_th, py, eta_thermal=0.44)]
         assert vals_u == pytest.approx(vals_th, rel=1e-9, abs=1e-9)
 
 
-def test_breeding_is_the_only_cycle_specific_lifetime_tile():
-    """The single-cycle strip differs between cycles ONLY by the breeding-ratio tile."""
+def test_thorium_breeding_ratio_available_on_summary():
+    """Thorium long-scale runs expose breeding_ratio for the summary metric."""
     lt_u = ml.run_msr_long(years=10.0, fuel_cycle_name=ENRICHED)
     lt_th = ml.run_msr_long(years=10.0, fuel_cycle_name=THORIUM)
-    labels_u = [card.label for card in d._lifetime_kpi_cards(lt_u, plant_year=5.0, fuel_cycle=ENRICHED)]
-    labels_th = [card.label for card in d._lifetime_kpi_cards(lt_th, plant_year=5.0, fuel_cycle=THORIUM)]
-    assert "Breeding ratio" not in labels_u                # enriched: no breeding tile
-    assert labels_th == labels_u + ["Breeding ratio"]      # thorium adds exactly one tile
+    assert d._breeding_ratio_at(lt_u, 5.0) is None or d._breeding_ratio_at(lt_u, 5.0) == 0.0
+    assert d._breeding_ratio_at(lt_th, 5.0) is not None
+    assert d._breeding_ratio_at(lt_th, 5.0) > 0.0

@@ -321,7 +321,7 @@ def test_enriched_still_leaves_thorium_inert_INV_M8():
     assert np.allclose(lt["N_U3"], 0.0)
 
 
-# ---------- UI wiring ----------
+# ---------- UI wiring (Phase 6.1: deep LF / aging cards excised; wrappers stay) ----------
 
 def test_ui_effective_power_matches_physics():
     """The app.py-facing wrapper must not drift from the physics it wraps (CLAUDE.md §9)."""
@@ -332,138 +332,30 @@ def test_ui_effective_power_matches_physics():
     assert d.msr_daily_average_pct(100.0, 50.0) == pytest.approx(81.25)
 
 
-def test_lifetime_effective_pf_reads_the_sidebar_contract():
-    """The KPI strip, charts and banner must all resolve power through one function."""
-    pf, is_lf = d._lifetime_effective_pf(
-        {"power_pct": 100.0, "lf_low_pct": 50.0, "lf_schedule": c.LF_SCHEDULE_WEEKDAY,
-         "load_following": True}
-    )
-    assert is_lf and pf == pytest.approx(lf.weekly_average_frac(1.0, 0.5, c.LF_SCHEDULE_WEEKDAY))
-    pf_flat, is_lf_flat = d._lifetime_effective_pf({"power_pct": 60.0})
-    assert not is_lf_flat and pf_flat == pytest.approx(0.6)
-
-
-def test_load_following_cf_card_is_not_flagged_as_a_fault():
-    """
-    INV-M10: deliberate curtailment must never render as an availability fault.
-
-    Mirrors the PWR lifetime tab's status_override rule.
-    """
-    from ui.kpi_card import StatusLevel
-    lt = ml.run_msr_long(years=30.0, n=0.6, fuel_cycle_name=ENRICHED)
-    cards = {k.label: k for k in d._lifetime_aging_cards(lt, 15.0, load_following=True)}
-    assert cards["Capacity factor"].status_override == StatusLevel.NORMAL
-    assert "curtail" in cards["Capacity factor"].description.lower()
-    # Baseload keeps normal threshold behaviour (no override).
-    base = {k.label: k for k in d._lifetime_aging_cards(lt, 15.0, load_following=False)}
-    assert base["Capacity factor"].status_override is None
-
-
-def test_burnup_card_is_informational_not_an_alarm():
+def test_burnup_summary_card_is_informational_not_an_alarm():
     """
     [M-11]: an MSR has no discharge burnup limit — liquid fuel is never discharged.
 
-    Reading burnup as "lower_is_safer" against a solid-fuel-style limit would alarm on the
-    design intent, so the tile must be informational.
+    Phase 6.1: years-of-operation summary keeps burnup informational.
     """
     lt = ml.run_msr_long(years=30.0, n=1.0, fuel_cycle_name=ENRICHED)
     card = {
         k.label: k
-        for k in d._lifetime_summary_cards(lt, 30.0, eta_thermal=0.44, load_following=False)
+        for k in d._years_summary_cards(lt, 30.0, eta_thermal=0.44)
     }["Cumulative burnup"]
-    assert card.value > c.BU_EOC / 1000.0        # far past a PWR discharge — and that is fine
-    assert card.status_override is not None      # informational ⇒ never a threshold alarm
+    assert card.value > c.BU_EOC / 1000.0
+    assert card.status_override is not None
 
 
-@pytest.mark.parametrize("fuel_cycle", [ENRICHED, THORIUM])
-def test_aging_kpis_still_fuel_agnostic_at_reduced_power(fuel_cycle):
-    """The Compare-Both single-block rendering must survive the power slider."""
-    lt_u = ml.run_msr_long(years=30.0, n=0.65, fuel_cycle_name=ENRICHED)
-    lt_th = ml.run_msr_long(years=30.0, n=0.65, fuel_cycle_name=THORIUM)
-    vals_u = [k.value for k in d._lifetime_aging_cards(lt_u, 15.0)]
-    vals_th = [k.value for k in d._lifetime_aging_cards(lt_th, 15.0)]
-    assert vals_u == pytest.approx(vals_th, rel=1e-9, abs=1e-9)
-
-
-def test_every_new_ui_help_key_resolves():
-    """No KPI or chart may ship with a dangling help key (silent empty tooltip)."""
+def test_years_summary_help_keys_resolve():
+    """Summary KPI help keys must resolve (no silent empty tooltips)."""
     from ui.info_blurbs import BLURBS
     lt = ml.run_msr_long(years=30.0, n=0.8, fuel_cycle_name=THORIUM)
-    sim = lf.simulate_load_follow_day(1.0, 0.5, 1.0, c.EPS_STRIP_MSR, SELF_REG)
-    cards = (
-        d._lifetime_kpi_cards(lt, plant_year=10.0, fuel_cycle=THORIUM, load_following=True)
-        + d._lifetime_summary_cards(lt, 10.0, eta_thermal=0.44, load_following=True)
-        + d._lf_day_cards(sim, 0.44)
-    )
-    for card in cards:
+    for card in d._years_summary_cards(lt, 10.0, eta_thermal=0.44):
         if card.help_key is not None:
             assert BLURBS.get(card.help_key), f"missing blurb for {card.label!r}: {card.help_key}"
-    for key in (
-        "msr_lifetime_summary", "msr_chart_mode", "msr_lt_power_pct", "msr_lt_flow_pct",
-        "msr_lt_offgas", "msr_load_following", "msr_lf_low_pct", "msr_lf_schedule",
-        "msr_control_mode", "msr_burnup_chart", "msr_corrosion_chart", "msr_dbtt_chart",
-        "msr_availability_chart", "msr_graphite_sequence", "msr_lf_day_view", "msr_lf_xenon",
-        "msr_lf_reactivity", "msr_lf_temps",
-    ):
+    for key in ("msr_lifetime_summary", "msr_lt_power_pct", "msr_plant_year"):
         assert BLURBS.get(key), f"missing blurb: {key}"
-
-
-# ---------- Operating-point KPIs (electrical power + freeze margin) ----------
-
-def test_electric_power_card_tracks_power_and_eta():
-    """[M-15]: P_e = η·P_th at the sustained power, and the η disclaimer is surfaced."""
-    lt = ml.run_msr_long(years=30.0, n=0.5, fuel_cycle_name=ENRICHED)
-    card = {
-        k.label: k for k in d._operating_point_cards(lt, eta_thermal=0.44, peak_pf=1.0, flow_frac=1.0)
-    }["Electrical power"]
-    assert card.value == pytest.approx(c.P_RATED_MSR_TH * 0.5 * 0.44 / 1e6, rel=1e-9)
-    # [M-15] honesty: the MSRE had no turbine — η must never read as a measured value.
-    assert "hypothetical" in card.description.lower()
-
-
-def test_freeze_margin_card_responds_to_the_flow_slider():
-    """
-    The lifetime flow slider must actually do something [M-22e].
-
-    Lower flow ⇒ wider core ΔT ⇒ colder cold leg ⇒ tighter margin. Without this card the
-    slider would be inert on the lifetime view.
-    """
-    lt = ml.run_msr_long(years=30.0, n=1.0, fuel_cycle_name=ENRICHED)
-
-    def margin(flow):
-        return {
-            k.label: k
-            for k in d._operating_point_cards(lt, eta_thermal=0.44, peak_pf=1.0, flow_frac=flow)
-        }["Freeze margin"].value
-
-    assert margin(0.5) < margin(0.75) < margin(1.0) < margin(1.5)
-
-
-def test_freeze_margin_card_uses_peak_not_average_power():
-    """
-    [M-22f]: the cold leg is coldest at the widest ΔT, so PEAK power is the binding case.
-
-    Evaluating at the load-following weekly average would understate the constraint.
-    """
-    lt = ml.run_msr_long(years=30.0, n=0.6, fuel_cycle_name=ENRICHED)   # weekly avg 60 %
-
-    def margin(peak):
-        return {
-            k.label: k
-            for k in d._operating_point_cards(lt, eta_thermal=0.44, peak_pf=peak, flow_frac=1.0)
-        }["Freeze margin"].value
-
-    # Same run, higher peak ⇒ tighter margin: the card reads peak_pf, not lt['power_frac'].
-    assert margin(1.0) < margin(0.6)
-
-
-def test_operating_point_cards_are_fuel_agnostic():
-    """They join the shared Compare-Both block, so they must not depend on the fuel cycle."""
-    lt_u = ml.run_msr_long(years=30.0, n=0.8, fuel_cycle_name=ENRICHED)
-    lt_th = ml.run_msr_long(years=30.0, n=0.8, fuel_cycle_name=THORIUM)
-    vals_u = [k.value for k in d._operating_point_cards(lt_u, eta_thermal=0.44, peak_pf=1.0, flow_frac=1.0)]
-    vals_th = [k.value for k in d._operating_point_cards(lt_th, eta_thermal=0.44, peak_pf=1.0, flow_frac=1.0)]
-    assert vals_u == pytest.approx(vals_th, rel=1e-9, abs=1e-9)
 
 
 def test_night_low_above_peak_cannot_raise_the_average():
