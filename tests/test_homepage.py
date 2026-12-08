@@ -60,9 +60,9 @@ _SPEC_FILE = {
     "Helion": "FaithfulHelionSpec.md",
 }
 _CODE_TREES = {
-    "PWR": ("models/pwr", "physics", "solvers", "ui/lifetime.py"),
-    "MSR": ("physics/msr", "solvers/msr_long.py", "solvers/msr_short.py"),
-    "Tokamak": ("physics/tokamak",),
+    "PWR": ("models/pwr", "physics", "solvers"),
+    "MSR": ("physics/msr", "solvers/msr_short.py"),
+    "Tokamak": ("physics/tokamak", "solvers/tokamak_short.py"),
     "Helion": ("physics/helion",),
 }
 

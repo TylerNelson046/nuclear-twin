@@ -272,8 +272,7 @@ _PWR_STATES = [
     {"active_tab": "transient"},
 ]
 _MSR_STATES = [
-    {"msr_active_tab": "transient"},
-    {"msr_active_tab": "lifetime"},
+    {},
 ]
 _TOK_STATES = [
     {"tok_machine": c.TOK_MACHINE_ITER},
@@ -389,8 +388,7 @@ def test_reset_leaves_the_view_selection_alone():
     "reactor, session, button_key",
     [
         (REACTOR_PWR, {"active_tab": "transient"}, "pwr_reset_defaults"),
-        (REACTOR_MSR, {"msr_active_tab": "transient"}, "msr_reset_defaults"),
-        (REACTOR_MSR, {"msr_active_tab": "lifetime"}, "msr_reset_defaults"),
+        (REACTOR_MSR, {}, "msr_reset_defaults"),
         (REACTOR_TOKAMAK, {"tok_machine": c.TOK_MACHINE_ITER}, "tok_reset_defaults"),
     ],
 )

@@ -69,7 +69,8 @@ NUCLEARTWIN/   # = repo root
 │   # NOTE: there is NO physics/pwr/ — PWR ODE modules live under models/pwr/
 │
 ├── models/pwr/            # kinetics, thermal, xenon, samarium, rods, efficiency
-├── solvers/               # short_scale, zoom, msr_*, tokamak_*, helion_zoom
+├── solvers/               # short_scale, zoom, msr_short, tokamak_short, helion_zoom
+│                          # (PWR/MSR/Tokamak long-scale solvers excised Phases 3 & 6.4)
 ├── cache/                 # scenarios (PWR 60-yr baseline excised Phase 3)
 ├── scenarios/             # Transient scenario library
 ├── ui/                    # Active Streamlit dashboards (all families)

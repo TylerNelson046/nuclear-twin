@@ -15,12 +15,10 @@ from config import (
     MSR_DEFAULT_ETA_THERMAL,
     MSR_DEFAULT_FLOW_PCT,
     MSR_DEFAULT_OFFGAS_ON,
-    MSR_DEFAULT_PLANT_YEAR,
     MSR_DEFAULT_POWER_PCT,
     MSR_FUEL_CYCLE_COMPARE,
     MSR_FUEL_CYCLE_ENRICHED_U,
     MSR_FUEL_CYCLE_THORIUM,
-    MSR_LIFETIME_YEARS,
     PWR_DEFAULT_BORON_PPM,
     PWR_DEFAULT_COOLANT_FLOW_PCT,
     PWR_DEFAULT_ETA_THERMAL,
@@ -38,7 +36,7 @@ from ui.helion_panel import render_helion_panel
 from ui.homepage import VIEW_HOME, render_homepage
 from ui.info_blurbs import blurb
 from ui.layout import render_side_reference_panels
-from ui.msr_dashboard import render_msr_lifetime, render_msr_transient
+from ui.msr_dashboard import render_msr_transient
 from ui.reactor_comparison import render_reactor_comparison
 from ui.reactor_selector import (
     REACTOR_COMPARE,
@@ -52,12 +50,6 @@ from ui.tokamak_dashboard import render_tokamak_transient
 from ui.transient import render_transient_tab
 
 ACTIVE_TRANSIENT = "transient"
-ACTIVE_LIFETIME = "lifetime"  # MSR years-of-operation summary (Phase 6); Tokamak cut
-_MODE_LABELS: dict[str, str] = {
-    ACTIVE_TRANSIENT: "Transient",
-    ACTIVE_LIFETIME: "Years of operation",
-}
-_MSR_MODES = (ACTIVE_TRANSIENT, ACTIVE_LIFETIME)
 
 # Widget keys cleared by "Restore default sliders". Deliberately NOT reset:
 # Simulation mode, MSR fuel cycle, tokamak machine (view selectors, not setpoints).
@@ -69,7 +61,6 @@ _PWR_SLIDER_KEYS: tuple[str, ...] = (
 
 _MSR_SLIDER_KEYS: tuple[str, ...] = (
     "msr_eta_thermal", "msr_power_pct", "msr_flow_pct", "msr_control_pcm", "msr_offgas",
-    "msr_plant_year", "msr_lt_power_pct",
 )
 
 _TOK_SLIDER_KEYS: tuple[str, ...] = (
@@ -99,8 +90,6 @@ _SLIDER_DEFAULTS: dict[str, Any] = {
     "msr_flow_pct": MSR_DEFAULT_FLOW_PCT,
     "msr_control_pcm": MSR_DEFAULT_CONTROL_PCM,
     "msr_offgas": MSR_DEFAULT_OFFGAS_ON,
-    "msr_plant_year": MSR_DEFAULT_PLANT_YEAR,
-    "msr_lt_power_pct": MSR_DEFAULT_POWER_PCT,
     "tok_eta_electric": TOK_DEFAULT_ETA_ELECTRIC,
     "tok_h98": TOK_DEFAULT_H98,
     "tok_ip_frac": TOK_DEFAULT_IP_FRAC_PCT,
@@ -223,30 +212,16 @@ def render_pwr_section() -> None:
 
 
 def render_msr_section() -> None:
-    """Molten Salt Reactor section — Transient + years-of-operation summary (Phase 6.1)."""
-    if "msr_active_tab" not in st.session_state:
-        st.session_state["msr_active_tab"] = ACTIVE_TRANSIENT
+    """Molten Salt Reactor section — Transient only (Phase 6.4: lifetime cut)."""
+    st.session_state["msr_active_tab"] = ACTIVE_TRANSIENT
 
     with st.sidebar:
-        _sidebar_section("Simulation mode")
-        st.radio(
-            "Simulation mode",
-            options=list(_MSR_MODES),
-            format_func=lambda mode: _MODE_LABELS[mode],
-            key="msr_active_tab",
-            label_visibility="collapsed",
-        )
-
-        active_tab = st.session_state["msr_active_tab"]
-
         _sidebar_section("Reactor configuration")
-        # Compare-both is transient-only (overlays two short-scale kinetics runs).
-        fuel_cycle_options = [MSR_FUEL_CYCLE_ENRICHED_U, MSR_FUEL_CYCLE_THORIUM]
-        if active_tab == ACTIVE_TRANSIENT:
-            fuel_cycle_options.append(MSR_FUEL_CYCLE_COMPARE)
-        elif st.session_state.get("msr_fuel_cycle") == MSR_FUEL_CYCLE_COMPARE:
-            st.session_state["msr_fuel_cycle"] = MSR_FUEL_CYCLE_ENRICHED_U
-
+        fuel_cycle_options = [
+            MSR_FUEL_CYCLE_ENRICHED_U,
+            MSR_FUEL_CYCLE_THORIUM,
+            MSR_FUEL_CYCLE_COMPARE,
+        ]
         fuel_cycle_labels = {
             MSR_FUEL_CYCLE_ENRICHED_U: "Enriched uranium (MSRE)",
             MSR_FUEL_CYCLE_THORIUM: "Thorium breeding cycle",
@@ -259,13 +234,9 @@ def render_msr_section() -> None:
             key="msr_fuel_cycle",
             help=blurb("msr_fuel_cycle"),
         )
-        compare_cycles = (
-            active_tab == ACTIVE_TRANSIENT and fuel_cycle_mode == MSR_FUEL_CYCLE_COMPARE
-        )
+        compare_cycles = fuel_cycle_mode == MSR_FUEL_CYCLE_COMPARE
         fuel_cycle = (
-            MSR_FUEL_CYCLE_ENRICHED_U
-            if compare_cycles
-            else fuel_cycle_mode
+            MSR_FUEL_CYCLE_ENRICHED_U if compare_cycles else fuel_cycle_mode
         )
         eta_thermal = st.slider(
             "Power-cycle efficiency", 0.25, 0.50, MSR_DEFAULT_ETA_THERMAL, 0.01,
@@ -277,60 +248,43 @@ def render_msr_section() -> None:
             "compare_cycles": compare_cycles,
             "eta_thermal": eta_thermal,
         }
-        plant_year = 0.0
 
-        if active_tab == ACTIVE_TRANSIENT:
-            _sidebar_section("Transient inputs")
-            inputs["power_pct"] = st.slider(
-                "Power (%)", 0, 100, MSR_DEFAULT_POWER_PCT, key="msr_power_pct",
-                help=blurb("msr_power_pct"),
-            )
-            inputs["flow_pct"] = st.slider(
-                "Pump / salt flow (%)", 0, 150, MSR_DEFAULT_FLOW_PCT, key="msr_flow_pct",
-                help=blurb("msr_flow_pct"),
-            )
-            inputs["control_pcm"] = st.slider(
-                "Control-rod step", -300, 300, MSR_DEFAULT_CONTROL_PCM, 10,
-                key="msr_control_pcm", help=blurb("msr_control_pcm"),
-            )
+        _sidebar_section("Operating point")
+        inputs["power_pct"] = st.slider(
+            "Power (%)", 0, 100, MSR_DEFAULT_POWER_PCT, key="msr_power_pct",
+            help=blurb("msr_power_pct"),
+        )
+        inputs["flow_pct"] = st.slider(
+            "Pump / salt flow (%)", 0, 150, MSR_DEFAULT_FLOW_PCT, key="msr_flow_pct",
+            help=blurb("msr_flow_pct"),
+        )
+        inputs["control_pcm"] = st.slider(
+            "Control-rod step", -300, 300, MSR_DEFAULT_CONTROL_PCM, 10,
+            key="msr_control_pcm", help=blurb("msr_control_pcm"),
+        )
 
-            def _msr_demonstrate_self_regulation() -> None:
-                st.session_state["msr_control_pcm"] = 100
+        def _msr_demonstrate_self_regulation() -> None:
+            st.session_state["msr_control_pcm"] = 100
 
-            st.button(
-                "Demonstrate self-regulation",
-                key="msr_demo_self_reg",
-                use_container_width=True,
-                on_click=_msr_demonstrate_self_regulation,
-                help=(
-                    "Applies a +100 pcm control-rod step so you can watch fuel-salt "
-                    "temperature feedback settle the power on its own. Defaults unchanged."
-                ),
-            )
-            inputs["offgas_on"] = st.toggle(
-                "Off-gas xenon removal", value=MSR_DEFAULT_OFFGAS_ON, key="msr_offgas",
-                help=blurb("msr_offgas"),
-            )
-        else:
-            # Phase 6.1 — slim years-of-operation controls (no LF / graphite depth).
-            _sidebar_section("Years of operation")
-            plant_year = st.slider(
-                "Plant year", 0.0, float(MSR_LIFETIME_YEARS), MSR_DEFAULT_PLANT_YEAR, 0.5,
-                key="msr_plant_year", help=blurb("msr_plant_year"),
-            )
-            inputs["power_pct"] = st.slider(
-                "Sustained power (%)", 20, 100, MSR_DEFAULT_POWER_PCT, 5,
-                key="msr_lt_power_pct", help=blurb("msr_lt_power_pct"),
-            )
+        st.button(
+            "Demonstrate self-regulation",
+            key="msr_demo_self_reg",
+            use_container_width=True,
+            on_click=_msr_demonstrate_self_regulation,
+            help=(
+                "Applies a +100 pcm control-rod step so you can watch fuel-salt "
+                "temperature feedback settle the power on its own. Defaults unchanged."
+            ),
+        )
+        inputs["offgas_on"] = st.toggle(
+            "Off-gas xenon removal", value=MSR_DEFAULT_OFFGAS_ON, key="msr_offgas",
+            help=blurb("msr_offgas"),
+        )
 
         _render_reset_defaults_button(_MSR_SLIDER_KEYS, key="msr_reset_defaults")
 
     st.title("Molten Salt Reactor")
-
-    if active_tab == ACTIVE_TRANSIENT:
-        render_msr_transient(inputs)
-    else:
-        render_msr_lifetime(inputs, plant_year)
+    render_msr_transient(inputs)
 
 
 def _tok_key(base: str, machine_key: str) -> str:

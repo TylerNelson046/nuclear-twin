@@ -1,6 +1,6 @@
-# ui/msr_dashboard.py — Molten Salt Reactor dashboard (Transient + years-of-operation).
+# ui/msr_dashboard.py — Molten Salt Reactor dashboard (Transient only).
 # Data flow: UI → solvers/physics.msr only. Every plot is Plotly with unit-labeled axes.
-# Governing spec: MSRSpec.md ([M-n]). Phase 6: teaching weight — long-scale depth trimmed.
+# Governing spec: MSRSpec.md ([M-n]). Phase 6.4: lifetime surface cut (Tyler ruling).
 
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ import config as cfg
 from physics.msr import efficiency as msr_eff
 from physics.msr import kinetics as msr_kin
 from physics.msr import load_follow as msr_lf
-from solvers.msr_long import run_msr_long
 from solvers.msr_short import (
     build_steady_state_msr,
     make_rod_step,
@@ -26,7 +25,6 @@ from ui.info_blurbs import render_chart_title
 from ui.kpi_card import (
     KPICard,
     electric_power_display_max_mwe,
-    make_informational_card,
     render_kpi_grid,
 )
 from ui.theme import COLORS, apply_plotly_theme, render_plotly_chart
@@ -50,82 +48,9 @@ _CYCLE_META: dict[str, dict[str, str]] = {
     },
 }
 
-# Round the sustained power to 5 % buckets for the cache key.
-_LIFE_POWER_QUANTUM: float = 0.05
-
 # Below this, a control-rod step is indistinguishable from no step at all.
 _CONTROL_STEP_EPS_PCM: float = 1.0
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Cached long-scale baseline — years-of-operation summary only (Phase 6.1)
-# ─────────────────────────────────────────────────────────────────────────────
-
-@st.cache_data(show_spinner=False)
-def _msr_lifetime_baseline(fuel_cycle: str, power_frac: float = 1.0) -> dict[str, Any]:
-    """30-yr long-scale run at a sustained power fraction (cached). Spec [M-11]..[M-19]."""
-    return run_msr_long(
-        years=float(cfg.MSR_LIFETIME_YEARS), n=power_frac, fuel_cycle_name=fuel_cycle,
-    )
-
-
-def _lifetime_run(fuel_cycle: str, power_frac: float) -> dict[str, Any]:
-    """Cached long-scale run at the 5 %-quantised sustained power."""
-    pf = round(
-        round(float(np.clip(power_frac, 0.05, 1.0)) / _LIFE_POWER_QUANTUM)
-        * _LIFE_POWER_QUANTUM,
-        3,
-    )
-    return _msr_lifetime_baseline(fuel_cycle, pf)
-
-
-def msr_effective_power_pct(
-    power_pct: float,
-    low_pct: float,
-    schedule: str,
-    load_following: bool,
-) -> float:
-    """
-    Sustained-equivalent power [% rated]. [M-22j]
-
-    Thin wrapper over physics.msr.load_follow so callers never import physics
-    directly (CLAUDE.md §9). Retained for API stability; Phase 6 UI no longer
-    exposes load-following controls.
-    """
-    return 100.0 * msr_lf.effective_power_frac(
-        float(power_pct) / 100.0, float(low_pct) / 100.0, schedule, load_following,
-    )
-
-
-def msr_daily_average_pct(power_pct: float, low_pct: float) -> float:
-    """Energy-average power [% rated] over one 12-3-6-3 manoeuvre day. [M-22j]"""
-    return 100.0 * msr_lf.daily_average_frac(
-        float(power_pct) / 100.0, float(low_pct) / 100.0,
-    )
-
-
-def _lifetime_idx(lt: dict[str, Any], plant_year: float) -> int:
-    """Nearest sample index for plant_year on the long-scale grid."""
-    years = np.asarray(lt["years"], dtype=float)
-    return int(np.argmin(np.abs(years - float(plant_year))))
-
-
-def _cumulative_energy_twh_e(
-    lt: dict[str, Any], plant_year: float, eta_thermal: float,
-) -> float:
-    """
-    Cumulative NET ELECTRICAL energy through plant_year [TWh]. [M-11],[M-15]
-
-    Exact: burnup energy (MWd) × 24 h/d × η_thermal → TWhₑ.
-    """
-    idx = _lifetime_idx(lt, plant_year)
-    energy_mwd_th = float(lt["energy_th_MWd"][idx])
-    return energy_mwd_th * 24.0 * float(eta_thermal) / 1e6
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Transient run bundle
-# ─────────────────────────────────────────────────────────────────────────────
 
 @dataclass
 class _MsrTransientRun:
@@ -262,9 +187,30 @@ def _single_transient_kpi_cards(
     return shared + _circulating_fuel_cards(run, compare=False)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Transient figures
-# ─────────────────────────────────────────────────────────────────────────────
+def msr_effective_power_pct(
+    power_pct: float,
+    low_pct: float,
+    schedule: str,
+    load_following: bool,
+) -> float:
+    """
+    Sustained-equivalent power [% rated]. [M-22j]
+
+    Thin wrapper over physics.msr.load_follow so callers never import physics
+    directly (CLAUDE.md §9). Retained for API stability; Phase 6 UI no longer
+    exposes load-following controls.
+    """
+    return 100.0 * msr_lf.effective_power_frac(
+        float(power_pct) / 100.0, float(low_pct) / 100.0, schedule, load_following,
+    )
+
+
+def msr_daily_average_pct(power_pct: float, low_pct: float) -> float:
+    """Energy-average power [% rated] over one 12-3-6-3 manoeuvre day. [M-22j]"""
+    return 100.0 * msr_lf.daily_average_frac(
+        float(power_pct) / 100.0, float(low_pct) / 100.0,
+    )
+
 
 def _base_fig(title: str, xlab: str, ylab: str, height: int = 300) -> go.Figure:
     fig = go.Figure()
@@ -471,10 +417,6 @@ def _reactivity_figure(
     return fig
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Transient view — Phase 6.1: trio + β_eff-vs-flow above the fold
-# ─────────────────────────────────────────────────────────────────────────────
-
 def render_msr_transient(inputs: dict[str, Any]) -> None:
     """
     Short-scale MSR dashboard: flow ↔ β_eff ↔ power trio, β_eff-vs-flow chart,
@@ -617,108 +559,3 @@ def render_msr_transient(inputs: dict[str, Any]) -> None:
         )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Years-of-operation summary (Phase 6.1) — replaces deep lifetime / LF / graphite UI
-# ─────────────────────────────────────────────────────────────────────────────
-
-def _years_summary_cards(
-    lt: dict[str, Any],
-    plant_year: float,
-    *,
-    eta_thermal: float,
-) -> list[KPICard]:
-    """Compact years-of-operation KPIs: energy, CF, burnup — no aging strip."""
-    idx = _lifetime_idx(lt, plant_year)
-    total_twh = _cumulative_energy_twh_e(lt, plant_year, eta_thermal)
-    eol_twh = _cumulative_energy_twh_e(lt, float(cfg.MSR_LIFETIME_YEARS), eta_thermal)
-    cum_cf_pct = float(lt["capacity_factor"][idx]) * 100.0
-    bu_gwd = float(lt["BU_effective"][idx]) / 1000.0
-    n_repl = len(lt.get("graphite_replacements", []))
-    return [
-        make_informational_card(
-            "Lifetime energy", total_twh, "TWhₑ",
-            f"Cumulative through year {plant_year:.0f} — "
-            f"{100.0 * total_twh / max(eol_twh, 1e-9):.0f}% of projected "
-            f"{eol_twh:.2f} TWhₑ at EOL",
-            display_max=max(eol_twh, 1e-6), help_key="msr_lifetime_energy",
-        ),
-        KPICard(
-            "Average capacity factor", cum_cf_pct, "%",
-            limit=70.0, warning_threshold=85.0, direction="higher_is_safer",
-            description="Average capacity factor since startup",
-            display_max=100.0, help_key="msr_cum_cf",
-        ),
-        make_informational_card(
-            "Cumulative burnup", bu_gwd, "GWd/tU",
-            f"{bu_gwd / (cfg.BU_EOC / 1000.0):.1f}× a PWR's {cfg.BU_EOC / 1000.0:.0f} GWd/tU "
-            f"discharge — liquid fuel is never discharged [M-11]",
-            display_max=max(bu_gwd * 1.2, 1.0), help_key="msr_burnup",
-        ),
-        make_informational_card(
-            "Graphite replacements", float(n_repl), "",
-            "Count of graphite-moderator replacements over the full projection "
-            "(detail charts excised in Phase 6)",
-            display_max=max(float(n_repl) + 1.0, 4.0),
-        ),
-    ]
-
-
-def _breeding_ratio_at(lt: dict[str, Any], plant_year: float) -> float | None:
-    """Thorium breeding ratio at plant_year, if the series exists."""
-    if "breeding_ratio" not in lt:
-        return None
-    idx = _lifetime_idx(lt, plant_year)
-    return float(lt["breeding_ratio"][idx])
-
-
-def render_msr_lifetime(inputs: dict[str, Any], plant_year: float) -> None:
-    """
-    Years-of-operation summary — total energy and cycle comparison. Phase 6.1.
-
-    Deep graphite / load-follow day / aging chart UI excised; physics solvers unchanged.
-    """
-    eta_thermal = float(inputs["eta_thermal"])
-    power_frac = float(inputs.get("power_pct", 100.0)) / 100.0
-    fuel_cycle = str(inputs["fuel_cycle"])
-
-    render_chart_title(
-        "Years of operation",
-        "msr_lifetime_summary",
-    )
-    st.caption(
-        "Simple lifetime energy summary at the sustained power you set. "
-        "Graphite-replacement timelines and load-follow day views were trimmed in Phase 6 — "
-        "the teaching focus is the circulating-fuel transient on the other tab."
-    )
-
-    lt = _lifetime_run(fuel_cycle, power_frac)
-    render_kpi_grid(
-        _years_summary_cards(lt, plant_year, eta_thermal=eta_thermal),
-        cols_desktop=4,
-    )
-
-    br = _breeding_ratio_at(lt, plant_year)
-    if fuel_cycle == cfg.MSR_FUEL_CYCLE_THORIUM and br is not None:
-        st.metric("Breeding ratio", f"{br:.3f}", help="Thorium cycle [M-12] at selected year")
-
-    # Cycle comparison — same sustained power, both fuel cycles
-    render_chart_title("Fuel-cycle comparison", "msr_lifetime_summary")
-    rows = []
-    for fc in _ALL_FUEL_CYCLES:
-        lt_fc = _lifetime_run(fc, power_frac)
-        twh = _cumulative_energy_twh_e(lt_fc, plant_year, eta_thermal)
-        twh_eol = _cumulative_energy_twh_e(
-            lt_fc, float(cfg.MSR_LIFETIME_YEARS), eta_thermal,
-        )
-        idx = _lifetime_idx(lt_fc, plant_year)
-        cf = float(lt_fc["capacity_factor"][idx]) * 100.0
-        meta = _CYCLE_META[fc]
-        br_fc = _breeding_ratio_at(lt_fc, plant_year)
-        rows.append({
-            "Cycle": meta["label"],
-            f"Energy through yr {plant_year:.0f} [TWhₑ]": round(twh, 3),
-            "Projected EOL [TWhₑ]": round(twh_eol, 3),
-            "Avg CF [%]": round(cf, 1),
-            "Breeding ratio": "—" if br_fc is None else f"{br_fc:.3f}",
-        })
-    st.dataframe(rows, use_container_width=True, hide_index=True)

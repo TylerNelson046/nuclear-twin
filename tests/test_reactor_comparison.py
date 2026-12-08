@@ -23,7 +23,6 @@ from ui.reactor_comparison import (  # noqa: E402
     delivered_fraction_figure,
     design_point_rows,
     efficiency_availability_figure,
-    lifetime_energy_note,
     operating_temperature_figure,
     plant_scale_figure,
     recirculating_note,
@@ -138,10 +137,6 @@ def test_cascade_arithmetic_holds_for_every_reactor(key, profiles):
     p = _p(profiles, key)
     assert p.P_gross_MWe == pytest.approx(p.P_primary_MW * p.eta_conversion, rel=1e-6)
     assert p.P_net_MWe == pytest.approx(p.P_gross_MWe - p.P_recirc_MWe, rel=1e-6, abs=1e-9)
-    cf = p.capacity_factor if p.capacity_factor is not None else 1.0
-    assert p.lifetime_TWh == pytest.approx(
-        p.P_net_MWe * cf * 24.0 * 365.25 * p.design_life_yr / 1e6, rel=1e-9,
-    )
     assert p.net_fraction_of_primary == pytest.approx(p.P_net_MWe / p.P_primary_MW, rel=1e-9)
 
 
@@ -303,32 +298,12 @@ def test_capacity_factor_chart_leaves_a_gap_rather_than_a_zero(profiles):
 
 
 def test_generated_notes_carry_the_live_numbers(profiles):
-    """
-    The prose under each table is generated, not written down.
-
-    Hardcoded figures in explanation copy go stale the moment a default moves — the notes
-    must quote the profiles they sit under.
-    """
+    """Recirc note quotes live Tokamak house-load numbers."""
     tok = _p(profiles, REACTOR_TOKAMAK)
-    energy = lifetime_energy_note(profiles)
     recirc = recirculating_note(profiles)
-    assert f"{tok.lifetime_TWh:,.1f} TWh" in energy
     assert f"{tok.recirc_fraction * 100:.0f}%" in recirc
-    assert f"{_p(profiles, REACTOR_PWR).lifetime_TWh:,.0f} TWh" in energy
 
 
-def test_note_and_table_quote_the_same_lifetime_figure(profiles):
-    """
-    A note that says 14.9 TWh under a table that says 15 TWh reads as two different claims.
-
-    Both come from the same property, so they can only disagree through formatting — which
-    is exactly the kind of drift that survives review.
-    """
-    from ui.reactor_comparison import _fmt_energy
-
-    tok = _p(profiles, REACTOR_TOKAMAK)
-    table_cell = _fmt_energy(tok.lifetime_TWh, delivers=tok.delivers_net_electricity)
-    assert table_cell in lifetime_energy_note(profiles)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

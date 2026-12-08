@@ -1,7 +1,7 @@
 # physics/msr/capacity.py — MSR capacity factor.
 # High because there is NO refueling outage (online refueling) — only occasional
 # graphite-replacement / salt-chemistry maintenance windows. Contrast with the PWR CF,
-# which is dominated by 30-day refueling outages. Spec ref: MSRSpec.md [M-17].
+# which is dominated by 30-day refueling outages. Spec ref: MSRSpec.md [M-17a],[M-17b].
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from config import CF_TARGET_MSR
 
 def capacity_factor(energy_generated_MWd: float, P_rated_MW: float, elapsed_days: float) -> float:
     """
-    Capacity factor. [M-17]  CF = energy generated / (P_rated · elapsed time).
+    Capacity factor. [M-17b]  CF = energy generated / (P_rated · elapsed time).
 
     Args:
         energy_generated_MWd: cumulative energy [MWd]
@@ -29,7 +29,7 @@ def capacity_factor(energy_generated_MWd: float, P_rated_MW: float, elapsed_days
 
 def capacity_factor_from_downtime(maintenance_days: float, total_days: float) -> float:
     """
-    Capacity factor from planned downtime only (assumes full power otherwise). [M-17]
+    Availability-style capacity from planned downtime only (full power otherwise). [M-17a]
 
     For an MSR the only planned downtime is graphite-replacement / salt-chemistry windows;
     there is no refueling outage.
@@ -51,7 +51,8 @@ def capacity_factor_series(
     days_per_replacement: float,
 ) -> np.ndarray:
     """
-    Capacity-factor time series from cumulative planned graphite-replacement downtime. [M-17]
+    Capacity-factor time series from cumulative planned graphite-replacement downtime.
+    [M-17a],[M-17b]
 
     Each graphite replacement takes the reactor down for `days_per_replacement`. The outage
     is modeled as a real window that RAMPS over its duration (not an instantaneous step), so
@@ -64,7 +65,7 @@ def capacity_factor_series(
 
     Args:
         years:                 output grid [yr]
-        graphite_replacements: replacement times [yr] (from run_msr_long)
+        graphite_replacements: replacement times [yr]
         days_per_replacement:  planned outage length per replacement [d]
     Returns:
         CF(t) aligned to `years` [dimensionless, 0..1]; CF_TARGET_MSR at t=0 (elapsed=0)

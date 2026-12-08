@@ -1,6 +1,6 @@
-# tests/test_tokamak_solver.py — Tokamak Steps T7-T10 gates: short-scale ODE, steady-state
-# operating point, balance-of-plant, lifetime. Spec ref: TokamakSpec.md [T-15],[T-16],
-# [T-17]..[T-20]; anchors A1,A2,A3,A5,A6,A7,A12,A13; invariants INV-T2,INV-T7,INV-T8,INV-T10.
+# tests/test_tokamak_solver.py — Tokamak Steps T7-T9 gates: short-scale ODE, steady-state
+# operating point, balance-of-plant. Lifetime (T10) excised Phase 6.4.
+# Spec ref: TokamakSpec.md [T-15],[T-16].
 
 import numpy as np
 import pytest
@@ -14,7 +14,6 @@ from solvers.tokamak_short import (
     run_tokamak_short,
     solve_operating_point,
 )
-from solvers.tokamak_long import run_tokamak_long
 
 ITER_KEY = c.TOK_MACHINE_ITER
 SPARC_KEY = c.TOK_MACHINE_SPARC
@@ -101,35 +100,3 @@ def test_plant_engineering_gain():
     assert bop.Q_eng > 0.0
 
 
-# ---------------- T10: lifetime [T-17]..[T-20] (A12, A13) ----------------
-
-def test_iter_neutron_wall_loading():
-    """T10 / A12: ITER first-wall neutron loading ~ 0.4-0.8 MW/m^2."""
-    r = run_tokamak_long(ITER_KEY, years=5.0)
-    assert 0.4 <= r["gamma_n"] <= 0.8, f"gamma_n={r['gamma_n']:.2f}"
-
-
-def test_tritium_self_sufficiency(mono_years=10.0):
-    """T10 / A13: TBR>1 -> inventory grows; TBR<1 -> not self-sufficient."""
-    r_pos = run_tokamak_long(ITER_KEY, years=mono_years, TBR=1.08)
-    r_neg = run_tokamak_long(ITER_KEY, years=mono_years, TBR=0.95)
-    assert r_pos["tritium_self_sufficient"] is True
-    assert r_neg["tritium_self_sufficient"] is False
-    assert r_pos["t2_kg"][-1] > 0.0
-    assert r_neg["t2_kg"][-1] <= 0.0
-
-
-def test_damage_channels_monotone():
-    """T10 [T-17],[T-18],[T-20]: fluence, dpa, magnet dose accumulate monotonically."""
-    r = run_tokamak_long(ITER_KEY, years=20.0)
-    for key in ("phi_n", "dpa", "d_mag", "e_elec"):
-        arr = r[key]
-        assert np.all(np.diff(arr) >= -1e-9), f"{key} not monotone"
-    assert r["dpa"][-1] > 0.0
-
-
-def test_sparc_higher_wall_loading_than_iter():
-    """T10 [T-17]: compact SPARC has higher neutron wall loading than ITER."""
-    ri = run_tokamak_long(ITER_KEY, years=5.0)
-    rs = run_tokamak_long(SPARC_KEY, years=5.0)
-    assert rs["gamma_n"] > ri["gamma_n"]

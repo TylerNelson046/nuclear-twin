@@ -500,7 +500,7 @@ def _transient_pulse_caption(machine_key: str) -> str:
             "**SPARC is a pulsed experiment.** Its flat-top burn lasts only "
             "seconds-to-tens-of-seconds per shot, with long dwell between shots — the curve "
             "shows the 0D burn settling [T-15] on a common demonstration window, not a "
-            "sustained steady state. The lifetime tab's duty cycle reflects this."
+            "sustained steady state for the pulse window shown."
         )
     return (
         "**ITER is designed for long, quasi-steady pulses** (flat-tops of order hundreds of "

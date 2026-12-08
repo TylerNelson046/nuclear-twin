@@ -8,7 +8,6 @@ import pytest
 
 import config as c
 from physics.msr import load_follow as lf
-from solvers import msr_long as ml
 from ui import msr_dashboard as d
 
 ENRICHED = c.MSR_FUEL_CYCLE_ENRICHED_U
@@ -236,92 +235,7 @@ def test_flat_demand_day_is_a_no_op():
     assert sim["xe_swing_pcm"] == pytest.approx(0.0, abs=1.0)
 
 
-# ---------- INV-M10 / A17: the long-scale consequences ----------
-
-def test_capacity_is_availability_times_power_INV_M10():
-    """INV-M10: CF = AF·n exactly, at every power."""
-    for n in (0.5, 0.75, 1.0):
-        lt = ml.run_msr_long(years=30.0, n=n, fuel_cycle_name=ENRICHED)
-        assert np.allclose(lt["capacity_factor"], lt["availability_factor"] * n, atol=TOL)
-
-
-def test_availability_and_capacity_coincide_at_baseload_INV_M10():
-    """INV-M10: the two only collapse into one number at n = 1 — which is why they split."""
-    lt = ml.run_msr_long(years=30.0, n=1.0, fuel_cycle_name=ENRICHED)
-    assert np.allclose(lt["capacity_factor"], lt["availability_factor"], atol=TOL)
-
-
-def test_load_following_extends_graphite_life_A17():
-    """A17: fluence scales with power, so reduced power ⇒ fewer replacement outages."""
-    full = ml.run_msr_long(years=30.0, n=1.0, fuel_cycle_name=ENRICHED)
-    reduced = ml.run_msr_long(years=30.0, n=0.5, fuel_cycle_name=ENRICHED)
-    assert len(reduced["graphite_replacements"]) < len(full["graphite_replacements"])
-    assert reduced["phi_graph"][-1] <= full["phi_graph"][-1] + TOL
-
-
-def test_load_following_raises_availability_but_lowers_capacity():
-    """
-    [M-22j]: the signature MSR result — fewer graphite outages means the plant is MORE
-    available even though it delivers less energy. A PWR cannot do this: its refuelling
-    calendar is fixed, so reduced power lowers CF without buying any availability back.
-    """
-    full = ml.run_msr_long(years=30.0, n=1.0, fuel_cycle_name=ENRICHED)
-    reduced = ml.run_msr_long(years=30.0, n=0.5, fuel_cycle_name=ENRICHED)
-    assert reduced["availability_factor"][-1] > full["availability_factor"][-1]
-    assert reduced["capacity_factor"][-1] < full["capacity_factor"][-1]
-
-
-def test_corrosion_is_calendar_driven_not_power_driven():
-    """
-    [M-12b],[M-22j]: corrosion is set by salt TEMPERATURE, which self-regulation pins.
-
-    So halving power leaves corrosion essentially unchanged while it halves the flux-driven
-    graphite fluence — the asymmetry the lifetime view exists to show.
-    """
-    full = ml.run_msr_long(years=30.0, n=1.0, fuel_cycle_name=ENRICHED)
-    reduced = ml.run_msr_long(years=30.0, n=0.5, fuel_cycle_name=ENRICHED)
-    assert reduced["corrosion_um"][-1] == pytest.approx(full["corrosion_um"][-1], rel=0.05)
-    assert reduced["phi_graph"][-1] < 0.75 * full["phi_graph"][-1]
-
-
-def test_corrosion_monotone_and_within_allowance():
-    """[M-12b]: depth only accumulates, and MSR general corrosion is not the life-limiter."""
-    lt = ml.run_msr_long(years=30.0, n=1.0, fuel_cycle_name=ENRICHED)
-    assert np.all(np.diff(lt["corrosion_um"]) >= -TOL)
-    assert lt["corrosion_um"][0] == pytest.approx(0.0, abs=TOL)
-    assert 0.0 < lt["corrosion_um"][-1] < c.MSR_CORROSION_ALLOWANCE_UM
-
-
-def test_energy_identity_is_exact():
-    """[M-11a]: burnup IS energy per tonne — E_th = BU_effective · M_HM, not a quadrature."""
-    lt = ml.run_msr_long(years=30.0, n=0.8, fuel_cycle_name=ENRICHED)
-    assert np.allclose(lt["energy_th_MWd"], lt["BU_effective"] * c.M_HM_MSR, rtol=1e-12)
-
-
-def test_reduced_power_lowers_burnup_and_energy():
-    """[M-11],[M-22j]: less power ⇒ less fuel energy extracted and less electricity."""
-    full = ml.run_msr_long(years=30.0, n=1.0, fuel_cycle_name=ENRICHED)
-    reduced = ml.run_msr_long(years=30.0, n=0.5, fuel_cycle_name=ENRICHED)
-    assert reduced["BU_effective"][-1] < full["BU_effective"][-1]
-    assert reduced["energy_th_MWd"][-1] < full["energy_th_MWd"][-1]
-
-
-def test_long_state_vector_length_matches_config():
-    """CLAUDE.md §5.4: the long-scale layout is fixed — corrosion added at idx 8."""
-    y0 = ml.initial_long_state(ENRICHED)
-    assert len(y0) == c.MSR_LONG_STATE_LEN == 9
-    assert y0[c.MSR_LONG_IDX_CORR] == pytest.approx(0.0, abs=TOL)
-
-
-def test_enriched_still_leaves_thorium_inert_INV_M8():
-    """INV-M8 survives the state-vector change: ENRICHED_U keeps idx 5-7 at zero."""
-    lt = ml.run_msr_long(years=10.0, n=0.7, fuel_cycle_name=ENRICHED)
-    assert np.allclose(lt["N_Th"], 0.0)
-    assert np.allclose(lt["N_Pa"], 0.0)
-    assert np.allclose(lt["N_U3"], 0.0)
-
-
-# ---------- UI wiring (Phase 6.1: deep LF / aging cards excised; wrappers stay) ----------
+# ---------- UI wiring (Phase 6.4: long-scale excised; LF physics wrappers stay) ----------
 
 def test_ui_effective_power_matches_physics():
     """The app.py-facing wrapper must not drift from the physics it wraps (CLAUDE.md §9)."""
@@ -330,32 +244,6 @@ def test_ui_effective_power_matches_physics():
     )
     assert d.msr_effective_power_pct(80.0, 40.0, c.LF_SCHEDULE_WEEKDAY, False) == pytest.approx(80.0)
     assert d.msr_daily_average_pct(100.0, 50.0) == pytest.approx(81.25)
-
-
-def test_burnup_summary_card_is_informational_not_an_alarm():
-    """
-    [M-11]: an MSR has no discharge burnup limit — liquid fuel is never discharged.
-
-    Phase 6.1: years-of-operation summary keeps burnup informational.
-    """
-    lt = ml.run_msr_long(years=30.0, n=1.0, fuel_cycle_name=ENRICHED)
-    card = {
-        k.label: k
-        for k in d._years_summary_cards(lt, 30.0, eta_thermal=0.44)
-    }["Cumulative burnup"]
-    assert card.value > c.BU_EOC / 1000.0
-    assert card.status_override is not None
-
-
-def test_years_summary_help_keys_resolve():
-    """Summary KPI help keys must resolve (no silent empty tooltips)."""
-    from ui.info_blurbs import BLURBS
-    lt = ml.run_msr_long(years=30.0, n=0.8, fuel_cycle_name=THORIUM)
-    for card in d._years_summary_cards(lt, 10.0, eta_thermal=0.44):
-        if card.help_key is not None:
-            assert BLURBS.get(card.help_key), f"missing blurb for {card.label!r}: {card.help_key}"
-    for key in ("msr_lifetime_summary", "msr_lt_power_pct", "msr_plant_year"):
-        assert BLURBS.get(key), f"missing blurb: {key}"
 
 
 def test_night_low_above_peak_cannot_raise_the_average():

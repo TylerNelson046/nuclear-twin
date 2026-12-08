@@ -11,7 +11,7 @@
 #      for the four default operating points (config.py's *_DEFAULT_* block), so the numbers
 #      do not shift under the reader while they are being compared.
 #
-#   2. ONE ARITHMETIC FOR EVERYONE.  Lifetime energy is net MWe × capacity factor × design
+#   2. ONE ARITHMETIC FOR EVERYONE.  Net electric and capacity factor share one meaning
 #      life for all four — not each dashboard's own aged integral.  A comparison in which
 #      each column is computed differently is not a comparison.  Where that departs from a
 #      detail page, the note under the table says so.
@@ -86,7 +86,7 @@ class ReactorProfile:
     same thing across all four.
 
     Powers are [MW] / [MWe], temperatures [°C], efficiencies and capacity factors
-    dimensionless, life [yr], lifetime energy [TWh].
+    dimensionless. Lifetime energy excised Phase 6.4 (Tyler ruling).
     """
 
     key: str
@@ -104,7 +104,6 @@ class ReactorProfile:
 
     eta_label: str
     capacity_factor: float | None    # None = the model does not project plant availability
-    design_life_yr: float
     peak_temp_C: float
     peak_temp_where: str
 
@@ -130,12 +129,7 @@ class ReactorProfile:
             return 0.0
         return self.P_gross_MWe / self.P_primary_MW
 
-    @property
-    def lifetime_TWh(self) -> float:
-        """Net electricity over the design life [TWh] — one arithmetic for all four."""
-        cf = self.capacity_factor if self.capacity_factor is not None else 1.0
-        return self.P_net_MWe * cf * _HOURS_PER_YEAR * self.design_life_yr / 1.0e6
-
+    
     @property
     def net_fraction_of_primary(self) -> float:
         """Share of primary power that reaches the grid [-]; negative = a net consumer."""
@@ -213,7 +207,6 @@ def _pwr_profile() -> ReactorProfile:
         P_net_MWe=P_net,
         eta_label="Rankine steam cycle",
         capacity_factor=capacity_factor,
-        design_life_yr=float(cfg.PWR_LIFETIME_YEARS),
         peak_temp_C=float(snap.T_fuel_C),
         peak_temp_where="average fuel pellet",
         gain_metric="k_eff",
@@ -227,7 +220,6 @@ def _pwr_profile() -> ReactorProfile:
 def _msr_profile() -> ReactorProfile:
     """MSR at the Transient defaults: rated power, design flow, no rod step. [M-15]"""
     from physics.msr import efficiency as msr_eff
-    from solvers.msr_long import run_msr_long
     from ui.msr_dashboard import _run_msr_transient
 
     power_frac = cfg.MSR_DEFAULT_POWER_PCT / 100.0
@@ -243,11 +235,6 @@ def _msr_profile() -> ReactorProfile:
         fuel_cycle=cfg.MSR_FUEL_CYCLE_ENRICHED_U,
         eps_strip=1.0 if cfg.MSR_DEFAULT_OFFGAS_ON else 0.0,
     )
-    life = run_msr_long(
-        years=float(cfg.MSR_LIFETIME_YEARS),
-        n=power_frac,
-        fuel_cycle_name=cfg.MSR_FUEL_CYCLE_ENRICHED_U,
-    )
     return ReactorProfile(
         key=REACTOR_MSR,
         label="Molten Salt Reactor",
@@ -261,8 +248,7 @@ def _msr_profile() -> ReactorProfile:
         P_recirc_MWe=0.0,
         P_net_MWe=P_net,
         eta_label="high-temperature cycle (hypothetical)",
-        capacity_factor=float(life["capacity_factor"].mean()),
-        design_life_yr=float(cfg.MSR_LIFETIME_YEARS),
+        capacity_factor=float(cfg.CF_TARGET_MSR),
         peak_temp_C=float(run.T_fuel[-1]),
         peak_temp_where="fuel salt at the core outlet",
         gain_metric="k_eff",
@@ -281,7 +267,6 @@ def _tokamak_profile() -> ReactorProfile:
     from physics.tokamak import plant
     from physics.tokamak.machines import get_machine
     from solvers.tokamak_short import TokamakDrivers, solve_operating_point
-    from solvers.tokamak_long import run_tokamak_long
 
     machine = get_machine(cfg.TOK_MACHINE_DEFAULT)
     drivers = TokamakDrivers(
@@ -294,13 +279,6 @@ def _tokamak_profile() -> ReactorProfile:
     op = solve_operating_point(drivers)
     out = plant.plant_output(
         op.P_fus, op.P_aux, op.P_brem, eta_electric=cfg.TOK_DEFAULT_ETA_ELECTRIC,
-    )
-    life = run_tokamak_long(
-        cfg.TOK_MACHINE_DEFAULT,
-        drivers=drivers,
-        years=float(cfg.TOK_LIFETIME_YEARS),
-        TBR=cfg.TOK_DEFAULT_TBR,
-        eta_electric=cfg.TOK_DEFAULT_ETA_ELECTRIC,
     )
     return ReactorProfile(
         key=REACTOR_TOKAMAK,
@@ -315,8 +293,7 @@ def _tokamak_profile() -> ReactorProfile:
         P_recirc_MWe=out.P_recirc / 1e6,
         P_net_MWe=(out.P_electric - out.P_recirc) / 1e6,
         eta_label="thermal cycle (hypothetical)",
-        capacity_factor=float(life["cf"]),
-        design_life_yr=float(cfg.TOK_LIFETIME_YEARS),
+        capacity_factor=float(cfg.CF_TARGET_TOK),
         peak_temp_C=float(op.T_keV) * cfg.KEV_TO_KELVIN - 273.15,
         peak_temp_where="volume-averaged plasma",
         gain_metric="Q",
@@ -357,7 +334,6 @@ def _helion_profile() -> ReactorProfile:
         P_net_MWe=P_out_MW - P_in_MW,
         eta_label="pulse energy recovered (direct conversion)",
         capacity_factor=None,
-        design_life_yr=float(cfg.HELION_LIFETIME_YEARS),
         peak_temp_C=float(diag.T_i_keV) * cfg.KEV_TO_KELVIN - 273.15,
         peak_temp_where="peak ion temperature at burn",
         gain_metric="Q_sci",
@@ -519,10 +495,6 @@ def design_point_rows(profiles: tuple[ReactorProfile, ...]) -> list[tuple[str, l
             for p in profiles
         ]),
         ("Capacity factor", [_fmt_pct(p.capacity_factor) for p in profiles]),
-        ("Design life", [f"{p.design_life_yr:.0f} yr" for p in profiles]),
-        ("Electricity over that life", [
-            _fmt_energy(p.lifetime_TWh, delivers=p.delivers_net_electricity) for p in profiles
-        ]),
         ("Hottest place in the plant", [
             f"{_fmt_temp(p.peak_temp_C)}<span class='cmp-sub'>{html.escape(p.peak_temp_where)}</span>"
             for p in profiles
@@ -560,36 +532,12 @@ def cascade_rows(profiles: tuple[ReactorProfile, ...]) -> list[tuple[str, list[s
             for p in profiles
         ]),
         ("⑥ × capacity factor", [_fmt_pct(p.capacity_factor) for p in profiles]),
-        ("⑦ × design life = electricity", [
-            _fmt_energy(p.lifetime_TWh, delivers=p.delivers_net_electricity) for p in profiles
-        ]),
     ]
 
 
 def _by_key(profiles: tuple[ReactorProfile, ...], key: str) -> ReactorProfile:
     return next(p for p in profiles if p.key == key)
 
-
-def lifetime_energy_note(profiles: tuple[ReactorProfile, ...]) -> str:
-    """
-    Explain this page's lifetime-energy arithmetic, in the page's own live numbers.
-
-    Generated rather than written down: a hardcoded "562 TWh" in a blurb goes stale the
-    moment a default moves, and this repo has been bitten by exactly that.
-    """
-    pwr = _by_key(profiles, REACTOR_PWR)
-    tok = _by_key(profiles, REACTOR_TOKAMAK)
-    return (
-        f"Electricity over the design life is net MWe × capacity factor × design life — the "
-        f"same arithmetic in every column, which is what makes the columns comparable. Two "
-        f"consequences worth knowing before you quote these figures. "
-        f"<strong>Aging is not in them:</strong> the PWR Lifetime page integrates 60 years of "
-        f"steam-generator decay and lands below the {pwr.lifetime_TWh:,.0f} TWh here. "
-        f"<strong>These are net, not gross:</strong> the Tokamak Lifetime page reports gross "
-        f"generation, so its figure is far above the {tok.lifetime_TWh:,.1f} TWh here — the "
-        f"difference is the {tok.P_recirc_MWe:,.0f} MW the machine spends on its own heating, "
-        f"which this page charges against it."
-    )
 
 
 def recirculating_note(profiles: tuple[ReactorProfile, ...]) -> str:
@@ -816,8 +764,7 @@ def render_reactor_comparison() -> None:
     render_chart_title("The four plants at their default settings", "cmp_design_table")
     _render_table(profiles, design_point_rows(profiles))
     st.markdown(
-        f'<p class="cmp-note">{blurb("cmp_design_table_note")}</p>'
-        f'<p class="cmp-note">{lifetime_energy_note(profiles)}</p>',
+        f'<p class="cmp-note">{blurb("cmp_design_table_note")}</p>',
         unsafe_allow_html=True,
     )
 
