@@ -314,6 +314,12 @@ EXPERIMENTAL: ModeProfile = ModeProfile(
     exposed_constants=_experimental_exposed(),
 )
 
+# Phase 7 naming: the live UI now speaks in Faithful / Exploration terms.
+# Keep the legacy profile objects as aliases so older tests/imports do not break while
+# the narrative layer and new tests use the product vocabulary.
+FAITHFUL: ModeProfile = POLARIS
+EXPLORATION: ModeProfile = EXPERIMENTAL
+
 # ---------------------------------------------------------------------------
 # ORION-CLASS PROJECTION — Helion 8th-gen commercial device (mechanism-identical)
 # ---------------------------------------------------------------------------
@@ -425,6 +431,8 @@ ORION_VOLUME_2X: ModeProfile = make_orion_profile("volume_2x")
 PROFILES: dict[str, ModeProfile] = {
     POLARIS.key: POLARIS,
     EXPERIMENTAL.key: EXPERIMENTAL,
+    "faithful": FAITHFUL,
+    "exploration": EXPLORATION,
     ORION_LINEAR_2X.key: ORION_LINEAR_2X,
     ORION_VOLUME_2X.key: ORION_VOLUME_2X,
 }

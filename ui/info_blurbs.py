@@ -438,6 +438,12 @@ BLURBS: dict[str, str] = {
     "helion_kpi_q_eng_detail": (
         "Engineering gain: recovered electrical energy divided by capacitor input per pulse."
     ),
+    "helion_density_anchor": (
+        "Calibrated anchor: this absolute density scale uses the Step 10 profile-density "
+        "factor (profile_density = 4.817) matched to the Trenta/Polaris anchors. "
+        "Temperatures and confinement are derived from the [H-n] equations; the absolute "
+        "density magnitude is anchored to calibration, not derived from first principles."
+    ),
     "helion_kpi_neutron_rate": (
         "Average neutrons produced per second over the pulse (D–D and D–He³ branches)."
     ),
@@ -523,7 +529,9 @@ BLURBS: dict[str, str] = {
         "assumption *injection* that overrides the [H-9] collapse; repetition rate (L2) raises "
         "**average** power only, not per-pulse Q_eng; fuel-cycle breeding (L4) shows an "
         "inventory *trend*, not a breakeven crossing. The hero curve shows Q_eng climbing "
-        "**toward — but never across — the Q_eng = 1 line** as recovery rises."
+        "**toward — but never across — the Q_eng = 1 line** as recovery rises, and the "
+        "repeat-this-pulse panel below reuses that same pulse to ask what a year of cadence "
+        "and breeding would look like."
     ),
     "helion_beat_why_0d": (
         "**Why this model cannot settle the dispute.** Helion's rebuttals live in physics a "
@@ -535,6 +543,31 @@ BLURBS: dict[str, str] = {
         "outside this framework's scope (FaithfulHelionSpec §1). Showing both the honest floor "
         "and Helion's sourced counter-argument, side by side, is the point — **neither is a "
         "verdict on the device.**"
+    ),
+    "helion_phase_formation": (
+        "Formation: two field-reversed plasmoids are prepared at the machine ends and loaded "
+        "with the seeded conditions the pulse starts from."
+    ),
+    "helion_phase_compression": (
+        "Compression: pulsed coils raise magnetic pressure and adiabatically squeeze the merged "
+        "plasma, increasing density and ion/electron temperature."
+    ),
+    "helion_phase_burn": (
+        "Burn: the compressed plasma sits in the short fusion window where fusion, "
+        "bremsstrahlung, transport, and ion-electron heat exchange compete directly."
+    ),
+    "helion_phase_expansion": (
+        "Expansion: the field relaxes, the plasma decompresses, and stored field/plasma energy "
+        "returns through the same recovery path used in the [H-15] ledger."
+    ),
+    "helion_phase_recovery": (
+        "Recovery: after the pulse, the accounting question is how much capacitor energy can be "
+        "re-used before the next shot versus how much must be bought back from the wall plug."
+    ),
+    "helion_repeat_accounting": (
+        "Repeat-this-pulse accounting: hold this exact pulse shape fixed, repeat it at the "
+        "chosen cadence, and reuse the long-scale breeding equations only for inventory drift. "
+        "This is one accounting view, not a second physics engine."
     ),
     "helion_pei_pfus_chart": (
         "Equipartition drain vs. fusion gain: P_ei [H-9] (ion→electron heat exchange) "

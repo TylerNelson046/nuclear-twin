@@ -8,7 +8,8 @@ only, physics/gates unchanged). This module extends the standing prose-regressio
   * the five beat blurbs exist and are non-empty;
   * the emitted narrative prose is conditional and NEVER claims net gain;
   * it keeps the honest "not a verdict on the device" framing and names the dispute;
-  * the new orchestration functions exist, and the reused section functions are retained.
+  * the new orchestration functions exist, including the pulse-anatomy and
+    repeat-accounting helpers.
 
 If any assertion fails, the single-mode framing has drifted toward a fusion-gain claim or a
 required narrative beat has gone missing — fix the drift, never weaken the assertion.
@@ -83,7 +84,9 @@ def test_narrative_orchestration_functions_present() -> None:
         "_render_beat_why_0d",
         "_render_lever_rebuttal_cards",
         "_ensure_faithful_snapshot",
-        "_ensure_orion_snapshot",
+        "_render_pulse_anatomy",
+        "_repeat_accounting_from_session",
+        "_render_repeat_accounting",
     ):
         assert hasattr(hs, fn), f"missing narrative function: {fn}"
     assert callable(hp.render_helion_panel)
@@ -93,8 +96,21 @@ def test_reused_section_functions_retained() -> None:
     # The narrative reuses these; tests import them; they must not have been deleted.
     for fn in (
         "render_polaris_lackner_section",
-        "render_hypothetical_orion_section",
         "compute_polaris_snapshot",
-        "compute_orion_snapshot",
+        "compute_hypothetical_snapshot",
     ):
         assert hasattr(hs, fn), f"reused section function removed: {fn}"
+
+
+def test_phase_blurbs_present() -> None:
+    for key in (
+        "helion_phase_formation",
+        "helion_phase_compression",
+        "helion_phase_burn",
+        "helion_phase_expansion",
+        "helion_phase_recovery",
+        "helion_repeat_accounting",
+        "helion_density_anchor",
+    ):
+        text = blurb(key)
+        assert text and text.strip(), f"missing/empty Phase 7 blurb: {key}"

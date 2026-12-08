@@ -279,6 +279,18 @@ class HypotheticalSnapshot:
     parasitic_active: bool
 
 
+@dataclass(frozen=True)
+class RepeatPulseAccountingSnapshot:
+    """One-panel cadence + breeding accounting built from a single pulse."""
+
+    pulse: HypotheticalSnapshot
+    lifetime: Any
+    pulses_per_year: float
+    avg_recovered_power_W: float
+    avg_input_power_W: float
+    avg_net_power_W: float
+
+
 def _held_lever_overrides(
     *,
     ti_te_ratio: float,
@@ -1204,10 +1216,143 @@ def _ensure_orion_snapshot(
     return snap
 
 
+def _phase_blurb_key(phase_id: str) -> str:
+    return f"helion_phase_{phase_id}"
+
+
+def _render_pulse_anatomy(result: SinglePulseRunResult) -> None:
+    """Phase-stepper view of the existing pulse narration map."""
+    st.subheader("Pulse anatomy")
+    st.caption(
+        "Formation → Compression → Burn → Expansion → Recovery on the same pulse trace. "
+        "Each step highlights which [H-n] terms are live in that phase."
+    )
+    physical = [e for e in result.phase_events if not e.collapsed]
+    phase_map = {e.phase_id: e for e in physical}
+    sequence = (
+        ("formation", "Formation", None),
+        ("compression", "Compression", phase_map.get("compression")),
+        ("burn", "Burn", phase_map.get("burn")),
+        ("expansion", "Expansion", phase_map.get("expansion")),
+        ("recovery", "Recovery", None),
+    )
+    tabs = st.tabs([label for _, label, _ in sequence])
+    for tab, (phase_id, label, event) in zip(tabs, sequence):
+        with tab:
+            st.markdown(blurb(_phase_blurb_key(phase_id)))
+            if event is None:
+                if phase_id == "formation":
+                    formation = next((e for e in result.phase_events if e.phase_id == "formation"), None)
+                    if formation is not None:
+                        st.caption(formation.role)
+                else:
+                    recovery = next((e for e in result.phase_events if e.phase_id == "recovery"), None)
+                    if recovery is not None:
+                        st.caption(recovery.role)
+                continue
+            duration_us = 1.0e6 * (event.t_end_s - event.t_start_s)
+            st.caption(
+                f"{label} window: {event.t_start_s * 1.0e6:.1f}-{event.t_end_s * 1.0e6:.1f} µs "
+                f"({duration_us:.1f} µs)"
+            )
+            if event.active_equations:
+                st.markdown(
+                    "**Active terms:** " + ", ".join(event.active_equations)
+                )
+            if event.driver:
+                st.markdown(f"**Driver:** {event.driver}")
+            if event.role:
+                st.markdown(f"**What this phase is doing:** {event.role}")
+
+
+def _repeat_accounting_from_session(
+    base_params: SinglePulseParams,
+    *,
+    eta_circuit: float,
+) -> RepeatPulseAccountingSnapshot:
+    """Reuse the same pulse in one cadence + breeding accounting view."""
+    years = float(st.session_state.get("helion_repeat_years", 1.0))
+    levers = {
+        "eta_recover": float(st.session_state.get("helion_lever_eta_recover", cfg.ETA_RECOVER_DEFAULT)),
+        "eta_circuit": float(eta_circuit),
+        "f_rep": float(st.session_state.get("helion_lever_f_rep", cfg.F_REP_DEFAULT_HZ)),
+        "ti_te_ratio": float(st.session_state.get("helion_lever_ti_te", cfg.TI_TE_RATIO_FLOOR)),
+        "breeding_enabled": bool(st.session_state.get("helion_lever_breeding", cfg.BREEDING_ENABLED_DEFAULT)),
+    }
+    pulse = compute_hypothetical_snapshot(
+        base_params,
+        ti_te_ratio=levers["ti_te_ratio"],
+        eta_recover=levers["eta_recover"],
+        f_rep=levers["f_rep"],
+        parasitic_active=True,
+        eta_circuit=levers["eta_circuit"],
+    )
+    bundle = run_mode_c(
+        LifetimeParams(
+            pulse=base_params.model_copy(update={"n_points": 180}),
+            t_years=years,
+            f_rep=levers["f_rep"],
+            n_points=160,
+        ),
+        profile=EXPERIMENTAL,
+        lever_overrides=levers,
+    )
+    avg_recovered = (
+        pulse.gain.E_recov_comp + pulse.gain.E_recov_fus + pulse.gain.E_recov_circuit
+    ) * levers["f_rep"]
+    avg_input = pulse.gain.E_cap * levers["f_rep"] + pulse.gain.P_parasitic
+    return RepeatPulseAccountingSnapshot(
+        pulse=pulse,
+        lifetime=bundle.lifetime,
+        pulses_per_year=levers["f_rep"] * cfg.SECONDS_PER_YEAR,
+        avg_recovered_power_W=avg_recovered,
+        avg_input_power_W=avg_input,
+        avg_net_power_W=float(pulse.gain.P_avg_net_W),
+    )
+
+
+def _render_repeat_accounting(base_params: SinglePulseParams, *, eta_circuit: float) -> None:
+    """Single accounting panel replacing separate multi-pulse/lifetime UI stacks."""
+    st.subheader("Repeat this pulse")
+    st.caption(blurb("helion_repeat_accounting"))
+    snap = _repeat_accounting_from_session(base_params, eta_circuit=eta_circuit)
+    lifetime = snap.lifetime
+    final = lifetime.final_snapshot
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric(
+        "Pulses / year",
+        f"{snap.pulses_per_year:,.0f}",
+        help="Repetition rate multiplied by one calendar year.",
+    )
+    c2.metric(
+        "Average recovered power",
+        f"{snap.avg_recovered_power_W / 1.0e6:.2f} MW",
+        help="Recovered compression + circuit + charged-fusion energy, averaged at the chosen cadence.",
+    )
+    c3.metric(
+        "Average wall-plug net",
+        f"{snap.avg_net_power_W / 1.0e6:.2f} MW",
+        help="Whole-plant average power after capacitor recharge and parasitic loads.",
+    )
+    c4.metric(
+        "³He balance after horizon",
+        _fmt_sci(final.N_He3_bulk - cfg.HELION_BULK_N_HE3_0, 2),
+        help="Change in bulk helium-3 inventory over the selected repeat horizon.",
+    )
+    st.caption(
+        f"Current horizon: {lifetime.sim_years:.1f} yr. Fuel breeding is "
+        f"{'ON' if st.session_state.get('helion_lever_breeding', cfg.BREEDING_ENABLED_DEFAULT) else 'OFF'}."
+    )
+    _render_lifetime_trajectories(lifetime)
+
+
 def render_helion_narrative_sidebar() -> None:
-    """Light sidebar for the single-mode narrative — the three rebuttal levers, circuit
-    recovery, and a recompute button. Faithful/Orion snapshots auto-compute on load, so
-    the page renders fully without any click; the levers drive beat ④ live on rerun."""
+    """Light sidebar for the single-mode narrative.
+
+    The faithful pulse auto-computes on load, so the page renders fully without any
+    click; the beat-④ exploration controls drive the comparison and repeat-accounting
+    panels live on rerun.
+    """
     # One-time: seed the contested-ratio dial at its ceiling so the rebuttals demo opens
     # on the "IF the high ratio holds" case rather than the collapsed floor.
     if not st.session_state.get(_NARR_INIT_KEY):
@@ -1216,12 +1361,11 @@ def render_helion_narrative_sidebar() -> None:
 
     st.markdown("**Helion's rebuttal levers**")
     st.caption(
-        "Conditional (IF) inputs on the same engine — not model predictions. These three "
-        "levers drive the **lever cards and comparison charts in beat ④**, live. They do "
-        "not touch the faithful baseline in beats ①–③, and they do not touch the Orion "
-        "projection, which is pinned at their maxima by design. Each bound is Helion's "
-        "own published figure, so the demo can trend toward the net-energy line without "
-        "being able to fake crossing it."
+        "Conditional (IF) inputs on the same engine — not model predictions. These live "
+        "controls drive the **lever cards, comparison charts, and repeat-this-pulse "
+        "accounting in beat ④**. They do not touch the faithful baseline in beats ①–③. "
+        "Each bound is Helion's own published figure, so the demo can trend toward the "
+        "net-energy line without being able to fake crossing it."
     )
     st.slider(
         "Direct conversion efficiency",
@@ -1246,11 +1390,25 @@ def render_helion_narrative_sidebar() -> None:
         key="helion_lever_f_rep", step=0.1,
         help="L2 (S7/S8). Raises AVERAGE power only — per-pulse Q_eng is invariant under it.",
     )
+    st.checkbox(
+        "Enable fuel breeding",
+        key="helion_lever_breeding",
+        help="L4 [H-14]. Turns long-scale ³He / tritium breeding bookkeeping on or off in "
+             "the repeat-this-pulse accounting panel.",
+    )
+    st.slider(
+        "Repeat horizon [yr]",
+        min_value=float(cfg.HELION_LIFETIME_YEARS_MIN),
+        max_value=5.0,
+        key="helion_repeat_years",
+        step=0.5,
+        help="How long to repeat the current pulse in the accounting view.",
+    )
     # Slider label carries the plain-language name — no duplicate heading.
     _render_eta_circuit_slider()
     st.caption(
-        "Feeds the faithful and Orion demonstration runs; changing the slider "
-        "recomputes them automatically."
+        "Feeds the faithful pulse accounting and the repeat-this-pulse panel; changing "
+        "the slider recomputes them automatically."
     )
 
 
@@ -1258,6 +1416,8 @@ def _render_beat_tech(faithful: PolarisSnapshot) -> None:
     st.header("① How the Helion FRC works")
     st.markdown(blurb("helion_beat_tech"))
     _render_trajectory_plots(faithful.result)
+    st.divider()
+    _render_pulse_anatomy(faithful.result)
 
 
 def _render_beat_critique(faithful: PolarisSnapshot) -> None:
@@ -1328,9 +1488,7 @@ def _render_lever_rebuttal_cards() -> None:
                 )
 
 
-def _render_beat_rebuttals(
-    orion: HypotheticalSnapshot, base_params: SinglePulseParams,
-) -> None:
+def _render_beat_rebuttals(base_params: SinglePulseParams, *, eta_circuit: float) -> None:
     st.header("④ Helion's rebuttals, modeled")
     st.markdown(blurb("helion_beat_rebuttals"))
     # The "every lever is a conditional IF" contract governs the levers below, so it is
@@ -1341,31 +1499,7 @@ def _render_beat_rebuttals(
     _render_recovery_approach_curve(base_params)
     _render_exploration_lever_charts(base_params)
     st.divider()
-
-    st.subheader("Even at power-plant scale — the Orion projection")
-    st.markdown(ORION_SECTION_DISCLAIMER)
-    # This run is pinned at the levers' ceilings (see _ensure_orion_snapshot), so the
-    # reader must know it is already the best case — otherwise the low Q_eng below reads
-    # as a pessimistic setting rather than the favourable one it is.
-    st.caption(
-        f"**Already the favourable case.** This run is pinned at Helion's own stated "
-        f"maxima — recovery at {cfg.ETA_RECOVER_CEILING:.2f} and T_i/T_e held at "
-        f"{cfg.TI_TE_RATIO_CEILING:.0f} — so it does not follow the three rebuttal "
-        f"levers; every assumption here is already set in Helion's favour. The result is "
-        f"reported as-is."
-    )
-    _render_section_kpi_block(
-        orion.result, orion.diag, dual_gain=orion.gain, key_prefix="orion",
-    )
-    # Orion's device numbers are estimates/inferences, not Helion-published figures, and
-    # the disclaimer saying so must travel with the KPIs it qualifies (HelionTwoModeSpec
-    # §3.5 / Orion item 3). It was defined and regression-tested but never rendered.
-    st.caption(ORION_ESTIMATED_CONSTANTS_DISCLAIMER)
-    st.caption(ORION_TIMELINE_DISCLAIMER)
-    with st.expander(
-        "Why a bigger machine lands *further* from net energy — the honest finding"
-    ):
-        st.markdown(ORION_HONEST_FINDING_MD)
+    _render_repeat_accounting(base_params, eta_circuit=eta_circuit)
 
 
 def _render_beat_why_0d() -> None:
@@ -1408,7 +1542,6 @@ def render_helion_narrative() -> None:
         st.session_state.get("helion_lever_eta_circuit", cfg.ETA_CIRCUIT_DEFAULT)
     )
     faithful = _ensure_faithful_snapshot(params, eta_circuit=eta_circuit)
-    orion = _ensure_orion_snapshot(params, eta_circuit=eta_circuit)
 
     st.markdown(blurb("helion_intro"))
     _render_reading_map()
@@ -1419,6 +1552,6 @@ def render_helion_narrative() -> None:
     st.divider()
     _render_beat_0d_demo(faithful)
     st.divider()
-    _render_beat_rebuttals(orion, params)
+    _render_beat_rebuttals(params, eta_circuit=eta_circuit)
     st.divider()
     _render_beat_why_0d()

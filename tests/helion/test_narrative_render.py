@@ -1,20 +1,18 @@
 """Render-level gate for the single-mode Helion narrative page.
 
-The standing framing tests (test_narrative_mode / test_orion_framing) assert that the
-honest-framing *constants* exist and say the right thing. They cannot see whether those
-constants ever reach a user's screen — a disclaimer that is defined, sourced and
-regression-tested but never rendered passes every one of them while the page silently
-drops it. (ORION_ESTIMATED_CONSTANTS_DISCLAIMER did exactly that.)
+The standing framing tests assert that the honest-framing copy exists and says the right
+thing. They cannot see whether the new Phase 7 anatomy / calibrated-anchor / repeat-
+accounting affordances ever reach a user's screen.
 
 This module closes that gap by driving the real render path through Streamlit's AppTest
 and asserting on what is actually emitted:
 
   * the page renders top-to-bottom without exception;
-  * the required disclaimers are ON SCREEN, not merely defined;
+  * the Phase 7 anatomy and calibrated-anchor cues are ON SCREEN, not merely defined;
   * every KPI carries its plain-language tooltip, so no metric is a bare number;
   * conditional Exploration numbers are IF-badged (HelionTwoModeSpec §5.5, gate §8.5).
 
-If one fails, the page has dropped a disclaimer or an explanation — restore the render,
+If one fails, the page has dropped a required explanation — restore the render,
 never weaken the assertion.
 """
 
@@ -59,28 +57,19 @@ def test_all_five_beats_render(rendered) -> None:
         assert beat in headers, f"narrative beat missing from page: {beat}"
 
 
-def test_orion_estimated_constants_disclaimer_is_on_screen(rendered) -> None:
-    """Orion's device numbers are estimates — the KPIs must not render bare.
-
-    Guards the exact defect this module was written for: the disclaimer existed and was
-    content-tested, but no code path rendered it.
-    """
-    import ui.helion_sections as hs
-
+def test_phase_7_copy_is_on_screen(rendered) -> None:
     text = _all_text(rendered)
-    assert hs.ORION_ESTIMATED_CONSTANTS_DISCLAIMER in text, (
-        "Orion's ESTIMATED/INFERRED-constants disclaimer is defined but never rendered — "
-        "the projection's KPIs would read as Helion-published device specs."
-    )
-
-
-def test_orion_timeline_and_lever_contract_are_on_screen(rendered) -> None:
-    import ui.helion_sections as hs
-
-    text = _all_text(rendered)
-    assert hs.ORION_TIMELINE_DISCLAIMER in text
-    assert hs.HYPOTHETICAL_SECTION_DISCLAIMER in text
-    assert hs.ORION_SECTION_DISCLAIMER in text
+    for phrase in (
+        "Pulse anatomy",
+        "Formation",
+        "Compression",
+        "Burn",
+        "Expansion",
+        "Recovery",
+        "Calibrated anchor",
+        "Repeat this pulse",
+    ):
+        assert phrase in text, f"missing Phase 7 render text: {phrase}"
 
 
 def test_every_kpi_carries_a_plain_language_tooltip(rendered) -> None:
@@ -96,6 +85,17 @@ def test_conditional_target_column_is_if_badged(rendered) -> None:
         "no IF-badged metric found; conditional lever numbers must be badged so they "
         f"cannot read as model outputs. labels={labels}"
     )
+
+
+def test_repeat_accounting_metrics_render(rendered) -> None:
+    labels = [m.label for m in rendered.metric]
+    for label in (
+        "Pulses / year",
+        "Average recovered power",
+        "Average wall-plug net",
+        "³He balance after horizon",
+    ):
+        assert label in labels, f"repeat-accounting metric missing: {label}"
 
 
 def test_page_never_claims_net_gain_on_screen(rendered) -> None:

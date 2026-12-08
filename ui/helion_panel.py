@@ -895,6 +895,8 @@ def render_helion_pulse_kpis(diag: BurnPeakDiagnostics, *, hide_q_eng_headline: 
                         _format_metric_value(val, unit),
                         help=blurb(blurb_key) or None,
                     )
+            if "n_e" in section_keys:
+                st.caption(blurb("helion_density_anchor"))
 
 
 def render_helion_run_kpis(
