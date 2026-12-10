@@ -14,7 +14,7 @@ This is a **Streamlit multi-reactor digital twin / teaching simulator** with fou
 - **Tokamak** — Magnetic-confinement fusion (`TokamakSpec.md`, `[T-n]`) — `physics/tokamak/`
 - **Helion FRC** — D–He3 field-reversed configuration (`FaithfulHelionSpec.md` `[H-n]`; UI/fidelity in `HelionTwoModeSpec.md`) — canonical physics in `physics/helion/`
 
-Active product campaign: **`Refinement.md`** (teaching-first excision/repair). Where process/scope conflict, `Refinement.md` wins for the campaign; the physics invariants below remain binding unless a refinement phase explicitly directs otherwise.
+Active product campaign: **`NewAdditions.md`** (R-series post-refinement repair). Completed excision/repair: **`Refinement.md`** (Phases 0–7 tagged). Where process/scope conflict, `NewAdditions.md` wins for the active campaign; the physics invariants below remain binding unless a phase explicitly directs otherwise.
 
 > **Helion:** Canonical core is **`physics/helion/`** per **`FaithfulHelionSpec.md`**. UI fidelity (Faithful vs Exploration, levers) is **`HelionTwoModeSpec.md`**. Legacy **`helion/`** was excised in Phase 1. Cite `[H-n]` in every `physics/helion/` docstring.
 
@@ -24,7 +24,7 @@ Active product campaign: **`Refinement.md`** (teaching-first excision/repair). W
 
 Before writing any code, in any session, you must:
 
-1. **Check `Refinement.md`** if the campaign is active — which phase/gate you are in; do not start the next phase without approval
+1. **Check `NewAdditions.md`** for the active R-series phase/gate; do not start the next phase without approval. (`Refinement.md` is historical for Phases 0–7.)
 2. **Read the governing spec** — `SPEC.md` (PWR), `MSRSpec.md` (MSR), `TokamakSpec.md` (Tokamak), or `FaithfulHelionSpec.md` + `HelionTwoModeSpec.md` (Helion) — at least the relevant sections
 3. **Identify the exact equation labels** you will implement (e.g., `I.1.1a`, `[M-n]`, `[T-n]`, `[H-6]`)
 4. **Do not invent equations** — if a physical relationship is not in the spec, flag it and ask before implementing
@@ -54,11 +54,12 @@ Repo root **is** the package root (no `nuclear_twin/` subdirectory). See also `d
 
 ```
 NUCLEARTWIN/   # = repo root
-├── app.py                 # Streamlit entry — routes four twins + Compare (slim in Refinement Phase 4)
+├── app.py                 # Streamlit entry (~39 lines) — page config + route dispatch only
 ├── config.py              # Constants vault (re-exports physics/constants + calibrations)
 ├── conftest.py            # pytest + AppTest APP_PATH harness
 ├── requirements.txt / pyproject.toml
-├── Refinement.md          # Active teaching-first refinement brief
+├── NewAdditions.md        # Active R-series repair brief
+├── Refinement.md          # Completed Phases 0–7 excision/repair brief
 ├── SPEC.md, MSRSpec.md, TokamakSpec.md, FaithfulHelionSpec.md, HelionTwoModeSpec.md
 │
 ├── physics/

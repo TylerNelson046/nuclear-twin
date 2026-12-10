@@ -1,8 +1,8 @@
 # NUCLEARTWIN — Project State Document
 
-**Purpose:** Authoritative snapshot of the repository as it exists today. Pair with physics specs (`SPEC.md`, `FaithfulHelionSpec.md`, `MSRSpec.md`, `TokamakSpec.md`, `HelionTwoModeSpec.md`) and implementation rules (`CLAUDE.md`). Active refinement campaign: **`Refinement.md`**.
+**Purpose:** Authoritative snapshot of the repository as it exists today. Pair with physics specs (`SPEC.md`, `FaithfulHelionSpec.md`, `MSRSpec.md`, `TokamakSpec.md`, `HelionTwoModeSpec.md`) and implementation rules (`CLAUDE.md`).
 
-**Last updated:** 2026-12-08 (Phase 6.4 — lifetime cut from all families, Tyler ruling)
+**Last updated:** 2026-12-10 (Phase R0 — post–Phase 7 hygiene; active campaign `NewAdditions.md`)
 
 ---
 
@@ -15,12 +15,14 @@ NUCLEARTWIN is a **Streamlit multi-reactor digital twin / teaching simulator** w
 | **PWR** | `SPEC.md` (Eqs `I.x`) | `models/pwr/` + `solvers/short_scale.py` (ODE only) | `ui/transient.py` via `app.py` | Live: Transient only (Lifetime excised Phase 3) |
 | **MSR** | `MSRSpec.md` (`[M-n]`) | `physics/msr/` + `solvers/msr_short.py` | `ui/msr_dashboard.py` | Live: Transient only (Lifetime excised Phase 6.4) |
 | **Tokamak** | `TokamakSpec.md` (`[T-n]`) | `physics/tokamak/` + `solvers/tokamak_short.py` | `ui/tokamak_dashboard.py` | Live: Discharge only (Lifetime excised Phase 6.4) |
-| **Helion FRC** | `FaithfulHelionSpec.md` (`[H-n]`) + `HelionTwoModeSpec.md` | **Canonical:** `physics/helion/` | `ui/helion_panel.py` | Live: Faithful/Exploration UI |
+| **Helion FRC** | `FaithfulHelionSpec.md` (`[H-n]`) + `HelionTwoModeSpec.md` | **Canonical:** `physics/helion/` | `ui/helion_panel.py` | Live: Faithful/Exploration; pulse anatomy + repeat-pulse accounting (Phase 7) |
 | **Compare** | — | Aggregates each family's models | `ui/reactor_comparison.py` | Live |
 
 **Stack:** Python 3.10+, Streamlit **1.57.x** (pinned), SciPy `solve_ivp(method='Radau', rtol=1e-6, atol=1e-9)`, NumPy **≥2** (`np.trapezoid`), Plotly, pandas, pydantic, h5py. See `requirements.txt` / `pyproject.toml`. **SQLAlchemy is not used** and is not a dependency.
 
-**Active campaign:** `Refinement.md` — teaching-first excision/repair (not a rewrite). Physics cores stay; dead mass, dual PWR paths, and PWR lifetime apparatus are phased for removal. Phases 8–9 are gated and must not start without Tyler's explicit go.
+**Campaigns:**
+- **`Refinement.md`** — Phases 0–7 complete (tags `pre-refine` … `phase-7`). Phases 8–9 remain gated.
+- **`NewAdditions.md`** — active R-series repair campaign (Step 0 / R1–R6). Phase 8 (Live Plant) stays gated on Tyler's separate go after R1–R5.
 
 ---
 
@@ -28,7 +30,8 @@ NUCLEARTWIN is a **Streamlit multi-reactor digital twin / teaching simulator** w
 
 | File | Role |
 |------|------|
-| **`Refinement.md`** | Active implementation brief (phased excision/repair). Supersedes process/scope where it conflicts with older docs. |
+| **`NewAdditions.md`** | Active R-series implementation brief (post-refinement repair). |
+| **`Refinement.md`** | Completed teaching-first excision/repair brief (Phases 0–7). |
 | **`SPEC.md`** | PWR physics equations |
 | **`FaithfulHelionSpec.md`** | Helion `[H-n]` physics |
 | **`HelionTwoModeSpec.md`** | Helion Faithful vs Exploration UI / levers |
@@ -46,10 +49,11 @@ Repo root **is** the package root (there is no `nuclear_twin/` subdirectory).
 
 ```
 NUCLEARTWIN/
-├── app.py                      # Streamlit entry (~689 lines) — chooser + sidebar + routes
+├── app.py                      # Streamlit entry (~39 lines) — page config + route dispatch only
 ├── config.py                   # Re-exports physics/constants + solver layout + calibrations
 ├── conftest.py                 # pytest + AppTest harness (APP_PATH → repo-root app.py)
 ├── requirements.txt / pyproject.toml
+├── NewAdditions.md             # Active R-series brief
 ├── Refinement.md, SPEC.md, FaithfulHelionSpec.md, HelionTwoModeSpec.md,
 │   MSRSpec.md, TokamakSpec.md, CLAUDE.md, cursorrules.md
 │
@@ -69,25 +73,32 @@ NUCLEARTWIN/
 ├── scenarios/library.py        # Transient scenario library
 │
 ├── ui/                         # Active dashboard (homepage, four twins, Compare, charts)
-├── helion_modes.py / helion_params.py / helion_presets.py
+│   ├── app_sections.py         # Sidebar / session defaults / family routers (Phase 4)
+│   ├── helion_panel.py         # Helion Faithful/Exploration + pulse anatomy / repeat accounting
+│   └── helion_*.py             # Helion UI helpers (gap, ghost, lever cards, sweeps, …)
+├── helion_modes.py / helion_params.py / helion_presets.py   # root fidelity/params (R4 will relocate)
 ├── sim_runner.py
 ├── docs/
 └── tests/
 # Excised Phase 1: _archive/, legacy helion/, root sweep scripts
 # Excised Phase 3: PWR long_scale, burnup/refueling/materials, events/, ui/lifetime.py, …
 # Excised Phase 6.4: solvers/msr_long.py, solvers/tokamak_long.py; MSR/Tokamak lifetime UI; Compare lifetime-energy row
+# Phase 7: Helion UI collapsed to Faithful/Exploration + pulse anatomy + one repeat-pulse panel
 ```
 
 **There is no `physics/pwr/` directory.** Spec-aligned PWR lives in `models/pwr/` + `solvers/short_scale.py`. Display helpers: `physics/reactivity.py`, `physics/thermal_hydraulics.py`.
+
+**Entry point:** `app.py` is entry-only (~39 lines). Sidebar, slider-reset bookkeeping, and reactor routing live in `ui/app_sections.py` (Phase 4).
 
 ---
 
 ## 4. Critical architectural facts
 
 1. **PWR ODE single path (Phase 2).** Transient KPIs / ledger from `solvers/short_scale` + `models/pwr`.
-2. **No plant-lifetime surface on any family (Phases 3 & 6.4).** PWR/MSR/Tokamak are short-scale / discharge teaching views only. Long-scale solvers `long_scale` / `msr_long` / `tokamak_long` deleted. Compare no longer shows electricity-over-design-life. (Helion Mode C pulse-accounting lifetime in `physics/helion/` is separate — Phase 7 scope.)
-3. **One Helion physics tree.** Canonical: `physics/helion/` (legacy `helion/` excised in Phase 1).
-4. **Four UI families share `app.py`.**
+2. **No plant-lifetime surface on any family (Phases 3 & 6.4).** PWR/MSR/Tokamak are short-scale / discharge teaching views only. Long-scale solvers `long_scale` / `msr_long` / `tokamak_long` deleted. Compare no longer shows electricity-over-design-life.
+3. **One Helion physics tree.** Canonical: `physics/helion/` (legacy `helion/` excised in Phase 1). Phase 7 keeps that core untouched; UI surfaces pulse anatomy (`PHYSICAL_PHASE_TERMS`) and one "repeat this pulse" accounting view. Density scale carries a calibrated-anchor disclosure (`profile_density`).
+4. **Four UI families share `app.py` → `ui/app_sections.py`.**
+5. **UI never owns physics.** No `solve_ivp` under `ui/` (Phase 4).
 
 ---
 
@@ -107,13 +118,13 @@ NUCLEARTWIN/
 
 ---
 
-## 6. Helion
+## 6. Helion (post–Phase 7)
 
 | Layer | Location | Notes |
 |-------|----------|-------|
-| Canonical physics | `physics/helion/` | `[H-n]` citations; KPI baseline fixture in `tests/helion/fixtures/` |
-| Fidelity / modes | `helion_modes.py`, `HelionTwoModeSpec.md` | Code still uses POLARIS/EXPERIMENTAL keys in places |
-| Live UI | `ui/helion_panel.py`, `ui/helion_sections.py` | Honesty triad (dispute / ghost / gap) |
+| Canonical physics | `physics/helion/` | `[H-n]` citations; KPI baseline fixture in `tests/helion/fixtures/` — **untouched in Phase 7** |
+| Fidelity / modes | `helion_modes.py`, `HelionTwoModeSpec.md` | Live UI names: Faithful / Exploration (aliases over POLARIS / EXPERIMENTAL keys). Orion size-interpretation stack still present in code — targeted for R4 deletion |
+| Live UI | `ui/helion_panel.py`, `ui/helion_sections.py` | Honesty triad (dispute / ghost / gap); pulse-anatomy stepper; one repeat-pulse accounting panel |
 | Legacy | ~~`helion/`~~ | **Excised in Phase 1** — display limits live in `config.py` |
 
 Finding (not a bug): 0D does not sustain load-bearing T_i/T_e at burn density — Lackner-side reproduction. See `FaithfulHelionSpec.md` §3.4 / equipartition docstrings. Do not “fix” by altering [H-9] or closures.
@@ -137,21 +148,20 @@ pytest tests/ -q                         # AppTest resolves app.py via conftest.
 
 - Physics suites (`models/`, `physics/helion/`, `physics/msr/`, `physics/tokamak/`, `tests/validation/`) are the gate for “do not change physics.”
 - UI/render layer uses Streamlit `AppTest` through `conftest.make_app_test()` so `app.py` is always the repo-root file (Streamlit resolves relative paths against the calling test file otherwise).
-- **Phase 0 baseline (2026-12-06, streamlit 1.57.0 / numpy 2.4.6):**  
-  `1528 passed, 3 xfailed, 1 xpassed, 0 failed` (`pytest tests/ -q`, ~196 s).
+- **Phase 7 / R0 baseline (2026-12-10):** suite expectation after correcting the stale Helion ledger XPASS marker: **~1120 passed, 3 xfailed, 0 xpassed, 0 failed** (exact count recorded in the phase-r0 gate report). Remaining xfails are intentional: full-pulse ledger compress→expand accounting, and two Trenta compress→hold plateau envelope checks.
 
 ---
 
-## 9. Agent guidance under Refinement.md
+## 9. Agent guidance
 
-1. **One phase at a time**; stop at gates; wait for Tyler.
-2. **Physics frozen** unless a phase explicitly directs a change.
-3. **Never delete/weaken tests** to green the suite; update expectations only when behaviour legitimately changed under a phase instruction.
-4. **No new reactor families / modes / lifetime features** outside Phases 8–9 (gated).
-5. Where this file or `CLAUDE.md` still describe lifetime apparatus or dual paths, treat them as **inventory of what exists**, while `Refinement.md` defines **what to change next**.
+1. **One phase at a time** under `NewAdditions.md`; stop at gates; wait for Tyler.
+2. **Physics frozen** unless a phase explicitly directs a change (R2.1 decay-heat unification requires an approved diff first).
+3. **Never delete/weaken tests** to green the suite; update expectations only when behaviour legitimately changed under a phase instruction. Physics tests may not be edited to make a physics change pass.
+4. **No new reactor families / modes / lifetime features.** Phase 8 (Live Plant) and Phase 9 (Helion 1D) stay gated.
+5. **Branch story:** workshop on `production`; fast-forward `main` to `production` at each approved phase gate. Tyler sets GitHub default branch to `main` in repo settings.
 
 ---
 
 ## 10. Document maintenance
 
-Update when: entry point / family set changes; Phase tags land; env pins change; dual-path or Helion excision completes; test baseline counts shift materially.
+Update when: entry point / family set changes; Phase / R-series tags land; env pins change; structure or suite counts shift materially; active brief changes (`Refinement.md` → `NewAdditions.md`).

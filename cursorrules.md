@@ -5,14 +5,14 @@
 ## MANDATORY: Read Before Every Coding Session
 
 Before touching any code, read:
-1. `Refinement.md` — if the teaching-first campaign is active (phase gates, excision order)
+1. `NewAdditions.md` — active R-series repair campaign (phase gates); `Refinement.md` is historical (Phases 0–7)
 2. The governing physics spec for the family you touch: `SPEC.md` (PWR), `MSRSpec.md` (MSR), `TokamakSpec.md` (Tokamak), `FaithfulHelionSpec.md` + `HelionTwoModeSpec.md` (Helion)
 3. `CLAUDE.md` — Implementation rules, structure, standards (this file mirrors it)
 4. `docs/PROJECT_STATE.md` — live tree inventory
 
 If you have not read those files, do not write code.
 
-> **Helion rewrite:** All **new** Helion physics lives in **`physics/helion/`** (not `helion/physics/` or anywhere inside the legacy `helion/` package). The legacy `helion/` package is **frozen** — do not add files, do not modify existing files.
+> **Helion:** Canonical physics lives in **`physics/helion/`**. Legacy `helion/` was excised in Phase 1 — do not recreate it.
 
 ---
 
@@ -24,7 +24,7 @@ Streamlit multi-reactor digital twin / teaching simulator (four families):
 - Tokamak (`TokamakSpec.md`) — `physics/tokamak/`
 - Helion FRC (`FaithfulHelionSpec.md` + `HelionTwoModeSpec.md`) — `physics/helion/`
 
-Active campaign: **`Refinement.md`** (teaching-first excision/repair). Process/scope conflicts → Refinement wins; physics invariants below remain binding unless a phase directs otherwise.
+Active campaign: **`NewAdditions.md`** (R-series repair). Process/scope conflicts → NewAdditions wins; physics invariants below remain binding unless a phase directs otherwise. `Refinement.md` documents completed Phases 0–7.
 
 ---
 
@@ -46,10 +46,11 @@ Repo root is the package root (no `nuclear_twin/` subdirectory). Full inventory:
 
 ```
 NUCLEARTWIN/
-├── app.py                 # Entry — four twins + Compare (slim in Refinement Phase 4)
+├── app.py                 # Entry (~39 lines) — page config + route dispatch only
 ├── config.py              # Constants vault
 ├── conftest.py            # AppTest APP_PATH harness
-├── Refinement.md          # Active refinement brief
+├── NewAdditions.md        # Active R-series brief
+├── Refinement.md          # Completed Phases 0–7 brief
 ├── SPEC.md, MSRSpec.md, TokamakSpec.md, FaithfulHelionSpec.md, HelionTwoModeSpec.md
 ├── physics/
 │   ├── constants.py, reactivity.py, thermal_hydraulics.py, transient.py
