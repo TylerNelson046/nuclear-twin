@@ -83,10 +83,6 @@ BLURBS: dict[str, str] = {
     "tok_eta_electric": (
         "Power-cycle efficiency for turning heat into electricity."
     ),
-    "tok_view_lifetime": (
-        "Plant-life view: neutron damage to the wall and magnets, and whether the "
-        "blanket makes enough tritium to keep itself fueled."
-    ),
     "tok_paux": (
         "External heating you put into the plasma (beams or radio waves). More heating "
         "raises temperature and fusion power, but also counts against the gain Q — "
@@ -131,15 +127,6 @@ BLURBS: dict[str, str] = {
         "this is a DERIVED result, not a knob: capacity factor = availability × the "
         "flat-top duty [T-16], the same way the PWR and MSR tabs derive it."
     ),
-    "tok_lt_kpi_capacity_factor": (
-        "Energy actually delivered ÷ (rated power × time). It is derived, not set: "
-        "capacity factor = availability × flat-top duty × load factor [T-16], where "
-        "the load factor is the chosen flat-top's fusion power over the machine's "
-        "rated design. So it moves when you change the discharge (density, heating, "
-        "confinement) and with plant year (replacement outages) — but it cannot exceed "
-        "the duty ceiling. The shortfall is the pulsed duty cycle plus any below-rated "
-        "flat-top, not lost availability."
-    ),
     "tok_availability_chart": (
         "Two different questions. Availability is what the plant COULD run "
         "(100% minus first-wall replacement outages). Capacity is what it DID run = "
@@ -151,36 +138,9 @@ BLURBS: dict[str, str] = {
         "Where this operating point sits right now: fusion power, gain, and how "
         "close you are to the disruption limits."
     ),
-    "tok_lifetime_kpi_strip": (
-        "Tokamak lifetime snapshot at the selected year: fusion power, plant energy "
-        "gain, capacity factor, wall neutron load, first-wall damage, and tritium breeding."
-    ),
-    "tok_lifetime_summary": (
-        "The projected life story in one row: electricity delivered so far, years "
-        "left in the design horizon, tritium burned, and CO₂ avoided."
-    ),
     "tok_chart_mode": (
         "Three ways to read the plant's life: what the neutrons destroy, whether the "
         "fuel cycle closes, and what comes out of the generator."
-    ),
-    "tok_lt_flat_top": (
-        "The discharge the plant is assumed to hold for its whole life. Change it and "
-        "the entire projection is re-run — more fusion power means more electricity "
-        "and faster neutron damage."
-    ),
-    "tok_lt_paux": (
-        "Heating injected into the plasma, held for plant life. Raises fusion power, "
-        "but the heating system draws this power back off the grid — which is what "
-        "the engineering gain measures."
-    ),
-    "tok_lt_fg": (
-        "Plasma density held for plant life, as a share of the ceiling. Fusion power "
-        "climbs with density squared, so this is the strongest lever on both output "
-        "and wall damage."
-    ),
-    "tok_lt_h98": (
-        "How well the plasma holds its heat, as a multiple of the standard design "
-        "value. Better confinement means more fusion power for the same heating."
     ),
     "tok_popcon_section": (
         "A map of density versus temperature showing where the machine can run and "
@@ -322,20 +282,6 @@ BLURBS: dict[str, str] = {
         "capacity factor. A running total, not a plant trip condition."
     ),
     # Tokamak lifetime KPI hover tips
-    "tok_lt_kpi_electric": (
-        "Gross electricity the sustained discharge would make at your chosen "
-        "efficiency. Neither ITER nor SPARC generates any — this is an assumption "
-        "about a power plant that does not exist yet."
-    ),
-    "tok_lt_kpi_qeng": (
-        "Electricity out divided by the electricity the heating system draws back in. "
-        "This is the number that decides whether a fusion plant is worth building — "
-        "and it is a much harder test than fusion gain Q."
-    ),
-    "tok_lifetime_energy": (
-        "Electricity delivered through the selected year, and how far that is toward "
-        "the plant's projected lifetime output at this discharge."
-    ),
     "tok_life_remaining": (
         "Years left in the plant's design life. Hypothetical: a fusion power station "
         "has never been licensed, so there is no real operating licence behind this."
@@ -361,13 +307,7 @@ BLURBS: dict[str, str] = {
     "helion_train_duration": "Wall-clock time to fire every pulse at the selected repetition rate.",
     "helion_train_cap_cycles": "Capacitor charge/discharge cycles consumed by the train.",
     "helion_train_cap_life": "Fraction of rated capacitor lifetime used by this run.",
-    "helion_lifetime_duration": "Simulated core age for the lifetime integration.",
-    "helion_lifetime_limiter": "Component that caps how long the core can keep operating.",
-    "helion_plant_year": (
-        "Core age in years. Moves lifetime KPIs along the 1-year baseline."
-    ),
     "helion_pulse_kpi_strip": "Per-pulse KPIs from the short-scale integration.",
-    "helion_lifetime_kpi_strip": "Long-scale KPIs interpolated at the selected core age.",
     "helion_peak_t": "Peak ion temperature reached during the pulse [keV].",
     "helion_q_eng": "Engineering Q = fusion energy out / heating energy in (legacy metric).",
     "helion_q_wp": "Wall-plug Q = net electrical out / gross heating in (HELIONREDESIGN Stage 2 headline KPI).",
@@ -388,9 +328,6 @@ BLURBS: dict[str, str] = {
     ),
     "helion_chart_trajectory": (
         "Compression field, plasma temperatures, and fusion heating through the pulse."
-    ),
-    "helion_chart_lifetime": (
-        "Bulk fuel inventories, neutron yield, tritium production, and capacitor usage over core life."
     ),
     "helion_kpi_t_i": (
         "Average ion temperature when fusion power peaks. Hotter ions drive more D–He³ reactions."
@@ -564,11 +501,6 @@ BLURBS: dict[str, str] = {
         "Recovery: after the pulse, the accounting question is how much capacitor energy can be "
         "re-used before the next shot versus how much must be bought back from the wall plug."
     ),
-    "helion_repeat_accounting": (
-        "Repeat-this-pulse accounting: hold this exact pulse shape fixed, repeat it at the "
-        "chosen cadence, and reuse the long-scale breeding equations only for inventory drift. "
-        "This is one accounting view, not a second physics engine."
-    ),
     "helion_pei_pfus_chart": (
         "Equipartition drain vs. fusion gain: P_ei [H-9] (ion→electron heat exchange) "
         "against P_fus [H-13] (fusion heating). When P_ei rivals or exceeds P_fus, "
@@ -647,10 +579,6 @@ BLURBS: dict[str, str] = {
     "helion_wall_dpa": "First-wall displacement-per-atom accumulated to this core age.",
     "view_transient": (
         "Short-term view: steady KPIs from your sliders, plus an optional 300 s kinetics run."
-    ),
-    "view_lifetime": (
-        "Long-term view: scrub plant age on the 60-year baseline. Uses the same operating "
-        "sliders as Transient; KPIs load when |ρ| ≤ 50 pcm at sustainable power."
     ),
     "power_pct": (
         "Reactor thermal power as % of rated. Higher power raises temperatures, "
@@ -891,13 +819,9 @@ BLURBS: dict[str, str] = {
 
     # ── Lifetime tab — KPIs ─────────────────────────────────────────────────
     "cycle_kpi": "Which fuel cycle the plant is in at the selected year.",
-    "burnup_kpi": "Average fuel burnup — how much energy has been extracted from the fuel.",
     "boron_kpi": "Boron concentration at this plant age (letdown as burnup increases).",
     "cycle_cf": (
         "Capacity factor for the current cycle only — average power since this cycle started."
-    ),
-    "lifetime_cf": (
-        "Average capacity factor since plant startup through the selected year."
     ),
     "eta_sg": (
         "Steam-generator lumped factor η_SG in Eq I.2.5 — one component of overall cycle "
@@ -907,66 +831,13 @@ BLURBS: dict[str, str] = {
         "Overall Rankine η_actual = η_Carnot × η_turbine × η_generator × η_SG × flow correction. "
         "Bar axis spans to the Carnot ceiling (~45 %), not the η_SG component alone."
     ),
-    "lifetime_kpi_strip": (
-        "Long-scale state at the selected plant year, plus operating KPIs from sidebar sliders. "
-        "Blocked unless power, boron, and rods form a steady critical state (|ρ| ≤ 50 pcm)."
-    ),
 
     # ── Lifetime tab — charts (one blurb key per individual chart) ───────────
     "chart_mode": (
         "Pick a plant-life story to explore: fuel & boron, one cycle, availability, "
         "or long-term aging."
     ),
-    "lt_boron_lifetime": (
-        "Dissolved boron is slowly removed as fuel burns so the reactor stays critical. "
-        "Cycle 1 starts highest (~1750 ppm) because the first core is all fresh fuel; "
-        "later reloads step down toward ~1200 ppm. Grey bands are refueling outages — "
-        "boron resets after the day-22 fuel shuffle."
-    ),
-    "lt_burnup_lifetime": (
-        "Solid curve = fuel energy extracted this cycle (resets at each reload). "
-        "Dotted curve = lifetime core-average burnup after 1/3-core batch mixing. "
-        "Dashed line = cycle-end burnup target."
-    ),
-    "lt_sc_boron": (
-        "Dissolved boron starts high at cycle begin and is letdown toward ~0 ppm as "
-        "fuel burns — chemistry control that offsets excess reactivity."
-    ),
-    "lt_sc_burnup": (
-        "Fuel energy (burnup) climbs from zero at cycle start toward the cycle-end "
-        "target. Full-power days track how long the plant has been producing at rated power."
-    ),
-    "lt_sc_poisons": (
-        "Steady xenon-135 and samarium-149 poison strength while the plant is online. "
-        "Negative pcm means these fission products hold the chain reaction back."
-    ),
-    "lt_sc_power": (
-        "Plant power over calendar time in this cycle — near 100 % while online, then "
-        "down for the ~30-day refueling outage."
-    ),
-    "lt_sc_startup": (
-        "First 10 full-power days after startup: xenon builds through the iodine pit, "
-        "then settles to equilibrium. Samarium also rises toward its steady level."
-    ),
     "cycle_select": "Which fuel cycle to inspect in detail.",
-    "capacity_factor_chart": (
-        "Each year's generation as a percent of rated capacity. Darker bars are years that "
-        "include a ~30-day refueling outage, so availability dips slightly. The green line "
-        "is the lifetime average."
-    ),
-    "lt_efficiency_aging": (
-        "Overall plant efficiency anchored at the sidebar Power-Cycle Efficiency slider, "
-        "aging slowly as steam-generator heat-transfer degrades over decades."
-    ),
-    "lt_vessel_fluence": (
-        "Cumulative fast-neutron exposure of the reactor vessel. Grows with full-power "
-        "days. Dashed lines mark surveillance start and license-renewal screening limits."
-    ),
-    "lt_vessel_embrittlement": (
-        "Vessel steel toughness shift (ΔDBTT) from neutron embrittlement — rises more "
-        "slowly than fluence (sub-linear, RG 1.99). Color steps and dashed lines mark "
-        "watch / PTS screening thresholds."
-    ),
     "refueling_sequence": (
         "30-day refueling outage in four phases — shutdown, refueling, tests, then power ramp."
     ),
@@ -979,9 +850,6 @@ BLURBS: dict[str, str] = {
     "transient_plot_window_zoom": (
         "Default view zooms to the first seconds where rod insertion, flow coastdown, "
         "and power excursions occur. Enable to see the full simulation window."
-    ),
-    "lifetime_summary": (
-        "Projected lifetime totals from the precomputed baseline through the selected plant year."
     ),
     "vessel_fluence_kpi": (
         "Cumulative reactor-vessel fast-neutron exposure as a percent of the "
@@ -999,9 +867,6 @@ BLURBS: dict[str, str] = {
     "msr_view_transient": (
         "Short-timescale view: how salt flow changes delayed-neutron control, plus a "
         "self-limiting power transient."
-    ),
-    "msr_view_lifetime": (
-        "30-year view: online refueling, graphite replacement, vessel aging, and thorium breeding."
     ),
     "msr_fuel_cycle": (
         "Enriched uranium is the MSRE-anchored default. The thorium cycle breeds fissile "
@@ -1079,9 +944,6 @@ BLURBS: dict[str, str] = {
     ),
 
     # ── MSR — lifetime dashboard ──────────────────────────────────────────────
-    "msr_lifetime_kpi_strip": (
-        "Long-scale values from the precomputed 30-year baseline at the selected plant year."
-    ),
     "msr_graphite_chart": (
         "Graphite neutron exposure over plant life. At the exposure limit the moderator is "
         "replaced — the MSR's only planned outage; fuel is never discharged."
@@ -1100,33 +962,12 @@ BLURBS: dict[str, str] = {
         "Enriched-uranium cycle (MSRE-anchored). Switch fuel cycle to Thorium in the sidebar "
         "to breed uranium-233 and unlock the breeding-ratio KPI and inventory chart."
     ),
-    "msr_lifetime_summary": (
-        "Projected lifetime totals through the selected plant year, at the current sustained "
-        "power (or its load-following weekly average): energy, capacity factor, cumulative "
-        "burnup, and CO₂ avoided. Energy uses your power-cycle efficiency — a hypothetical "
-        "commercial cycle, not an MSRE measurement."
-    ),
     "msr_chart_mode": (
         "Story views of the 30-year run. Each re-reads the same long-scale baseline solved at "
         "your sustained power — no view is a separate model."
     ),
 
     # ── MSR — lifetime sliders ────────────────────────────────────────────────
-    "msr_lt_power_pct": (
-        "Sustained thermal power. The whole 30-year life is re-solved at this power, so burnup, "
-        "graphite and vessel exposure, availability, capacity factor and energy all move with it. "
-        "Lower power slows neutron-driven aging — which lengthens graphite life — but does not "
-        "slow temperature-driven salt corrosion."
-    ),
-    "msr_lt_flow_pct": (
-        "Pump / salt flow. Sets the core heat rise (outlet − inlet), so it moves the hot- and "
-        "cold-leg split and the freeze margin. Lower flow → wider heat rise → colder inlet."
-    ),
-    "msr_lt_offgas": (
-        "Continuous helium removal of dissolved xenon. Off is the honest counterfactual: the "
-        "chain reverts to a PWR-like unstripped case, and the load-following day view shows the "
-        "xenon swing the core would otherwise have to absorb."
-    ),
 
     # ── MSR — load following [M-22] ───────────────────────────────────────────
     "msr_load_following": (
@@ -1151,18 +992,6 @@ BLURBS: dict[str, str] = {
     ),
 
     # ── MSR — lifetime KPIs ───────────────────────────────────────────────────
-    "msr_lt_electric_power": (
-        "Net electric output at the sustained power. Power-cycle efficiency is YOUR assumption "
-        "for a hypothetical commercial plant at MSRE outlet temperature (~650 °C) — the MSRE "
-        "itself had no turbine and dumped its heat to air."
-    ),
-    "msr_lt_freeze_margin": (
-        "How far the coldest primary salt (cold leg) sits above the 450 °C freeze point. "
-        "An MSR-specific constraint with no PWR analogue: below that temperature, solids can "
-        "precipitate. Evaluated at peak power — the binding case — because the cold leg is "
-        "coldest where the core heat rise is widest. Lower pump flow widens that rise and "
-        "tightens this margin."
-    ),
     "msr_availability_factor": (
         "Could the plant run? Near-100% because an MSR has no refuelling outage — fuel is "
         "made up online and never discharged. The only planned downtime is the graphite "
@@ -1194,10 +1023,6 @@ BLURBS: dict[str, str] = {
         "Energy extracted per tonne of heavy metal. Informational, not a limit: liquid fuel "
         "is continuously cleaned and never discharged, so there is no cladding or fission-gas "
         "constraint to alarm against. Sailing past a PWR's discharge burnup is the design intent."
-    ),
-    "msr_lifetime_energy": (
-        "Cumulative net electrical energy through the selected year, from burnup × your "
-        "power-cycle efficiency. Fills toward the projected end-of-life output at the current power."
     ),
     "msr_life_remaining": "Years left in the 30-year design life at the selected plant year.",
     "msr_cum_cf": (
@@ -1312,9 +1137,6 @@ BLURBS: dict[str, str] = {
     ),
     "decay_heat_chart": (
         "Heat still produced by radioactive decay after a reactor trip (shutdown)."
-    ),
-    "plant_lifetime_panel": (
-        "Five-track plant-life summary: fuel cycles, capacity factor, aging, and fluence."
     ),
     "data_panel": "Browse tabular results from the last simulation run.",
 }

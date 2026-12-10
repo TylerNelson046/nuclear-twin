@@ -13,7 +13,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 import config as cfg
-from helion_params import SinglePulseParams
+from physics.helion.params import SinglePulseParams
 from physics.helion.lifetime import (
     HelionTimescale,
     LifetimeSnapshot,

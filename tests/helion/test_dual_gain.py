@@ -25,7 +25,7 @@ _N_POINTS = 240
 
 
 def _nominal_result(tie_te_mode: str | None = None):
-    from helion_params import SinglePulseParams
+    from physics.helion.params import SinglePulseParams
     from sim_runner import nominal_single_pulse_params
 
     base = nominal_single_pulse_params()

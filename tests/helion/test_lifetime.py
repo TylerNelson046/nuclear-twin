@@ -13,8 +13,8 @@ import numpy as np
 import pytest
 
 import config as cfg
-from helion_params import LifetimeParams, SinglePulseParams
-from helion_presets import get_preset
+from physics.helion.params import LifetimeParams, SinglePulseParams
+from physics.helion.presets import get_preset
 from physics.helion.breeding import breeding_rates, tritium_decay_rate
 from physics.helion.lifetime import (
     HelionTimescale,

@@ -20,7 +20,7 @@ import json
 from pathlib import Path
 
 import config as cfg
-from helion_modes import (
+from ui.helion_modes import (
     EXPERIMENTAL,
     POLARIS,
     LeverSet,

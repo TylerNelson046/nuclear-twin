@@ -12,8 +12,8 @@ import numpy as np
 import pytest
 
 import config as cfg
-from helion_params import MultiPulseParams, SinglePulseParams
-from helion_presets import get_preset
+from physics.helion.params import MultiPulseParams, SinglePulseParams
+from physics.helion.presets import get_preset
 from physics.helion.multi_pulse import (
     MultiPulseResult,
     check_step9_gate,

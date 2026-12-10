@@ -75,7 +75,8 @@ NUCLEARTWIN/   # = repo root
 ├── cache/                 # scenarios (PWR 60-yr baseline excised Phase 3)
 ├── scenarios/             # Transient scenario library
 ├── ui/                    # Active Streamlit dashboards (all families)
-├── helion_modes.py / helion_params.py / helion_presets.py  # fidelity/params (Phase 7)
+├── ui/helion_modes.py                                      # Faithful/Exploration profiles (R4)
+├── physics/helion/params.py / presets.py                   # pulse params + presets (R4)
 └── tests/   # legacy helion/ and _archive/ excised in Phase 1
 ```
 

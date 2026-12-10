@@ -26,8 +26,8 @@ from dataclasses import dataclass
 import numpy as np
 
 import config as cfg
-from helion_modes import EXPERIMENTAL, POLARIS
-from helion_params import SinglePulseParams
+from ui.helion_modes import EXPERIMENTAL, POLARIS
+from physics.helion.params import SinglePulseParams
 from sim_runner import cycle_budget_for, run_mode_a
 
 # R7c ⟷ R7a boundary — pulse outruns equipartition iff τ_pulse/τ_ei < 1 (§2c).

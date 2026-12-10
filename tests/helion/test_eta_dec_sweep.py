@@ -15,8 +15,8 @@ from ui.helion_eta_dec_sweep import (
     sweep_eta_dec,
 )
 from ui.helion_gap import gap_to_net_power
-from helion_modes import EXPERIMENTAL, POLARIS
-from helion_params import SinglePulseParams
+from ui.helion_modes import EXPERIMENTAL, POLARIS
+from physics.helion.params import SinglePulseParams
 
 _N = 80
 

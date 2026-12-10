@@ -21,8 +21,8 @@ from ui.helion_cadence_sweep import (
     sweep_cadence,
     _run_cadence_point,
 )
-from helion_modes import POLARIS
-from helion_params import SinglePulseParams
+from ui.helion_modes import POLARIS
+from physics.helion.params import SinglePulseParams
 from sim_runner import cycle_budget_for, run_mode_a
 
 _N = 80

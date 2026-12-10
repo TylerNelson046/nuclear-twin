@@ -14,7 +14,7 @@ class SinglePulseParams(BaseModel):
     Hard bounds are the **widest legitimate (Experimental) range** so every code
     path can construct any in-mode value. The tighter Polaris envelope is NOT a
     Pydantic bound — it is enforced per-profile by
-    ``helion_modes.validate_against_profile`` (strict for Polaris), so a Polaris
+    ``ui.helion_modes.validate_against_profile`` (strict for Polaris), so a Polaris
     run fed an out-of-envelope value is rejected, not silently accepted.
     """
 

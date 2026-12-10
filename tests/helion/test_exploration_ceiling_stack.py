@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 import config as cfg
-from helion_modes import EXPERIMENTAL, effective_constants
-from helion_presets import HELION_EXPLORATION_PRESETS
+from ui.helion_modes import EXPERIMENTAL, effective_constants
+from physics.helion.presets import HELION_EXPLORATION_PRESETS
 from physics.helion.multi_pulse import run_n_pulses
 from sim_runner import build_initial_state_vector, build_pulse_schedule, cycle_budget_for, run_mode_a
 

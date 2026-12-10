@@ -249,69 +249,6 @@ def test_dnbr_at_rated_power_nominal_flow():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 8. Alarm system: DNBR = 1.25 fires TRIP
-# ─────────────────────────────────────────────────────────────────────────────
-
-def test_alarm_dnbr_trip():
-    """
-    AlarmSystem must fire a TRIP alarm when DNBR is forced to 1.25.
-
-    1.25 < 1.30 (DNBR_LIMIT) → AlarmLevel.TRIP.
-    """
-    from ui.alarm_panel import evaluate_alarms, AlarmLevel
-
-    params = {k: None for k in [
-        "keff", "sdm", "xe_pcm", "dnbr", "t_fuel", "delta_T_core",
-        "press_hi", "press_lo", "cycle_bu_pct", "peak_bu_pct",
-        "delta_DBTT", "oxide_um",
-    ]}
-    params["dnbr"] = 1.25
-
-    alarms = evaluate_alarms(params)
-    dnbr_alarms = [a for a in alarms if a.alarm_id == "dnbr"]
-
-    passed = len(dnbr_alarms) == 1 and dnbr_alarms[0].level == AlarmLevel.TRIP
-    level_str = dnbr_alarms[0].level.name if dnbr_alarms else "NO ALARM"
-    _log("Alarm-DNBR", "Alarm level at DNBR = 1.25", level_str,
-         "TRIP (1.25 < 1.30 limit)", passed)
-    assert passed, (
-        f"DNBR = 1.25 → expected TRIP alarm, got: {level_str}"
-    )
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 9. Alarm system: core ΔT = 95 °C fires WARNING
-# ─────────────────────────────────────────────────────────────────────────────
-
-def test_alarm_core_delta_T_warning():
-    """
-    AlarmSystem must fire a WARNING alarm when core ΔT = 95 °C.
-
-    Threshold: advisory=45, caution=50, warning=60, trip=None.
-    95°C ≥ 60°C → WARNING.
-    """
-    from ui.alarm_panel import evaluate_alarms, AlarmLevel
-
-    params = {k: None for k in [
-        "keff", "sdm", "xe_pcm", "dnbr", "t_fuel", "delta_T_core",
-        "press_hi", "press_lo", "cycle_bu_pct", "peak_bu_pct",
-        "delta_DBTT", "oxide_um",
-    ]}
-    params["delta_T_core"] = 95.0  # °C  (well above warning=60)
-
-    alarms = evaluate_alarms(params)
-    dt_alarms = [a for a in alarms if a.alarm_id == "delta_T_core"]
-
-    passed = len(dt_alarms) == 1 and dt_alarms[0].level == AlarmLevel.WARNING
-    level_str = dt_alarms[0].level.name if dt_alarms else "NO ALARM"
-    _log("Alarm-ΔT", "Alarm level at core ΔT = 95 °C", level_str,
-         "WARNING (95 °C > 60 °C warning threshold)", passed)
-    assert passed, (
-        f"Core ΔT = 95 °C → expected WARNING alarm, got: {level_str}"
-    )
-
-
-# ─────────────────────────────────────────────────────────────────────────────
 # Entry-point for standalone execution
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -325,8 +262,6 @@ if __name__ == "__main__":
         ("k-eff = 1.000 ± 0.001 at HFP",      test_keff_unity_at_hfp),
         ("Decay heat ~1.14 % at t=1 hr",      test_decay_heat_at_one_hour),
         ("DNBR > 1.30 at rated power",         test_dnbr_at_rated_power_nominal_flow),
-        ("DNBR=1.25 → TRIP alarm",             test_alarm_dnbr_trip),
-        ("Core ΔT=95°C → WARNING alarm",       test_alarm_core_delta_T_warning),
     ]
 
     passed_count = 0

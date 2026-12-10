@@ -333,25 +333,7 @@ LONG_IDX_ETA_SG = 3    # steam-generator efficiency η_SG [dimensionless]
 LONG_IDX_FLUENCE = 4   # cumulative RPV beltline neutron fluence [n/cm²]
 
 
-# ======================================================================
-# Material Degradation Constants — Phase 3 (YEARLY timescale)
-# Eqs I.4.1a-b (RPV embrittlement), I.4.2b (SG refueling update),
-#     I.4.3a-b (cladding oxidation), I.4.4 (concrete shield aging)
-# ======================================================================
-
-# RPV radiation embrittlement — Reg. Guide 1.99 Rev. 2 (Eqs I.4.1a-b)
-PHI_RPV_FACTOR = PC.rpv_fluence_factor     # fast-flux fraction at RPV beltline (Eq I.4.1a)
-CF_RPV = PC.rpv_embrittlement_CF          # RG 1.99 Rev.2 chemistry factor CF [°C] (Eq I.4.1b)
-FLUENCE_EXP = PC.rpv_fluence_exponent     # legacy fixed exponent (Eq I.4.1b SPEC form); see dbtt_shift()
-EMBRITTLEMENT_COEFFICIENT = PC.embrittlement_coefficient  # design placeholder (0 = use CF_RPV)
-# RPV beltline weld composition for RG 1.99 Rev.2 CF look-up (Table 1)
-RPV_CU_WT_PCT = PC.rpv_cu_wt_pct          # Cu content [wt%] — low-Cu base metal (Eq I.4.1b)
-RPV_NI_WT_PCT = PC.rpv_ni_wt_pct          # Ni content [wt%] — A508 Cl.2 representative
-
-# Cladding oxidation — cubic rate law valid T < 650 K (Eqs I.4.3a-b, Zircaloy-4)
-A_OX = PC.zircaloy_oxidation_A_ox         # oxidation rate constant [μm/day^(1/3)] (Eq I.4.3a)
-CLAD_OXIDATION_RATE_CONSTANT = PC.clad_oxidation_rate_constant  # design placeholder (0 = use A_OX)
-F_H = PC.hydrogen_pickup_f_H              # hydrogen pickup coefficient [wppm/μm] (Eq I.4.3b)
+# Cladding oxide / H-pickup design limits (display / SPEC reference — YEARLY aging ODE excised)
 DELTA_OX_LIMIT = PC.clad_oxide_limit_um   # cladding failure criterion — oxide [μm]
 H_PICKUP_LIMIT = PC.H_pickup_limit_wppm   # cladding failure criterion — H pickup [wppm]
 
@@ -985,82 +967,6 @@ HELION_BULK_N_HE3_0 = 1.0e24          # initial machine ³He reserve [atoms]
 # Machine bred tritium is not instantaneously concentrated in the ~10 L separatrix;
 # this volume sets the multi-year D–T ramp without pulse-scale runaway.
 HELION_BULK_V_EFF = 1.0               # m³ — APPROXIMATION: closed-loop recycle volume
-
-# ======================================================================
-# ORION-CLASS PROJECTION — Helion 8th-gen commercial device (constants only)
-# ----------------------------------------------------------------------
-# CONSTANTS ONLY — not yet wired into any physics or UI. Orion is a scaled-up,
-# MECHANISM-IDENTICAL version of Polaris (same FRC formation → merge → adiabatic
-# compression → expansion → Faraday-induction recovery chain; no new physics), so
-# the existing [H-n] equations apply UNMODIFIED — this block only re-parameterizes.
-# Do NOT overwrite the Polaris/Trenta HELION_* constants above.
-#
-# Each constant is classified inline:
-#   DOCUMENTED — public Helion statement (source cited)
-#   INFERRED   — derived from a documented ratio or Helion's general tech claims
-#   ESTIMATED  — no public basis; defensible engineering placeholder (basis stated)
-# None of these values were reverse-engineered from a target Q_eng.
-# ======================================================================
-
-# --- Net electric output (DOCUMENTED) ---------------------------------
-# ~50 MWe to grid — Helion July 2025 Orion announcement + Microsoft PPA
-# (multiple outlets: Wikipedia, TechCrunch, PowerMag). The one firmly public number.
-ORION_NET_ELECTRIC_MWE = 50.0         # net electrical output target [MWe] — DOCUMENTED
-
-# --- Public scaling anchors (DOCUMENTED) ------------------------------
-# Polaris public dimensions used as the scaling basis for all Orion geometry below.
-ORION_POLARIS_LENGTH_REF_M = 19.0     # Polaris length ~19 m [m] — DOCUMENTED (Helion/GeekWire "60-ft" tour)
-ORION_POLARIS_E_CAP_REF_J = 50.0e6    # Polaris capacitor bank 50 MJ/pulse [J] — DOCUMENTED (Helion public figure)
-# NOTE: this 50 MJ is the PUBLIC Polaris capacitor figure, distinct from the 0D-model
-# proprietary placeholder HELION_E_CAP (5 MJ) above; used here only as a scaling anchor.
-
-# --- Overall size vs Polaris: "twice the size" (DOCUMENTED but AMBIGUOUS) ---
-# Helion states Orion is "twice the size of Polaris" (Wikipedia, citing July 2025
-# announcement) WITHOUT specifying length vs. volume. Both interpretations are
-# implemented as named constants so the projection mode can EXPOSE the choice to
-# the user — neither is silently selected. Aspect ratio held constant (self-similar
-# geometric scaling), so a linear factor L implies a volume factor L³.
-ORION_SIZE_FACTOR_LINEAR_2X = 2.0                 # interp. A: "twice" = linear length ×2 [—] — DOCUMENTED-ambiguous
-ORION_SIZE_FACTOR_VOL_2X = 2.0 ** (1.0 / 3.0)     # interp. B: "twice" = volume ×2 → linear ×1.26 [—] — DOCUMENTED-ambiguous
-
-# --- Length under each interpretation (INFERRED from documented ratio) ---
-ORION_LENGTH_LINEAR_2X = ORION_POLARIS_LENGTH_REF_M * ORION_SIZE_FACTOR_LINEAR_2X  # ≈38 m [m] — INFERRED (interp. A)
-ORION_LENGTH_VOL_2X = ORION_POLARIS_LENGTH_REF_M * ORION_SIZE_FACTOR_VOL_2X        # ≈24 m [m] — INFERRED (interp. B)
-
-# --- Wall/coil radius under each interpretation (ESTIMATED) -----------
-# No public Orion radius. ESTIMATED by holding Polaris's aspect ratio constant
-# (geometric self-similarity) and scaling the Polaris coil/wall radius HELION_R_W
-# (0.5 m) by whichever linear factor is active.
-ORION_R_W_LINEAR_2X = HELION_R_W * ORION_SIZE_FACTOR_LINEAR_2X   # ≈1.0 m [m] — ESTIMATED (interp. A, self-similar)
-ORION_R_W_VOL_2X = HELION_R_W * ORION_SIZE_FACTOR_VOL_2X         # ≈0.63 m [m] — ESTIMATED (interp. B, self-similar)
-
-# --- Magnet field (INFERRED) ------------------------------------------
-# No Orion-specific figure published. INFERRED from Helion's general ">15 T pulsed
-# magnets" technology claim (helionenergy.com/technology); same mechanism class as Polaris.
-ORION_B_W_PEAK_T = 15.0               # pulsed compression field target ≥15 T [T] — INFERRED
-
-# --- Pulse cadence (INFERRED) -----------------------------------------
-# INFERRED from Helion's stated ~1 Hz commercial-operation cadence target (S7);
-# no Orion-specific cadence is published.
-ORION_F_REP_HZ = 1.0                  # pulse repetition-rate target ~1 Hz [Hz] — INFERRED
-
-# --- Capacitor energy per pulse (ESTIMATED — engineering placeholder) ---
-# NOT a Helion-published Orion number. ESTIMATED by scaling the DOCUMENTED Polaris
-# 50 MJ/pulse (ORION_POLARIS_E_CAP_REF_J) by the plasma VOLUME ratio under whichever
-# size interpretation is active (self-similar → volume ratio = linear_factor³):
-#   interp. A (length ×2)  → volume ×8 → ≈400 MJ
-#   interp. B (volume ×2)  → volume ×2 → ≈100 MJ
-# Flagged explicitly as an engineering placeholder, consistent with pulsed-power /
-# capacitor-bank scaling norms — NOT reverse-engineered from any Q_eng target.
-ORION_E_CAP_LINEAR_2X_J = ORION_POLARIS_E_CAP_REF_J * (ORION_SIZE_FACTOR_LINEAR_2X ** 3)  # ≈4.0e8 J — ESTIMATED (interp. A)
-ORION_E_CAP_VOL_2X_J = ORION_POLARIS_E_CAP_REF_J * (ORION_SIZE_FACTOR_VOL_2X ** 3)        # ≈1.0e8 J — ESTIMATED (interp. B)
-
-# --- η_direct / direct-energy-conversion efficiency ------------------
-# DELIBERATELY NOT DEFINED. Helion's direct-energy-conversion efficiency is
-# proprietary and unpublished for Orion (as for Polaris). Per CLAUDE.md §5.7 it must
-# remain a USER-SUPPLIED slider with the existing proprietary disclaimer — the SAME
-# mechanism as Polaris/Hypothetical mode (HELION_ETA_DEC / the η_recover lever).
-# NO numeric Orion η_direct constant exists in this block by design. Do not add one.
 
 # ======================================================================
 # EXPLORATION MODE LEVERS (HelionTwoModeSpec.md §3.2)

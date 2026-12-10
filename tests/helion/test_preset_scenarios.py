@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from helion_presets import HELION_SCENARIO_PRESETS, PRESET_KEYS, get_preset
+from physics.helion.presets import HELION_SCENARIO_PRESETS, PRESET_KEYS, get_preset
 from physics.helion.gain import compute_cycle_energy_budget
 from physics.helion.single_pulse import unpack
 from physics.helion.stability import evaluate_stability_proxies

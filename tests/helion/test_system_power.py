@@ -12,7 +12,7 @@ from ui.helion_system_power import (
     compute_system_power,
     default_system_overhead,
 )
-from helion_params import SinglePulseParams
+from physics.helion.params import SinglePulseParams
 
 _N = 80
 

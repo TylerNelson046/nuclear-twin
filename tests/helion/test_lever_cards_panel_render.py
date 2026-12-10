@@ -12,8 +12,8 @@ def _panel_script() -> None:
     import streamlit as st
 
     import ui.helion_panel as hp
-    from helion_modes import EXPERIMENTAL
-    from helion_params import SinglePulseParams
+    from ui.helion_modes import EXPERIMENTAL
+    from physics.helion.params import SinglePulseParams
 
     st.session_state["helion_profile"] = EXPERIMENTAL.key
     hp._init_session_state()
@@ -60,8 +60,8 @@ def test_radiation_loss_present():
 
 
 def test_comparison_strip_three_columns_target_below_one():
-    from helion_modes import POLARIS, EXPERIMENTAL, effective_constants
-    from helion_params import SinglePulseParams
+    from ui.helion_modes import POLARIS, EXPERIMENTAL, effective_constants
+    from physics.helion.params import SinglePulseParams
     from sim_runner import run_mode_a
     import ui.helion_lever_cards as lc
 
@@ -84,8 +84,8 @@ def test_comparison_strip_three_columns_target_below_one():
 
 
 def test_sensitivity_ranks_l1_as_largest_mover():
-    from helion_modes import POLARIS, EXPERIMENTAL, effective_constants
-    from helion_params import SinglePulseParams
+    from ui.helion_modes import POLARIS, EXPERIMENTAL, effective_constants
+    from physics.helion.params import SinglePulseParams
     from sim_runner import run_mode_a
     import ui.helion_lever_cards as lc
 

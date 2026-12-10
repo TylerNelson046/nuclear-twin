@@ -26,8 +26,8 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 
-from helion_modes import EXPERIMENTAL
-from helion_params import SinglePulseParams
+from ui.helion_modes import EXPERIMENTAL
+from physics.helion.params import SinglePulseParams
 from sim_runner import cycle_budget_for, run_mode_a
 
 # Net-power threshold for the headline marker. Q_eng = wall-plug engineering gain.

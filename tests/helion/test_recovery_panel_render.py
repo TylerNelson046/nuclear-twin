@@ -12,8 +12,8 @@ def _panel_script() -> None:
     import streamlit as st
 
     import ui.helion_panel as hp
-    from helion_modes import EXPERIMENTAL
-    from helion_params import SinglePulseParams
+    from ui.helion_modes import EXPERIMENTAL
+    from physics.helion.params import SinglePulseParams
     from ui.helion_recovery_sweep import sweep_recovery
 
     st.session_state["helion_profile"] = EXPERIMENTAL.key

@@ -21,7 +21,7 @@ from ui.helion_recovery_sweep import (
     WURZEL_HSU_IDENTITY,
     sweep_recovery,
 )
-from helion_params import SinglePulseParams
+from physics.helion.params import SinglePulseParams
 
 _N = 80
 

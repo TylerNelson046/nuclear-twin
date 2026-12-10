@@ -182,8 +182,7 @@ def test_msr_signature_physics_is_documented():
         "[M-4]",        # circulating-fuel delayed-neutron loss
         "[M-5]",        # prompt negative fuel-salt feedback
         "[M-9a-c]",     # off-gas xenon stripping
-        "[M-11a-c]",    # online refuelling
-        "[M-16a-c]",    # freeze-plug passive safety
+        "[M-18]",       # fuel-cycle selector (U vs Th delayed-neutron sets)
         "[M-22a-b]",    # load follows heat removal
     ):
         assert required in labels, f"MSR missing signature equation {required}"
@@ -192,7 +191,8 @@ def test_msr_signature_physics_is_documented():
 def test_tokamak_signature_physics_is_documented():
     """The tokamak's defining behaviours (TokamakSpec §1) must each be explained."""
     labels = " ".join(all_labels("Tokamak"))
-    for required in ("[T-8]", "[T-12]", "[T-13]", "[T-3]", "[T-4]", "[T-5]", "[T-19]"):
+    # R4 excised lifetime [T-17]–[T-20]; document the live discharge / BOP set.
+    for required in ("[T-8]", "[T-12]", "[T-13]", "[T-3]", "[T-4]", "[T-5]", "[T-16]"):
         assert required in labels, f"Tokamak missing signature equation {required}"
 
 

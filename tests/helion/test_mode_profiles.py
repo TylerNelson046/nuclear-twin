@@ -16,7 +16,7 @@ import math
 import numpy as np
 
 import config as cfg
-from helion_modes import (
+from ui.helion_modes import (
     CONSTANT_KEYS,
     EXPERIMENTAL,
     POLARIS,
@@ -25,7 +25,7 @@ from helion_modes import (
     get_profile,
     validate_against_profile,
 )
-from helion_params import SinglePulseParams
+from physics.helion.params import SinglePulseParams
 from physics.helion.gain import compute_cycle_energy_budget
 from physics.helion.single_pulse import initial_state, run_single_pulse
 from sim_runner import build_pulse_schedule

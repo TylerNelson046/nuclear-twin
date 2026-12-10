@@ -22,8 +22,8 @@ from ui.helion_gap import (
     eta_dec_requirement,
     gap_to_net_power,
 )
-from helion_modes import EXPERIMENTAL, POLARIS, effective_constants
-from helion_params import SinglePulseParams
+from ui.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
+from physics.helion.params import SinglePulseParams
 from sim_runner import cycle_budget_for, run_mode_a
 
 _N = 120

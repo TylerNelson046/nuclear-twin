@@ -19,8 +19,8 @@ import math
 
 import numpy as np
 
-from helion_modes import EXPERIMENTAL, POLARIS, effective_constants
-from helion_params import SinglePulseParams
+from ui.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
+from physics.helion.params import SinglePulseParams
 from sim_runner import cycle_budget_for, run_mode_a
 
 # Nominal in-envelope point with a real burn/expansion so W_exp + E_fus > 0.

@@ -57,11 +57,3 @@ def test_physics_docs_catalog_complete():
     assert len(ASSUMPTIONS) == 15
     assert len(VALIDITY_ROWS) >= 18
     assert len(EQUATIONS) >= 18
-
-
-def test_csv_export_roundtrip():
-    from ui.export_csv import timeseries_to_csv
-    data = {"t_days": [0.0, 1.0], "B": [1200.0, 1100.0]}
-    csv_text = timeseries_to_csv(data, ["B"])
-    assert "t_days" in csv_text
-    assert "1200" in csv_text

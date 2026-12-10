@@ -25,8 +25,8 @@ from typing import Mapping
 import numpy as np
 
 import config as cfg
-from helion_modes import EXPERIMENTAL, effective_constants
-from helion_params import SinglePulseParams
+from ui.helion_modes import EXPERIMENTAL, effective_constants
+from physics.helion.params import SinglePulseParams
 from sim_runner import cycle_budget_for, run_mode_a
 
 HELION_OPERATING_F_REP_HZ: float = float(cfg.HELION_F_REP_NOMINAL)

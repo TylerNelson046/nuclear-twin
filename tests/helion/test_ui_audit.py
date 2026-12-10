@@ -6,7 +6,7 @@ import inspect
 
 import pytest
 
-from helion_params import SinglePulseParams
+from physics.helion.params import SinglePulseParams
 from sim_runner import run_mode_a
 from ui import helion_panel as panel
 

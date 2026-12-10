@@ -26,8 +26,8 @@ from ui.helion_ghost import (
     find_q_eng_crossing,
     ghost_q_eng,
 )
-from helion_params import SinglePulseParams
-from helion_modes import EXPERIMENTAL
+from physics.helion.params import SinglePulseParams
+from ui.helion_modes import EXPERIMENTAL
 from sim_runner import cycle_budget_for, run_mode_a
 
 _N = 120  # match the sweep's integration grid so independent runs reproduce it

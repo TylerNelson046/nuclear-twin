@@ -9,13 +9,9 @@ import streamlit as st
 
 from config import (
     B_BOC,
-    BU_EOC,
-    BU_EOC_CALIBRATED,
-    DELTA_OX_LIMIT,
     DNBR_LIMIT,
     FUEL_CENTERLINE_TEMP_LIMIT_C,
     FUEL_MELT_TEMP_C,
-    H_PICKUP_LIMIT,
     K_EFF_TRIP,
     PORV_SETPOINT_PSIA,
     RATED_FLUX,
@@ -87,8 +83,6 @@ def _pwr_limit_groups() -> list[tuple[str, list[tuple[str, str]]]]:
             "Cycle & Efficiency",
             [
                 ("Carnot Efficiency", f"{eta_c:.1f}%"),
-                ("Fuel Burnup Limit", f"{_format_limit_int(BU_EOC)} MWd/tU"),
-                ("Cycle Burnup Target", f"{_format_limit_int(BU_EOC_CALIBRATED)} MWd/tU"),
             ],
         ),
         (
@@ -105,13 +99,6 @@ def _pwr_limit_groups() -> list[tuple[str, list[tuple[str, str]]]]:
                 ("DNBR Limit", f"{DNBR_LIMIT:.2f}"),
                 ("k_eff Trip Setpoint", f"{K_EFF_TRIP:.3f}"),
                 ("Shutdown Margin Minimum", f"{SHUTDOWN_MARGIN_MIN_PCM:.0f} pcm"),
-            ],
-        ),
-        (
-            "Materials",
-            [
-                ("Cladding Oxide Limit", f"{DELTA_OX_LIMIT:.0f} um"),
-                ("H pickup Limit", f"{H_PICKUP_LIMIT:.0f} wppm"),
             ],
         ),
         (
@@ -198,10 +185,9 @@ def _helion_limit_groups() -> list[tuple[str, list[tuple[str, str]]]]:
             ],
         ),
         (
-            "Materials & Lifetime",
+            "Materials",
             [
                 ("First-wall DPA limit", f"{DPA_COIL_LIMIT:.0f} dpa"),
-                ("Core lifetime horizon", "1.0 yr"),
                 ("Instability / MHD modes", "Not modeled"),
             ],
         ),

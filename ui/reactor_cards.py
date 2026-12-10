@@ -27,13 +27,13 @@ REACTORS = {
         "name": "Tokamak",
         "type": "Magnetic-Confinement Fusion",
         "power": "ITER 500 MW / SPARC 140 MW (D–T)",
-        "desc": "0D power balance, IPB98(y,2) confinement, POPCON, neutron-limited life.",
+        "desc": "0D power balance, IPB98(y,2) confinement, POPCON.",
     },
     "Helion": {
         "name": "Helion FRC",
         "type": "Field-Reversed Configuration",
         "power": "D–He³ pulsed fusion",
-        "desc": "1-year core lifetime; Bosch–Hale reactivity and fuel inventory ODEs.",
+        "desc": "Bosch–Hale reactivity and pulsed fuel-inventory ODEs (Faithful / Exploration).",
     },
 }
 

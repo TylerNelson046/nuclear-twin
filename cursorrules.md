@@ -63,7 +63,7 @@ NUCLEARTWIN/
 ├── cache/                 # scenarios (PWR 60-yr baseline excised Phase 3)
 ├── scenarios/             # Transient scenario library
 ├── ui/                    # Active dashboards (all families)
-├── helion_modes.py / helion_params.py / helion_presets.py
+├── ui/helion_modes.py · physics/helion/{params,presets}.py
 └── tests/   # legacy helion/ and _archive/ excised in Phase 1
 ```
 

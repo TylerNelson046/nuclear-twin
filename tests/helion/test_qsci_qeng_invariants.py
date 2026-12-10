@@ -25,8 +25,8 @@ from __future__ import annotations
 import pytest
 
 import config as cfg
-from helion_modes import EXPERIMENTAL, POLARIS, effective_constants
-from helion_params import SinglePulseParams
+from ui.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
+from physics.helion.params import SinglePulseParams
 from physics.helion.gain import compute_cycle_energy_budget
 from physics.helion.single_pulse import PulseSchedule, initial_state, run_single_pulse
 from sim_runner import cycle_budget_for, run_mode_a

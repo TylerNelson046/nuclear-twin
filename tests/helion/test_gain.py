@@ -281,7 +281,7 @@ def test_step7_gate_reversible_compress_expand() -> None:
 
 def test_step7_gate_nominal_preset_closure() -> None:
     """[H-15] STEP 7 GATE — nominal slider point closes to < 1%."""
-    from helion_presets import get_preset
+    from physics.helion.presets import get_preset
     from sim_runner import run_mode_a
 
     preset = get_preset("nominal")

@@ -11,7 +11,7 @@ from enum import Enum
 from typing import Final
 
 import config as cfg
-from helion_params import SinglePulseParams
+from physics.helion.params import SinglePulseParams
 
 
 class DriverShape(str, Enum):

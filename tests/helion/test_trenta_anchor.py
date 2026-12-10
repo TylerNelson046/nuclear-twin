@@ -18,7 +18,7 @@ import warnings
 
 import pytest
 
-from helion_modes import EXPERIMENTAL
+from ui.helion_modes import EXPERIMENTAL
 from physics.helion.calibration import evaluate_trenta_anchor
 from sim_runner import run_mode_a, run_preset
 from ui.helion_panel import extract_burn_peak_diagnostics
@@ -78,7 +78,7 @@ def test_old_operating_point_still_overheats():
     Confirms the 40→13 keV move was the v_merge retune, not a loss-channel bug — the
     physics still produces the hot regime when driven at the old operating point.
     """
-    from helion_params import SinglePulseParams
+    from physics.helion.params import SinglePulseParams
 
     params = SinglePulseParams(pulse_speed=1.2e6, n_points=300)  # old operating point
     with warnings.catch_warnings():

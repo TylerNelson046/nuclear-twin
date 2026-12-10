@@ -1,9 +1,8 @@
-# ui/helion_panel.py — FaithfulHelionSpec.md Step 8–9 UI (Modes A, B, C).
+# ui/helion_panel.py — Helion narrative chart helpers and pulse KPIs.
 # Data flow: UI → sim_runner → physics/helion only. No physics math in this module.
 
 from __future__ import annotations
 
-import datetime
 import math
 from dataclasses import dataclass
 from typing import Any
@@ -69,9 +68,8 @@ from .helion_lever_cards import (
     lever_sensitivities,
     l4_fuel_inventory_readout,
 )
-from helion_modes import EXPERIMENTAL, POLARIS, ModeProfile, effective_constants, get_profile
-from helion_params import LifetimeParams, MultiPulseParams, SinglePulseParams
-from helion_presets import HELION_SCENARIO_PRESETS, ScenarioPreset, get_preset
+from physics.helion.params import SinglePulseParams
+from ui.helion_modes import EXPERIMENTAL, POLARIS, ModeProfile, effective_constants
 from physics.helion.dispute import LacknerDispute, evaluate_lackner_dispute
 from physics.helion.gain import DualGain
 from physics.helion.equilibrium import avg_beta, quasineutrality
@@ -85,15 +83,10 @@ from physics.helion.single_pulse import (
 from physics.helion.stability import evaluate_stability_proxies
 from physics.helion.transport import confinement_time, gyroradius_deuteron
 from sim_runner import (
-    LifetimeRunBundle,
-    MultiPulseRunResult,
     SinglePulseRunResult,
     cycle_budget_for,
     dual_gain_for,
     run_mode_a,
-    run_mode_b,
-    run_mode_c,
-    run_preset,
 )
 from ui.helion_net_energy_bar import render_net_energy_bar
 from ui.info_blurbs import blurb, render_chart_title
@@ -212,54 +205,7 @@ _SLIDER_KEYS = (
     "helion_compression_hold_us",
 )
 
-_MODE_SINGLE = "Single Pulse"
-_MODE_MULTI = "MultiPulse"
-_MODE_LIFETIME = "Lifetime"
-_MODES = (_MODE_SINGLE, _MODE_MULTI, _MODE_LIFETIME)
-
-# Fidelity profiles (helion_modes §2b/§2d) — orthogonal to the run-mode radio.
-# Default is Polaris (faithful); Experimental is the what-if layer. Labels are the
-# user-facing radio options; the map carries them back to ModeProfile keys.
-_PROFILE_LABELS: dict[str, str] = {
-    POLARIS.key: "Helion Polaris",
-    EXPERIMENTAL.key: "Experimental",
-}
-_PROFILE_BY_LABEL: dict[str, ModeProfile] = {
-    _PROFILE_LABELS[POLARIS.key]: POLARIS,
-    _PROFILE_LABELS[EXPERIMENTAL.key]: EXPERIMENTAL,
-}
-
-# §2b core sliders: panel session key, display↔SI scale, and Streamlit render
-# options. min/max/default are pulled from the ACTIVE profile's SliderSpec at render
-# time (Polaris = §8 envelope, Experimental = extended), so one table serves both.
-_CORE_SLIDER_UI: tuple[dict[str, Any], ...] = (
-    {"field": "fill_density", "session": "helion_fill_density", "scale": 1.0, "unit": "",
-     "label": "Fill Density", "step": 0.05, "fmt": None},
-    {"field": "magnet_strength", "session": "helion_magnet_strength", "scale": 1.0, "unit": "T",
-     "label": "Magnet Strength", "step": 0.5, "fmt": None},
-    {"field": "pulse_speed", "session": "helion_pulse_speed", "scale": 1.0, "unit": "m/s",
-     "label": "Merge Speed", "step": 1.0e5, "fmt": "%.1e"},
-    {"field": "pulse_offset", "session": "helion_pulse_offset", "scale": 1.0, "unit": "",
-     "label": "Merge Efficiency", "step": 0.05, "fmt": None},
-    {"field": "compression_hold", "session": "helion_compression_hold_us", "scale": 1.0e6, "unit": "µs",
-     "label": "Hold Time", "step": 1.0, "fmt": None},
-)
-
-_CONST_SLIDER_UI: dict[str, dict[str, Any]] = {
-    "eta_DEC": {"session": "helion_eta_dec",
-                "label": "Recovery Efficiency", "step": 0.01, "fmt": "%.2f"},
-    "E_cap": {"session": "helion_e_cap",
-              "label": "Capacitor Energy", "step": 1.0e5, "fmt": "%.2e"},
-    "r_w": {"session": "helion_r_w",
-            "label": "Wall Radius", "step": 0.05, "fmt": "%.2f"},
-}
-
-_RESULT_KEY = "helion_mode_a_result"
-_LAST_RUN_KEY = "helion_mode_a_last_run"
-_RESULT_KEY_B = "helion_mode_b_result"
-_LAST_RUN_KEY_B = "helion_mode_b_last_run"
 _RESULT_KEY_C = "helion_mode_c_result"
-_LAST_RUN_KEY_C = "helion_mode_c_last_run"
 
 
 @dataclass(frozen=True)
@@ -300,64 +246,9 @@ def _fmt_sci(v: float, places: int = 3) -> str:
     return f"{v:.{places}f}"
 
 
-def _scaled_plot_series(y: np.ndarray, *, unit: str) -> tuple[np.ndarray, str]:
-    """Rescale large-magnitude arrays so Plotly y-axis ticks stay readable."""
-    arr = np.asarray(y, dtype=float)
-    if arr.size == 0:
-        return arr, unit
-    peak = float(np.max(np.abs(arr)))
-    if peak <= 0.0 or not math.isfinite(peak):
-        return arr, unit
-    exp = int(math.floor(math.log10(peak)))
-    if exp < 3:
-        return arr, unit
-    scale = 10.0 ** exp
-    return arr / scale, f"{unit} (×10^{exp})"
-
-
-def _render_metrics_row(
-    metrics: tuple[tuple[str, str, str], ...],
-) -> None:
-    """Render one row of metrics; third tuple item is help text (plain or blurb key)."""
-    cols = st.columns(len(metrics))
-    for col, (label, value, help_key) in zip(cols, metrics):
-        with col:
-            help_text = blurb(help_key) or help_key
-            st.metric(label, value, help=help_text)
-
-def _params_from_session() -> SinglePulseParams:
-    """Build validated §2b params from sidebar session state."""
-    return SinglePulseParams(
-        fill_density=float(st.session_state["helion_fill_density"]),
-        magnet_strength=float(st.session_state["helion_magnet_strength"]),
-        pulse_speed=float(st.session_state["helion_pulse_speed"]),
-        pulse_offset=float(st.session_state["helion_pulse_offset"]),
-        compression_hold=float(st.session_state["helion_compression_hold_us"]) * 1e-6,
-    )
-
-
-def _apply_preset_to_session(preset: ScenarioPreset) -> None:
-    p = preset.params
-    st.session_state["helion_fill_density"] = p.fill_density
-    st.session_state["helion_magnet_strength"] = p.magnet_strength
-    st.session_state["helion_pulse_speed"] = p.pulse_speed
-    st.session_state["helion_pulse_offset"] = p.pulse_offset
-    st.session_state["helion_compression_hold_us"] = p.compression_hold * 1e6
-
-
-def _apply_helion_preset(preset_key: str) -> None:
-    """on_click callback — must run before sidebar sliders bind session-state keys."""
-    preset = get_preset(preset_key)
-    _apply_preset_to_session(preset)
-    st.session_state[_RESULT_KEY] = run_preset(preset_key)
-    st.session_state[_LAST_RUN_KEY] = datetime.datetime.now().isoformat(timespec="seconds")
-
-
 def _init_session_state() -> None:
     defaults = {
-        "helion_mode": _MODE_SINGLE,
         "helion_profile": POLARIS.key,
-        "helion_profile_label": _PROFILE_LABELS[POLARIS.key],
         "helion_fill_density": cfg.HELION_FILL_DENSITY_NOMINAL,
         "helion_magnet_strength": cfg.HELION_B_W_PEAK_NOMINAL,
         "helion_pulse_speed": cfg.HELION_V_MERGE_NOMINAL,
@@ -366,61 +257,19 @@ def _init_session_state() -> None:
         "helion_eta_dec": EXPERIMENTAL.exposed_constants["eta_DEC"].default,
         "helion_e_cap": EXPERIMENTAL.exposed_constants["E_cap"].default,
         "helion_r_w": EXPERIMENTAL.exposed_constants["r_w"].default,
-        # HelionTwoModeSpec.md §3.2 Exploration levers L1–L4 (lever-card sliders).
+        # HelionTwoModeSpec.md §3.2 Exploration levers used by beat-④ charts.
         "helion_lever_eta_recover": cfg.ETA_RECOVER_DEFAULT,
         "helion_lever_eta_circuit": cfg.ETA_CIRCUIT_DEFAULT,
         "helion_lever_ti_te": cfg.TI_TE_RATIO_FLOOR,
         "helion_lever_f_rep": cfg.F_REP_DEFAULT_HZ,
-        "helion_lever_breeding": bool(cfg.BREEDING_ENABLED_DEFAULT),
-        "helion_n_pulses": cfg.HELION_N_PULSES_NOMINAL,
-        "helion_rep_rate_hz": cfg.HELION_F_REP_NOMINAL,
-        "helion_run_duration_years": cfg.HELION_LIFETIME_YEARS_DEFAULT,
         "helion_sys_overhead_magnet_mw": cfg.HELION_SYS_OVERHEAD_MAGNET_MW,
         "helion_sys_overhead_controls_mw": cfg.HELION_SYS_OVERHEAD_CONTROLS_MW,
         "helion_sys_overhead_grid_mw": cfg.HELION_SYS_OVERHEAD_GRID_MW,
-        _RESULT_KEY: None,
-        _LAST_RUN_KEY: None,
-        _RESULT_KEY_B: None,
-        _LAST_RUN_KEY_B: None,
         _RESULT_KEY_C: None,
-        _LAST_RUN_KEY_C: None,
     }
     for key, val in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = val
-
-
-def _render_preset_buttons() -> None:
-    """One-click scenario presets in the main panel (mirrors PWR Safety Scenarios)."""
-    st.markdown("**Scenario presets**")
-    cols = st.columns(len(HELION_SCENARIO_PRESETS))
-    for col, key in zip(cols, HELION_SCENARIO_PRESETS):
-        preset = get_preset(key)
-        with col:
-            st.button(
-                preset.name,
-                key=f"helion_preset_{key}",
-                on_click=_apply_helion_preset,
-                args=(key,),
-                help=preset.description,
-                use_container_width=True,
-            )
-
-
-def _multi_params_from_session() -> MultiPulseParams:
-    return MultiPulseParams(
-        pulse=_params_from_session(),
-        n_pulses=int(st.session_state["helion_n_pulses"]),
-        f_rep=float(st.session_state["helion_rep_rate_hz"]),
-    )
-
-
-def _lifetime_params_from_session() -> LifetimeParams:
-    return LifetimeParams(
-        pulse=_params_from_session(),
-        t_years=float(st.session_state["helion_run_duration_years"]),
-        f_rep=float(st.session_state["helion_rep_rate_hz"]),
-    )
 
 
 def _lever_overrides_from_session() -> dict[str, float]:
@@ -436,53 +285,9 @@ def _lever_overrides_from_session() -> dict[str, float]:
     }
 
 
-def _active_profile() -> ModeProfile:
-    """Resolve the ModeProfile chosen in the sidebar (defaults to Polaris)."""
-    return get_profile(st.session_state.get("helion_profile", POLARIS.key))
-
-
 def _clamp(value: float, lo: float, hi: float) -> float:
     """Clamp ``value`` into [lo, hi] (used to keep stale session values in range)."""
     return min(max(value, lo), hi)
-
-
-def _render_bounded_slider(spec: Any, ui: dict[str, Any]) -> None:
-    """Render one st.slider with bounds/default from a §2b/§2d spec.
-
-    Pulls [lo, hi] (× display scale) from ``spec`` and clamps any stale session
-    value into the range *before* instantiating the widget, so tightening a range
-    on a profile switch never makes Streamlit raise.
-    """
-    scale = ui.get("scale", 1.0)
-    lo, hi = spec.lo * scale, spec.hi * scale
-    cur = float(st.session_state.get(ui["session"], spec.default * scale))
-    st.session_state[ui["session"]] = _clamp(cur, lo, hi)
-    kwargs: dict[str, Any] = {
-        "min_value": lo, "max_value": hi, "step": ui["step"],
-        "key": ui["session"],
-    }
-    if ui.get("fmt"):
-        kwargs["format"] = ui["fmt"]
-    st.slider(ui["label"], **kwargs)
-
-
-def _render_core_sliders(profile: ModeProfile) -> None:
-    """Five core driver sliders; bounds resolved from the active fidelity profile."""
-    for ui in _CORE_SLIDER_UI:
-        spec = profile.sliders[ui["field"]]
-        _render_bounded_slider(spec, ui)
-
-
-def _render_exposed_constants(profile: ModeProfile) -> None:
-    """Experimental-only constant sliders (η_DEC, E_cap, r_w)."""
-    st.markdown('<div class="panel-card"><h4>Advanced constants</h4>', unsafe_allow_html=True)
-    for key, ui in _CONST_SLIDER_UI.items():
-        _render_bounded_slider(profile.exposed_constants[key], ui)
-    st.caption(
-        "These overrides apply to **Single Pulse** runs only. "
-        "MultiPulse and Lifetime use the default reference values."
-    )
-    st.markdown("</div>", unsafe_allow_html=True)
 
 
 def _constant_overrides_from_session(profile: ModeProfile) -> dict[str, float] | None:
@@ -494,100 +299,6 @@ def _constant_overrides_from_session(profile: ModeProfile) -> dict[str, float] |
         "E_cap": float(st.session_state["helion_e_cap"]),
         "r_w": float(st.session_state["helion_r_w"]),
     }
-
-
-def render_helion_fidelity_selector() -> ModeProfile:
-    """Fidelity-mode selector — Polaris (faithful) vs Experimental (what-if).
-
-    Orthogonal to the simulation-mode radio (single/multi/lifetime): this chooses
-    *which physics constants are locked and how wide the §2b sliders open*, not the
-    timescale. Stores the chosen ModeProfile key in ``session_state['helion_profile']``
-    and returns the profile so downstream rendering resolves ranges/constants from it.
-
-    Framing is deliberate (project content principle): Experimental is the mode that
-    *measures the size of the net-power gap and names what would have to break* — it is
-    NOT a win/unlock reward. The sweep result is load-bearing here: across the entire
-    explorable engineering envelope the model stays below net power (Q_eng < 1), so the
-    copy says exactly that and the affordance never reads as a shortcut to success.
-    """
-    st.markdown('<div class="panel-card"><h4>Fidelity mode</h4>', unsafe_allow_html=True)
-    label = st.radio(
-        "Fidelity mode",
-        options=[_PROFILE_LABELS[POLARIS.key], _PROFILE_LABELS[EXPERIMENTAL.key]],
-        key="helion_profile_label",
-        label_visibility="collapsed",
-    )
-    profile = _PROFILE_BY_LABEL.get(label, POLARIS)
-    st.session_state["helion_profile"] = profile.key
-    st.markdown("</div>", unsafe_allow_html=True)
-    return profile
-
-
-def render_helion_sidebar() -> str:
-    """Render Helion sidebar controls. Returns active simulation mode label."""
-    profile = render_helion_fidelity_selector()
-    st.markdown('<div class="panel-card"><h4>Simulation mode</h4>', unsafe_allow_html=True)
-    mode: str = st.radio(
-        "Simulation mode",
-        options=_MODES,
-        key="helion_mode",
-        label_visibility="collapsed",
-    )
-    st.markdown("</div>", unsafe_allow_html=True)
-
-    st.markdown('<div class="panel-card"><h4>Core parameters</h4>', unsafe_allow_html=True)
-    _render_core_sliders(profile)
-    st.markdown("</div>", unsafe_allow_html=True)
-
-    if profile.is_experimental:
-        _render_exposed_constants(profile)
-
-    if mode == _MODE_MULTI:
-        st.markdown('<div class="panel-card"><h4>Train parameters</h4>', unsafe_allow_html=True)
-        st.number_input(
-            "Pulse Count",
-            min_value=cfg.HELION_N_PULSES_MIN,
-            max_value=cfg.HELION_N_PULSES_MAX,
-            step=1,
-            key="helion_n_pulses",
-            help="Number of identical pulses in the train.",
-        )
-        st.number_input(
-            "Repetition Rate",
-            min_value=cfg.HELION_F_REP_MIN,
-            max_value=cfg.HELION_F_REP_MAX,
-            step=0.1,
-            format="%.2f",
-            key="helion_rep_rate_hz",
-            help="Pulse repetition rate [Hz].",
-        )
-        st.markdown("</div>", unsafe_allow_html=True)
-
-    elif mode == _MODE_LIFETIME:
-        st.markdown('<div class="panel-card"><h4>Lifetime parameters</h4>', unsafe_allow_html=True)
-        st.number_input(
-            "Repetition Rate",
-            min_value=cfg.HELION_F_REP_MIN,
-            max_value=cfg.HELION_F_REP_MAX,
-            step=0.1,
-            format="%.2f",
-            key="helion_rep_rate_hz",
-            help="Pulse repetition rate [Hz] driving breeding and cycle count.",
-        )
-        st.slider(
-            "Run Duration",
-            min_value=cfg.HELION_LIFETIME_YEARS_MIN,
-            max_value=cfg.HELION_LIFETIME_YEARS,
-            step=1.0,
-            key="helion_run_duration_years",
-            help=f"Core lifetime horizon [yr]. Range {cfg.HELION_LIFETIME_YEARS_MIN:.0f}–{cfg.HELION_LIFETIME_YEARS:.0f} yr (Mode C [H-14]).",
-        )
-        st.markdown("</div>", unsafe_allow_html=True)
-
-    st.divider()
-    view_section = "lifetime" if mode == _MODE_LIFETIME else "pulse"
-    render_theoretical_limits_helion(key_suffix=f"helion_{view_section}")
-    return mode
 
 
 def _peak_burn_index(result: SinglePulseRunResult) -> int:
@@ -1187,11 +898,6 @@ def _render_ecap_partition(result: SinglePulseRunResult) -> None:
         st.metric("Q eng", f"{budget.Q_eng:.3f}" if math.isfinite(budget.Q_eng) else "—")
 
 
-def _render_model_boundary(result: SinglePulseRunResult) -> None:
-    """No-op — model-boundary prose removed from the UI."""
-    return
-
-
 def _render_cadence_sensitivity(base_params: SinglePulseParams) -> None:
     """Cadence sweep — fusion yield and Q eng vs pulse / equipartition timescale."""
     st.markdown("**Cadence Sensitivity**")
@@ -1338,33 +1044,6 @@ _LEVER_SLIDER_LABELS: dict[str, str] = {
 }
 
 
-def _render_exploration_lever_sliders() -> None:
-    """L1–L4 lever sliders for the sidebar."""
-    slider_keys = {
-        "L1": "helion_lever_eta_recover",
-        "L2": "helion_lever_f_rep",
-        "L3": "helion_lever_ti_te",
-        "L4": "helion_lever_breeding",
-    }
-    for card in LEVER_CARDS:
-        sk = slider_keys[card.lever_id]
-        label = _LEVER_SLIDER_LABELS.get(card.lever_id, card.name)
-        if card.key == "breeding_enabled":
-            st.checkbox(label, key=sk)
-        else:
-            cur = _clamp(
-                float(st.session_state.get(sk, card.slider_default)),
-                card.slider_lo, card.slider_hi,
-            )
-            st.session_state[sk] = cur
-            st.slider(
-                label,
-                min_value=float(card.slider_lo), max_value=float(card.slider_hi),
-                step=0.01 if card.key != "f_rep" else 0.1,
-                key=sk,
-            )
-
-
 def _render_exploration_lever_charts(base_params: SinglePulseParams) -> None:
     """L1–L4 comparison charts — sensitivity, KPI strip, radiation loss."""
     baseline = effective_constants(POLARIS)
@@ -1436,18 +1115,6 @@ def _render_exploration_lever_charts(base_params: SinglePulseParams) -> None:
         eta_circuit=eta_circuit_cur,
     )
     _render_brem_diagnostic(faithful_traj, current_traj, ceiling_traj)
-
-
-def _render_exploration_lever_cards(base_params: SinglePulseParams) -> None:
-    """L1–L4 lever cards + sensitivity bar + comparison KPI strip + P_brem diagnostic.
-
-    HelionTwoModeSpec.md §5.4 (lever cards), §5.1 (three-column strip), §4.4 (P_brem). Pure
-    presentation: every Q_eng number comes from ``helion_lever_cards`` (one [H-15] seam, no
-    forked path). Each card = slider + Helion quote/S-ID + coupled [H-n] + opposing view +
-    live Q_eng contribution; L3 carries the strongest contestability label (S5).
-    """
-    _render_exploration_lever_sliders()
-    _render_exploration_lever_charts(base_params)
 
 
 def _render_lever_sensitivity(faithful_traj, ceiling_traj, baseline: dict) -> None:
@@ -1842,285 +1509,6 @@ def _render_system_power(base_params: SinglePulseParams, profile: ModeProfile) -
     fig.update_yaxes(title_text="Power [MW]")
     _styled_figure(fig, height=420, title="Net Power vs Repetition Rate")
     render_plotly_chart(fig, use_container_width=True)
-
-
-def _render_single_pulse_panel() -> None:
-    """Mode A — single pulse results."""
-    st.markdown('<div class="panel-card"><h4>Single pulse results</h4>', unsafe_allow_html=True)
-
-    result: SinglePulseRunResult | None = st.session_state.get(_RESULT_KEY)
-
-    col_run, col_clear = st.columns([1, 5])
-    with col_run:
-        run_clicked = st.button("Run pulse", key="helion_run_mode_a", type="primary")
-    with col_clear:
-        if st.button("Clear", key="helion_clear_mode_a"):
-            st.session_state[_RESULT_KEY] = None
-            st.session_state[_LAST_RUN_KEY] = None
-            st.rerun()
-
-    if run_clicked:
-        try:
-            params = _params_from_session()
-            profile = _active_profile()
-            overrides = _constant_overrides_from_session(profile)
-            lever_ov = _lever_overrides_from_session() if profile.is_experimental else None
-            with st.spinner("Integrating FRC pulse ODE (Radau)…"):
-                result = run_mode_a(
-                    params,
-                    profile=profile,
-                    constant_overrides=overrides,
-                    lever_overrides=lever_ov,
-                )
-            if not result.success:
-                st.error(f"ODE integration failed: {result.message}")
-            else:
-                st.session_state[_RESULT_KEY] = result
-                st.session_state[_LAST_RUN_KEY] = datetime.datetime.now().isoformat(timespec="seconds")
-                st.rerun()
-        except Exception as exc:
-            st.error(f"Run failed: {exc}")
-
-    result = st.session_state.get(_RESULT_KEY)
-    if result is None:
-        st.info("Adjust pulse parameters in the sidebar, then press **Run pulse**.")
-    else:
-        diag = extract_burn_peak_diagnostics(result)
-        render_helion_run_kpis(
-            result,
-            diag,
-            key_prefix="helion_mode_a",
-            show_two_axis=_active_profile().is_experimental,
-        )
-        _render_trajectory_plots(result)
-        # Polaris (faithful) mode: promote the contested-gain diagnostics and the
-        # structural Model Boundary to prominent, non-collapsed displays (§7, R7a/R7b).
-        if _active_profile().key == POLARIS.key:
-            _render_contested_ratios(result, diag)
-            _render_lackner_dispute()
-            _render_ecap_partition(result)
-            _render_model_boundary(result)
-        if st.session_state.get(_LAST_RUN_KEY):
-            st.caption(f"Last run: {st.session_state[_LAST_RUN_KEY]}")
-
-    st.markdown("</div>", unsafe_allow_html=True)
-
-    if _active_profile().is_experimental:
-        st.divider()
-        profile = _active_profile()
-        params = _params_from_session()
-        _render_exploration_lever_cards(params)
-        st.divider()
-        _render_recovery_approach_curve(params)
-        _render_cadence_sensitivity(params)
-        _render_eta_dec_sensitivity(params)
-        _render_system_power(params, profile)
-
-
-def _render_train_summary(multi: Any) -> None:
-    """Collapsible train totals — Mode B only."""
-    with st.expander("Train summary", expanded=False):
-        _render_metrics_row((
-            ("Pulse count", f"{multi.n_pulses:,}", "helion_train_pulse_count"),
-            ("Repetition rate", f"{multi.f_rep:.2f} Hz", "helion_rep_rate"),
-            ("Train duration", f"{multi.total_time_s:.2f} s", "helion_train_duration"),
-            ("Capacitor cycles", f"{multi.capacitor_cycles:,}", "helion_train_cap_cycles"),
-        ))
-        _render_metrics_row((
-            ("Capacitor life used", f"{100.0 * multi.capacitor_life_fraction:.2f}%", "helion_train_cap_life"),
-            ("Total fusion energy", _fmt_sci(multi.E_fus_total, 2), "helion_kpi_e_fus"),
-            ("Total neutrons", _fmt_sci(multi.N_neutrons_total, 2), "helion_kpi_neutrons_pulse"),
-            ("Total tritium", _fmt_sci(multi.N_tritium_total, 2), "helion_kpi_tritium_pulse"),
-        ))
-
-
-def _render_lifetime_summary(lt: Any, snap: Any) -> None:
-    """Collapsible lifetime totals — Mode C only."""
-    with st.expander("Lifetime summary", expanded=False):
-        _render_metrics_row((
-            ("Sim duration", f"{lt.sim_years:.1f} yr", "helion_lifetime_duration"),
-            ("Capacitor cycles", f"{snap.N_cap_cycles:,.0f}", "helion_train_cap_cycles"),
-            ("Capacitor life used", f"{100.0 * lt.capacitor_life_fraction:.2f}%", "helion_train_cap_life"),
-            ("Lifetime limiter", lt.lifetime_limiter.replace("_", " "), "helion_lifetime_limiter"),
-        ))
-        _render_metrics_row((
-            ("Cumulative neutrons", _fmt_sci(snap.N_n_cum, 2), "helion_kpi_neutrons_pulse"),
-            ("Tritium bred (cum.)", _fmt_sci(snap.N_T_prod_cum, 2), "helion_kpi_tritium_pulse"),
-            ("³He bred D-D (cum.)", _fmt_sci(snap.N_He3_bred_cum, 2), "helion_kpi_he3_rate"),
-            ("Fuel cycle closed", "yes" if lt.fuel_cycle_closed else "no", "helion_lifetime_limiter"),
-        ))
-        _render_metrics_row((
-            ("Total fusion energy", _fmt_sci(lt.E_fus_total, 2), "helion_kpi_e_fus"),
-            ("T inventory (incl. decay)", _fmt_sci(snap.N_T, 2), "helion_kpi_tritium_pulse"),
-            ("D-T fusion fraction (final)", f"{100.0 * lt.f_dt[-1]:.2f}%", "helion_kpi_p_fus"),
-        ))
-
-
-def _render_lifetime_fusion_split(lt: Any) -> None:
-    """Growing D-T branch and neutron/charged split over core life [H-13]/[H-14]."""
-    fig = make_subplots(
-        rows=2, cols=1, shared_xaxes=True,
-        subplot_titles=("Fusion branch fractions", "Instantaneous fusion power"),
-        vertical_spacing=0.12,
-    )
-    fig.add_trace(
-        go.Scatter(x=lt.t_years, y=lt.f_dt, name="D-T fraction", line=dict(color=COLORS["orange"], width=2)),
-        row=1, col=1,
-    )
-    fig.add_trace(
-        go.Scatter(x=lt.t_years, y=lt.f_neutron, name="Neutron fraction", line=dict(color="#9b59b6", width=2)),
-        row=1, col=1,
-    )
-    fig.add_trace(
-        go.Scatter(x=lt.t_years, y=lt.f_charged, name="Charged fraction", line=dict(color=COLORS["green"], width=2)),
-        row=1, col=1,
-    )
-    p_mw = lt.P_fus_W / 1.0e6
-    fig.add_trace(
-        go.Scatter(x=lt.t_years, y=p_mw, name="P_fus", line=dict(color=COLORS["cyan"], width=2)),
-        row=2, col=1,
-    )
-    fig.update_xaxes(title_text="Core age [yr]", row=2, col=1)
-    fig.update_yaxes(title_text="Fraction of P_fus [—]", row=1, col=1)
-    fig.update_yaxes(title_text="Fusion power [MW]", row=2, col=1)
-    _styled_figure(fig, height=420, title="Fusion Mix Over Lifetime")
-    render_plotly_chart(fig, use_container_width=True)
-
-
-def _render_lifetime_trajectories(lt: Any) -> None:
-    """Core inventory trajectories with scaled y-axes for readability."""
-    panels: tuple[tuple[int, int, Any, str, str, str], ...] = (
-        (1, 1, lt.N_D, "Deuterium bulk", "particles", COLORS["cyan"]),
-        (1, 2, lt.N_He3, "Helium-3 bulk", "particles", COLORS["green"]),
-        (1, 3, lt.N_T, "Tritium inventory", "particles", COLORS["orange"]),
-        (2, 1, lt.N_He3_bred_cum, "³He bred (D-D)", "particles", "#2ecc71"),
-        (2, 2, lt.N_T_prod_cum, "T bred (gross)", "particles", "#f39c12"),
-        (2, 3, lt.N_cap_cycles, "Capacitor cycles", "cycles", "#e74c3c"),
-    )
-    fig = make_subplots(
-        rows=2,
-        cols=3,
-        subplot_titles=tuple(title for _, _, _, title, _, _ in panels),
-        vertical_spacing=0.14,
-        horizontal_spacing=0.06,
-    )
-    for row, col, y_raw, _title, unit, color in panels:
-        y_scaled, y_label = _scaled_plot_series(np.asarray(y_raw, dtype=float), unit=unit)
-        fig.add_trace(
-            go.Scatter(
-                x=lt.t_years,
-                y=y_scaled,
-                name=_title,
-                line=dict(color=color, width=2),
-                showlegend=False,
-            ),
-            row=row,
-            col=col,
-        )
-        fig.update_yaxes(title_text=y_label, tickformat=".2f", row=row, col=col)
-    fig.update_xaxes(title_text="Core age [yr]")
-    _styled_figure(fig, height=520, title="Core Inventory Over Lifetime")
-    render_plotly_chart(fig, use_container_width=True)
-
-
-def _render_multi_pulse_panel() -> None:
-    """Mode B — N-pulse accumulation results."""
-    st.markdown('<div class="panel-card"><h4>MultiPulse results</h4>', unsafe_allow_html=True)
-
-    col_run, col_clear = st.columns([1, 5])
-    with col_run:
-        run_clicked = st.button("Run train", key="helion_run_mode_b", type="primary")
-    with col_clear:
-        if st.button("Clear", key="helion_clear_mode_b"):
-            st.session_state[_RESULT_KEY_B] = None
-            st.session_state[_LAST_RUN_KEY_B] = None
-            st.rerun()
-
-    if run_clicked:
-        try:
-            mp = _multi_params_from_session()
-            with st.spinner(f"Integrating {mp.n_pulses} FRC pulses at {mp.f_rep:.1f} Hz…"):
-                result = run_mode_b(mp, profile=_active_profile())
-            st.session_state[_RESULT_KEY_B] = result
-            st.session_state[_LAST_RUN_KEY_B] = datetime.datetime.now().isoformat(timespec="seconds")
-            st.rerun()
-        except Exception as exc:
-            st.error(f"MultiPulse run failed: {exc}")
-
-    result: MultiPulseRunResult | None = st.session_state.get(_RESULT_KEY_B)
-    if result is None:
-        st.info("Set train parameters in the sidebar, then press **Run train**.")
-    else:
-        multi = result.multi
-        diag = extract_burn_peak_diagnostics(result.single_reference)
-        render_helion_run_kpis(
-            result.single_reference,
-            diag,
-            key_prefix="helion_mode_b",
-        )
-        _render_trajectory_plots(result.single_reference)
-        _render_train_summary(multi)
-        if st.session_state.get(_LAST_RUN_KEY_B):
-            st.caption(f"Last run: {st.session_state[_LAST_RUN_KEY_B]}")
-
-    st.markdown("</div>", unsafe_allow_html=True)
-
-
-def _render_lifetime_panel() -> None:
-    """Mode C — quasi-static core lifetime results."""
-    st.markdown('<div class="panel-card"><h4>Lifetime results</h4>', unsafe_allow_html=True)
-
-    col_run, col_clear = st.columns([1, 5])
-    with col_run:
-        run_clicked = st.button("Run lifetime", key="helion_run_mode_c", type="primary")
-    with col_clear:
-        if st.button("Clear", key="helion_clear_mode_c"):
-            st.session_state[_RESULT_KEY_C] = None
-            st.session_state[_LAST_RUN_KEY_C] = None
-            st.rerun()
-
-    if run_clicked:
-        try:
-            lp = _lifetime_params_from_session()
-            with st.spinner(f"Running {lp.t_years:.1f}-year lifetime simulation…"):
-                result = run_mode_c(
-                    lp,
-                    profile=_active_profile(),
-                    lever_overrides=_lever_overrides_from_session(),
-                )
-            st.session_state[_RESULT_KEY_C] = result
-            st.session_state[_LAST_RUN_KEY_C] = datetime.datetime.now().isoformat(timespec="seconds")
-            st.rerun()
-        except Exception as exc:
-            st.error(f"Lifetime run failed: {exc}")
-
-    result: LifetimeRunBundle | None = st.session_state.get(_RESULT_KEY_C)
-    if result is None:
-        st.info("Set lifetime parameters in the sidebar, then press **Run lifetime**.")
-    else:
-        lt = result.lifetime
-        snap = lt.final_snapshot
-        diag = extract_burn_peak_diagnostics(result.reference_pulse)
-        render_helion_run_kpis(
-            result.reference_pulse,
-            diag,
-            key_prefix="helion_mode_c",
-        )
-        _render_lifetime_trajectories(lt)
-        _render_lifetime_fusion_split(lt)
-        _render_lifetime_summary(lt, snap)
-        if st.session_state.get(_LAST_RUN_KEY_C):
-            st.caption(f"Last run: {st.session_state[_LAST_RUN_KEY_C]}")
-
-    st.markdown("</div>", unsafe_allow_html=True)
-
-
-# Top-level narrative labels retained for legacy section functions / tests. The live UI is
-# now a SINGLE educational mode (the five-beat Lackner-dispute walkthrough); these keys no
-# longer gate a Section radio.
-_VIEW_POLARIS = "Polaris / Lackner"
-_VIEW_HYP_ORION = "Hypothetical / Orion"
-_VIEWS = (_VIEW_POLARIS, _VIEW_HYP_ORION)
 
 
 def render_helion_panel(*, include_sidebar: bool = True) -> None:

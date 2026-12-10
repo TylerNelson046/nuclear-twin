@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from typing import Mapping
 
 import config as cfg
-from helion_params import SinglePulseParams
+from physics.helion.params import SinglePulseParams
 
 # Float-comparison guard for envelope/range checks (numerical, not a physical constant).
 _TOL = 1e-9
@@ -320,121 +320,11 @@ EXPERIMENTAL: ModeProfile = ModeProfile(
 FAITHFUL: ModeProfile = POLARIS
 EXPLORATION: ModeProfile = EXPERIMENTAL
 
-# ---------------------------------------------------------------------------
-# ORION-CLASS PROJECTION — Helion 8th-gen commercial device (mechanism-identical)
-# ---------------------------------------------------------------------------
-# Orion is Polaris SCALED (research pass): same FRC formation → merge → adiabatic
-# compression → expansion → Faraday-induction recovery chain, so the full [H-n] set
-# applies UNMODIFIED. An Orion profile is a RE-PARAMETERIZATION, not new physics — the
-# SAME single engine fed the scaled §2d device constants (r_w, E_cap) from config's
-# ORION_* block. Like POLARIS/EXPERIMENTAL, it carries ZERO physics; no Orion-specific
-# equation, codepath, or state-vector index exists.
-#
-# Larger r_w is the lever by which Orion's scale enters the physics: r_w flows through
-# effective_constants → run_mode_a → initial_state / run_single_pulse, entering the
-# [H-2] average-β and [H-4] pressure balance, which move r_s and the [H-11] confinement
-# trajectory. That r_w moves the state vector is already proven for the shared engine by
-# tests/helion/test_constant_threading.py::test_changing_r_w_moves_trajectory.
-#
-# η_DEC is deliberately NOT given an Orion value: it stays the shared proprietary
-# placeholder HELION_ETA_DEC that the user η_direct slider / L1 η_recover lever overrides
-# (CLAUDE.md §5.7; the config ORION_* block defines no Orion η_direct by design).
-#
-# "twice the size of Polaris" is public but AMBIGUOUS (length vs volume). Both
-# interpretations are carried as SELECTABLE profiles (never a hardcoded pick); the toggle
-# chooses which ORION_* (r_w, E_cap) pair the locked constant set resolves to.
-
-
-@dataclass(frozen=True)
-class OrionSizeInterp:
-    """One resolution of Helion's ambiguous 'twice the size of Polaris' statement.
-
-    Carries the scaled §2d device constants for that interpretation (config ORION_*):
-    r_w drives the trajectory via [H-2]/[H-4]; E_cap feeds the Q_eng budget downstream.
-    """
-
-    key: str
-    label: str
-    r_w: float       # scaled wall/coil radius [m] — config ORION_R_W_*
-    E_cap: float     # volume-scaled capacitor energy/pulse [J] — config ORION_E_CAP_*
-
-
-# The size-interpretation toggle (user-selectable; not hardcoded). Values come straight
-# from config's ORION_* block — no literals here.
-ORION_SIZE_INTERPRETATIONS: dict[str, OrionSizeInterp] = {
-    "linear_2x": OrionSizeInterp(
-        "linear_2x", "length ×2 (self-similar → volume ×8)",
-        float(cfg.ORION_R_W_LINEAR_2X), float(cfg.ORION_E_CAP_LINEAR_2X_J),
-    ),
-    "volume_2x": OrionSizeInterp(
-        "volume_2x", "volume ×2 (→ linear ×1.26)",
-        float(cfg.ORION_R_W_VOL_2X), float(cfg.ORION_E_CAP_VOL_2X_J),
-    ),
-}
-ORION_SIZE_KEYS: tuple[str, ...] = tuple(ORION_SIZE_INTERPRETATIONS)
-
-
-def _orion_locked(interp: OrionSizeInterp) -> dict[str, float]:
-    """§2d locked constants for an Orion projection.
-
-    Starts from the shared Polaris-class ``_LOCKED`` device constants and replaces only
-    r_w and E_cap with the scaled ORION_* values for ``interp``. eta_DEC and T_preheat
-    stay at their Polaris-shared placeholders — η_DEC is owned by the user slider / L1
-    lever, never given an Orion number (CLAUDE.md §5.7).
-    """
-    locked = dict(_LOCKED)
-    locked["r_w"] = float(interp.r_w)
-    locked["E_cap"] = float(interp.E_cap)
-    return locked
-
-
-def make_orion_profile(size_interp: str) -> ModeProfile:
-    """Build the Orion-class projection profile for one size interpretation.
-
-    Faithful (no exposed constants → strict §2b envelope): the §2b sliders reuse the
-    published Polaris envelope (mechanism-identical device) and the §2d constants are
-    LOCKED to the scaled Orion values. Choosing between the two size interpretations is a
-    user toggle over the registered ``orion_*`` profiles, never a hardcoded choice.
-
-    Args:
-        size_interp: one of ORION_SIZE_KEYS ("linear_2x" | "volume_2x").
-    Returns:
-        A ModeProfile that runs the single engine with scaled r_w / E_cap.
-    """
-    try:
-        interp = ORION_SIZE_INTERPRETATIONS[size_interp]
-    except KeyError as exc:
-        raise KeyError(
-            f"Unknown Orion size interpretation {size_interp!r}; "
-            f"known: {', '.join(ORION_SIZE_KEYS)}"
-        ) from exc
-    return ModeProfile(
-        key=f"orion_{interp.key}",
-        name=f"Orion-Class Projection — {interp.label}",
-        summary=(
-            "Hypothetical Helion Orion (8th-gen commercial) projection: Polaris physics "
-            "SCALED, not rewritten — the same single engine fed the scaled device "
-            "constants r_w and E_cap from config's ORION_* block (all [H-n] equations "
-            f"unmodified). '{interp.label}' resolves Helion's ambiguous 'twice the size "
-            "of Polaris' statement. η_DEC is unmodeled/proprietary (user slider). This is "
-            "an exploratory projection, NOT a prediction about the real device (§7)."
-        ),
-        sliders=_polaris_sliders(),
-        locked_constants=_orion_locked(interp),
-    )
-
-
-ORION_LINEAR_2X: ModeProfile = make_orion_profile("linear_2x")
-ORION_VOLUME_2X: ModeProfile = make_orion_profile("volume_2x")
-
-
 PROFILES: dict[str, ModeProfile] = {
     POLARIS.key: POLARIS,
     EXPERIMENTAL.key: EXPERIMENTAL,
     "faithful": FAITHFUL,
     "exploration": EXPLORATION,
-    ORION_LINEAR_2X.key: ORION_LINEAR_2X,
-    ORION_VOLUME_2X.key: ORION_VOLUME_2X,
 }
 PROFILE_KEYS: tuple[str, ...] = tuple(PROFILES)
 

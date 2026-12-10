@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 import config as cfg
 from physics.helion.single_pulse import PulsePhaseId
-from helion_params import SinglePulseParams
+from physics.helion.params import SinglePulseParams
 from sim_runner import (
     HelionRunMode,
     SinglePulseParams,

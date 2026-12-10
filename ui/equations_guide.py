@@ -324,35 +324,12 @@ MSR_EQUATIONS: tuple[EquationGroup, ...] = (
                 "cannot be bubbled out of a solid pellet. Turn stripping off and the MSR's xenon "
                 "behaves like a PWR's — the toggle demonstrates exactly what the plant buys.",
             ),
-            EquationDoc(
-                "[M-10a-b]",
-                "Samarium",
-                "\\frac{dPm}{dt}=\\gamma_{Pm}\\Sigma_f\\phi-\\lambda_{Pm}Pm\\qquad\\frac{dSm}{dt}=\\lambda_{Pm}Pm-\\sigma_{Sm}\\phi\\,Sm",
-                "Promethium decays into samarium, and samarium only leaves by being eaten by neutrons — identical to the PWR by design.",
-                "The stable poison, same as a PWR, with optional slow removal by salt cleanup.",
-                "The samarium readout on the Lifetime tab.",
-                "Kept identical to the PWR on purpose, so any difference you see comes from the "
-                "MSR's chemistry rather than from a different model.",
-            ),
-        ),
+                    ),
     ),
     (
         "Fuel that never leaves",
         (
-            EquationDoc(
-                "[M-11a-c]",
-                "Burn-up with continuous top-up",
-                "\\frac{dBU}{dt}=\\frac{P}{M_{HM}}\\qquad\\frac{dN_{fiss}}{dt}=-\\sigma_a\\phi N_{fiss}+F_{feed}(t)"
-                "\n"
-                "F_{feed}\\;\\text{chosen so}\\;k_{excess}\\approx0",
-                "Energy per tonne piles up as usual. But fuel is burned away and topped up at the same time, with the top-up rate set to whatever holds the reaction exactly balanced — so there is never a start or an end to a cycle.",
-                "Counts energy per tonne of fuel while fresh fuel is fed in at whatever rate "
-                "holds the reaction steady.",
-                "The burn-up curve on the Lifetime tab — a smooth climb with no sawtooth.",
-                "This is the whole fuel-cycle argument for molten salt. There is no cycle to end, "
-                "no boron curve, and no refuelling shutdown. The missing sawtooth IS the result.",
-            ),
-            EquationDoc(
+                        EquationDoc(
                 "[M-18]",
                 "Choosing the fuel",
                 "\\text{THORIUM}\\Rightarrow(\\beta_i,\\lambda_i,\\Lambda)\\leftarrow{}^{233}\\text{U}\\;\\;(\\beta\\approx0.00264)"
@@ -365,83 +342,9 @@ MSR_EQUATIONS: tuple[EquationGroup, ...] = (
                 "Uranium-233 gives only about 40% as many delayed neutrons, so a thorium machine "
                 "is inherently twitchier. Same equations, different constants.",
             ),
-            EquationDoc(
-                "[M-19a-c]",
-                "Breeding thorium into fuel",
-                "\\frac{dN_{Th}}{dt}=-\\sigma_a\\phi N_{Th}+F_{feed,Th}"
-                "\n"
-                "\\frac{dN_{Pa}}{dt}=\\sigma_c\\phi N_{Th}-\\lambda_{Pa}N_{Pa}-(1-p_{tank})\\sigma_a\\phi N_{Pa}"
-                "\n"
-                "\\frac{dN_{U3}}{dt}=\\lambda_{Pa}N_{Pa}-\\sigma_a\\phi N_{U3}",
-                "Thorium catches a neutron and becomes protactinium. Protactinium takes about a month to decay into usable uranium-233. Pull the protactinium out of the neutron flux while it waits and it survives that month — leave it in and some of it is destroyed before it ever becomes fuel.",
-                "Follows thorium absorbing a neutron, becoming protactinium, then decaying into "
-                "usable uranium-233 over about a month.",
-                "The breeding-chain chart in thorium mode.",
-                "Thorium is not fuel — it is a rock that becomes fuel. The 27-day wait is real "
-                "and has a real consequence: fuel keeps appearing for weeks after shutdown.",
-            ),
-            EquationDoc(
-                "[M-20]",
-                "Breeding ratio",
-                "CR=\\frac{\\sigma_{c,Th}\\,\\phi\\,N_{Th}}{\\sigma_{a,U3}\\,\\phi\\,N_{U3}}",
-                "Fuel being created divided by fuel being destroyed. Above one, the reactor is making more than it burns.",
-                "Divides fuel created by fuel destroyed.",
-                "The breeding-ratio readout.",
-                "Above 1.0 the reactor makes more fuel than it burns. This is the number the "
-                "entire thorium argument rests on — and it is contingent on aggressive online "
-                "reprocessing, which the model states plainly rather than hides.",
-            ),
-            EquationDoc(
-                "[M-21]",
-                "Reactivity in the pipeline",
-                "\\Delta\\rho_{Pa\\text{-}reserve}\\;\\propto\\;N_{Pa}",
-                "However much protactinium is sitting in the tank right now is fuel that has not arrived yet — reactivity already in the pipeline.",
-                "Estimates the fuel still to be born from protactinium already made.",
-                "A post-shutdown readout in thorium mode.",
-                "A shut-down thorium reactor keeps gaining fuel for weeks. That is reactivity you "
-                "must account for before restarting.",
-            ),
-        ),
+                                            ),
     ),
-    (
-        "Growing old",
-        (
-            EquationDoc(
-                "[M-12a-b]",
-                "Salt chemistry and metal loss",
-                "R_{redox}=\\frac{[U(IV)]}{[U(III)]}\\qquad\\frac{d\\,Corr}{dt}=k_{corr}\\cdot\\frac{R_{redox}}{R_{set}}\\cdot\\exp\\!\\left(\\frac{T_{fuel}-T_{ref}}{100}\\right)",
-                "How aggressive the salt is toward metal depends on its chemistry, which operators hold steady — and on temperature, which climbs sharply in the exponential. Since temperature barely moves here, this ticks along at a near-constant rate.",
-                "Tracks how oxidising the salt is and converts that into metal slowly leached out "
-                "of the vessel wall.",
-                "The corrosion readout and its lifetime chart.",
-                "Corrosion is driven by temperature, and temperature barely moves here — so this "
-                "runs on the calendar. It is the one aging clock that load following cannot slow "
-                "down.",
-            ),
-            EquationDoc(
-                "[M-13a-b]",
-                "Graphite damage and replacement",
-                "\\frac{d\\Phi_g}{dt}=\\phi_{fast}\\cdot n\\qquad\\quad\\text{replace when}\\;\\;\\Phi_g\\geq\\Phi_{g,limit}",
-                "Radiation damage to the graphite builds in proportion to power — run at half power and it accrues half as fast. Hit the limit and the graphite is swapped, resetting the count to zero.",
-                "Accumulates radiation damage in the graphite and swaps it once a limit is hit.",
-                "The graphite-life readout, the sawtooth fluence chart, and outage windows.",
-                "Graphite swells and cracks under radiation. Replacing it is the MSR's only "
-                "planned outage — and because damage tracks power, running at reduced power "
-                "genuinely postpones it.",
-            ),
-            EquationDoc(
-                "[M-14]",
-                "Vessel embrittlement",
-                "\\frac{d\\Phi_v}{dt}=\\phi_{vessel}\\cdot n\\qquad\\quad\\Delta DBTT_v=k_v\\sqrt{\\Phi_v/10^{21}}",
-                "Vessel exposure accumulates with power, and brittleness grows as its square root — fast at first, then slower.",
-                "Neutron damage to the vessel alloy, using the same form as the PWR with a "
-                "smaller coefficient.",
-                "The vessel readouts on the Lifetime tab.",
-                "Deliberately the same shape as the PWR equation so the two can be compared "
-                "honestly. The MSR vessel sees a gentler neutron environment.",
-            ),
-        ),
-    ),
+
     (
         "Plant and safety",
         (
@@ -455,30 +358,7 @@ MSR_EQUATIONS: tuple[EquationGroup, ...] = (
                 "The real MSRE had no turbine at all — it dumped its heat to the air. Rather than "
                 "invent an efficiency, the model asks you for one and labels it as yours.",
             ),
-            EquationDoc(
-                "[M-16a-c]",
-                "The freeze plug and drain tank",
-                "\\text{melt when}\\;T_{plug}\\geq T_{melt}\\;\\;\\rightarrow\\;\\;\\text{drain in}\\;t_{drain}\\;\\;\\rightarrow\\;\\;P_{decay}(t)=P_0\\cdot f_{ANS\\text{-}5.1}(t)",
-                "Too hot, and the plug melts. The fuel falls into a tank shaped so it cannot sustain a reaction. What is left is decay heat, which fades along a standard curve.",
-                "Melts a deliberately frozen salt plug when cooling is lost, drains the fuel into "
-                "a tank that cannot sustain a reaction, and tracks the leftover heat.",
-                "The passive-safety readouts.",
-                "Safety by gravity and a melting plug, needing no power, no operator, and no "
-                "signal. If the plant loses electricity the fuel simply falls somewhere safe.",
-            ),
-            EquationDoc(
-                "[M-17a-b]",
-                "Availability and capacity factor",
-                "AF=1-\\frac{\\sum\\text{maintenance}}{\\text{elapsed}}\\qquad\\quad{}CF=AF\\cdot n",
-                "Availability is the share of time the plant could have run. Capacity is that same share times how hard you actually ran it. They only match when you run flat out.",
-                "Two separate numbers: could the plant have run, and did it actually run at full "
-                "power.",
-                "Both factor readouts and the availability chart.",
-                "They are only the same number at steady full power. Keeping them apart is what "
-                "lets the twin say honestly that a load-following shortfall is a choice, not a "
-                "breakdown.",
-            ),
-        ),
+                                ),
     ),
     (
         "Following the grid",
@@ -762,38 +642,7 @@ TOKAMAK_EQUATIONS: tuple[EquationGroup, ...] = (
                 "flatters; net-electric is the honest number — and capacity factor is derived, "
                 "the same as for the PWR and MSR, never dialed in.",
             ),
-            EquationDoc(
-                "[T-17] [T-18]",
-                "Neutron damage to the wall",
-                "\\Gamma_n=\\frac{P_n}{A_{wall}}\\qquad\\Phi_n=\\int\\Gamma_n\\,dt\\qquad\\frac{d(dpa)}{dt}=k_{dpa}\\,\\Gamma_n",
-                "Spread the neutron power over the wall area to get the load per square metre, add it up over time, and convert it into how many atoms get knocked out of place.",
-                "Accumulates 14 MeV neutron dose and converts it into atoms knocked out of place "
-                "in the wall.",
-                "Wall loading and damage readouts.",
-                "In fusion it is the wall that wears out, not the fuel. This is what sets the "
-                "plant's real lifetime.",
-            ),
-            EquationDoc(
-                "[T-19]",
-                "Breeding its own tritium",
-                "TBR=\\frac{\\text{tritium bred}}{\\text{tritium burned}}\\;\\geq\\;1\\qquad\\frac{dT_2}{dt}=(TBR-1)\\cdot\\dot{N}_{burn}-\\lambda_T T_2",
-                "Bred over burned. Below one, the stockpile drains — and since it also decays away on its own, the plant eventually runs dry.",
-                "Tracks tritium bred in the blanket versus tritium burned.",
-                "The breeding-ratio readout.",
-                "Tritium barely exists on Earth, so a D-T plant must make its own or it stops. "
-                "Below 1.0 the plant eventually runs dry.",
-            ),
-            EquationDoc(
-                "[T-20]",
-                "Magnet dose",
-                "\\frac{dD_{mag}}{dt}=\\Gamma_n\\cdot\\exp\\!\\left(-\\frac{t_{blanket}}{\\lambda_{att}}\\right)\\cdot k_{mag}",
-                "Neutron dose reaching the magnets, cut down exponentially by whatever thickness of blanket sits in the way. Thicker shielding buys enormous protection.",
-                "Accumulates neutron dose reaching the superconducting magnets.",
-                "The magnet-dose readout and the machine's projected lifetime.",
-                "Radiation eventually ruins superconductors, and the magnets are the most "
-                "expensive and least replaceable parts of the machine.",
-            ),
-        ),
+                                            ),
     ),
 )
 

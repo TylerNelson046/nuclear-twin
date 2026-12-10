@@ -20,15 +20,15 @@ import numpy as np
 from numpy.typing import NDArray
 
 import config as cfg
-from helion_modes import (
+from ui.helion_modes import (
     POLARIS,
     ModeProfile,
     effective_constants,
     effective_levers,
     validate_against_profile,
 )
-from helion_params import LifetimeParams, MultiPulseParams, SinglePulseParams
-from helion_presets import DriverShape, ScenarioPreset, get_preset
+from physics.helion.params import LifetimeParams, MultiPulseParams, SinglePulseParams
+from physics.helion.presets import DriverShape, ScenarioPreset, get_preset
 from physics.helion.gain import compute_cycle_energy_budget, compute_dual_gain
 from physics.helion.lifetime import LifetimeRunResult, run_lifetime
 from physics.helion.multi_pulse import MultiPulseResult, run_n_pulses
@@ -304,7 +304,7 @@ def run_mode_c(
     lever_overrides: Mapping[str, float] | None = None,
 ) -> LifetimeRunBundle:
     """Execute Mode C — quasi-static core lifetime with [H-14] breeding + T decay."""
-    from helion_modes import effective_levers
+    from ui.helion_modes import effective_levers
 
     lp = params or LifetimeParams()
     _enforce_profile(lp.pulse, profile)

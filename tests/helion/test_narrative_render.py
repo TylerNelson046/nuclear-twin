@@ -1,8 +1,8 @@
 """Render-level gate for the single-mode Helion narrative page.
 
 The standing framing tests assert that the honest-framing copy exists and says the right
-thing. They cannot see whether the new Phase 7 anatomy / calibrated-anchor / repeat-
-accounting affordances ever reach a user's screen.
+thing. They cannot see whether the Phase 7 anatomy / calibrated-anchor affordances
+ever reach a user's screen.
 
 This module closes that gap by driving the real render path through Streamlit's AppTest
 and asserting on what is actually emitted:
@@ -67,7 +67,6 @@ def test_phase_7_copy_is_on_screen(rendered) -> None:
         "Expansion",
         "Recovery",
         "Calibrated anchor",
-        "Repeat this pulse",
     ):
         assert phrase in text, f"missing Phase 7 render text: {phrase}"
 
@@ -85,17 +84,6 @@ def test_conditional_target_column_is_if_badged(rendered) -> None:
         "no IF-badged metric found; conditional lever numbers must be badged so they "
         f"cannot read as model outputs. labels={labels}"
     )
-
-
-def test_repeat_accounting_metrics_render(rendered) -> None:
-    labels = [m.label for m in rendered.metric]
-    for label in (
-        "Pulses / year",
-        "Average recovered power",
-        "Average wall-plug net",
-        "³He balance after horizon",
-    ):
-        assert label in labels, f"repeat-accounting metric missing: {label}"
 
 
 def test_page_never_claims_net_gain_on_screen(rendered) -> None:

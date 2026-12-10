@@ -2,7 +2,7 @@
 
 **Purpose:** Authoritative snapshot of the repository as it exists today. Pair with physics specs (`SPEC.md`, `FaithfulHelionSpec.md`, `MSRSpec.md`, `TokamakSpec.md`, `HelionTwoModeSpec.md`) and implementation rules (`CLAUDE.md`).
 
-**Last updated:** 2026-12-10 (Phase R3 — honest cards; active campaign `NewAdditions.md`)
+**Last updated:** 2026-12-10 (Phase R4 — great deletion; active campaign `NewAdditions.md`)
 
 ---
 
@@ -59,34 +59,32 @@ NUCLEARTWIN/
 │
 ├── physics/
 │   ├── constants.py            # Design baseline & safety limits
-│   ├── reactivity.py           # Waterfall display helpers (not a second KPI path)
 │   ├── thermal_hydraulics.py   # DNBR, decay heat, centerline helpers
-│   ├── transient.py            # SCRAM / Xe shutdown / RIA helpers → short_scale
-│   ├── helion/                 # Canonical Helion core ([H-n])
-│   ├── msr/                    # MSR physics ([M-n])
-│   └── tokamak/                # Tokamak physics ([T-n])
+│   ├── helion/                 # Canonical Helion core ([H-n]) + params.py / presets.py (R4)
+│   ├── msr/                    # Live MSR: kinetics, thermal, feedback, xenon, load_follow, efficiency
+│   └── tokamak/                # Tokamak physics ([T-n]) — lifetime.py excised R4
 │
 ├── models/pwr/                 # ODE modules: kinetics, thermal, xenon, samarium, rods, efficiency
 ├── solvers/                    # short_scale, zoom, msr_short, tokamak_short, helion_zoom
-│                               # (no family long_scale — PWR Phase 3; MSR/Tokamak Phase 6.4)
-├── cache/                      # scenarios (PWR 60-yr baseline excised Phase 3)
+├── cache/                      # scenarios
 ├── scenarios/library.py        # Transient scenario library
 │
 ├── ui/                         # Active dashboard (homepage, four twins, Compare, charts)
-│   ├── app_sections.py         # Sidebar / session defaults / family routers (Phase 4)
-│   ├── helion_panel.py         # Helion Faithful/Exploration + pulse anatomy / repeat accounting
+│   ├── app_sections.py         # Sidebar / session defaults / family routers
+│   ├── helion_panel.py         # Five-beat narrative entry
+│   ├── helion_modes.py         # Faithful/Exploration profiles (moved from root in R4)
 │   └── helion_*.py             # Helion UI helpers (gap, ghost, lever cards, sweeps, …)
-├── helion_modes.py / helion_params.py / helion_presets.py   # root fidelity/params (R4 will relocate)
 ├── sim_runner.py
 ├── docs/
 └── tests/
 # Excised Phase 1: _archive/, legacy helion/, root sweep scripts
 # Excised Phase 3: PWR long_scale, burnup/refueling/materials, events/, ui/lifetime.py, …
-# Excised Phase 6.4: solvers/msr_long.py, solvers/tokamak_long.py; MSR/Tokamak lifetime UI; Compare lifetime-energy row
-# Phase 7: Helion UI collapsed to Faithful/Exploration + pulse anatomy + one repeat-pulse panel
+# Excised Phase 6.4: solvers/msr_long.py, solvers/tokamak_long.py; MSR/Tokamak lifetime UI
+# Excised R4: dead UI panels; physics/{reactivity,transient}; MSR dead modules; Orion + Lifetime UI;
+#             FRC Repeat horizon; root helion_*.py relocated
 ```
 
-**There is no `physics/pwr/` directory.** Spec-aligned PWR lives in `models/pwr/` + `solvers/short_scale.py`. Display helpers: `physics/reactivity.py`, `physics/thermal_hydraulics.py`.
+**There is no `physics/pwr/` directory.** Spec-aligned PWR lives in `models/pwr/` + `solvers/short_scale.py`. Display helpers: `physics/thermal_hydraulics.py`.
 
 **Entry point:** `app.py` is entry-only (~39 lines). Sidebar, slider-reset bookkeeping, and reactor routing live in `ui/app_sections.py` (Phase 4).
 
@@ -96,7 +94,7 @@ NUCLEARTWIN/
 
 1. **PWR ODE single path (Phase 2).** Transient KPIs / ledger from `solvers/short_scale` + `models/pwr`.
 2. **No plant-lifetime surface on any family (Phases 3 & 6.4).** PWR/MSR/Tokamak are short-scale / discharge teaching views only. Long-scale solvers `long_scale` / `msr_long` / `tokamak_long` deleted. Compare no longer shows electricity-over-design-life.
-3. **One Helion physics tree.** Canonical: `physics/helion/` (legacy `helion/` excised in Phase 1). Phase 7 keeps that core untouched; UI surfaces pulse anatomy (`PHYSICAL_PHASE_TERMS`) and one "repeat this pulse" accounting view. Density scale carries a calibrated-anchor disclosure (`profile_density`).
+3. **One Helion physics tree.** Canonical: `physics/helion/` (legacy `helion/` excised in Phase 1). Live UI is the five-beat Lackner narrative; Orion / Single–Multi–Lifetime radios / Repeat horizon excised in R4. Density scale carries a calibrated-anchor disclosure (`profile_density`).
 4. **Four UI families share `app.py` → `ui/app_sections.py`.**
 5. **UI never owns physics.** No `solve_ivp` under `ui/` (Phase 4).
 
@@ -123,8 +121,9 @@ NUCLEARTWIN/
 | Layer | Location | Notes |
 |-------|----------|-------|
 | Canonical physics | `physics/helion/` | `[H-n]` citations; KPI baseline fixture in `tests/helion/fixtures/` — **untouched in Phase 7** |
-| Fidelity / modes | `helion_modes.py`, `HelionTwoModeSpec.md` | Live UI names: Faithful / Exploration (aliases over POLARIS / EXPERIMENTAL keys). Orion size-interpretation stack still present in code — targeted for R4 deletion |
-| Live UI | `ui/helion_panel.py`, `ui/helion_sections.py` | Honesty triad (dispute / ghost / gap); pulse-anatomy stepper; one repeat-pulse accounting panel |
+| Fidelity / modes | `ui/helion_modes.py`, `HelionTwoModeSpec.md` | Faithful / Exploration (aliases over POLARIS / EXPERIMENTAL). Orion excised R4 |
+| Params / presets | `physics/helion/params.py`, `physics/helion/presets.py` | Moved from repo root in R4 |
+| Live UI | `ui/helion_panel.py`, `ui/helion_sections.py` | Five-beat narrative; honesty triad (dispute / ghost / gap); pulse-anatomy stepper |
 | Legacy | ~~`helion/`~~ | **Excised in Phase 1** — display limits live in `config.py` |
 
 Finding (not a bug): 0D does not sustain load-bearing T_i/T_e at burn density — Lackner-side reproduction. See `FaithfulHelionSpec.md` §3.4 / equipartition docstrings. Do not “fix” by altering [H-9] or closures.
@@ -148,11 +147,11 @@ pytest tests/ -q                         # AppTest resolves app.py via conftest.
 
 - Physics suites (`models/`, `physics/helion/`, `physics/msr/`, `physics/tokamak/`, `tests/validation/`) are the gate for “do not change physics.”
 - UI/render layer uses Streamlit `AppTest` through `conftest.make_app_test()` so `app.py` is always the repo-root file (Streamlit resolves relative paths against the calling test file otherwise).
-- **Phase R3 baseline (2026-12-10):** **1136 passed, 3 xfailed, 0 xpassed, 0 failed** (`pytest tests/ -q`). +6 vs R2 from `tests/test_r3_honest_cards.py`. Remaining xfails unchanged (Helion ledger + Trenta plateau envelopes).
-- **R3.1:** KPI card contract in `CLAUDE.md` §9.1 (value+unit; named threshold; two-sided status; no fake `limit 0.00`; no `value_override="Trip"`).
-- **R3.2–R3.4:** nameplate vs operating MWe labelled; absolute k_eff; two-sided ρ; DNBR display cap; centerline APPROXIMATION card; Tokamak per-machine aux/house load in Compare; Theoretical Limits “Peak Fuel 293” → Doppler T_ref; k_eff trip prints 1.005.
-- **Flag (not patched):** W-3 DNBR rises as mass flux falls (`G^−0.212`) — LOFA direction is a physics question; display is capped only.
-- **R2 baseline:** 1130 passed (+5 `test_r2_one_physics_story`); ANS-5.1 finite-irradiation decay heat; Sm −700 pcm; Xe envelope to −4754 pcm.
+- **Phase R4 baseline (2026-12-10):** **1016 passed, 3 xfailed, 0 failed** (`pytest tests/ -q`). −120 vs R3 — dead-module keeper tests deleted (see R4 gate report). Remaining xfails: Helion ledger + Trenta plateau envelopes.
+- **R4:** fully-dead UI/physics excised; Helion Orion + Lifetime mode UI + Repeat horizon cut; root `helion_*.py` → `ui/helion_modes.py` + `physics/helion/{params,presets}.py`.
+- **R3:** 1136 passed; KPI card contract `CLAUDE.md` §9.1; centerline APPROXIMATION; nameplate vs η-operating MWe.
+- **Flag (carry):** W-3 DNBR rises as mass flux falls (`G^−0.212`) — LOFA direction unpatched.
+- **R2:** ANS-5.1 finite-irradiation decay heat; Sm −700 pcm; Xe envelope to −4754 pcm.
 - PWR flow below `FLOW_FRACTION_MIN` uses a defined no-forced-flow algebraic seed; Restore clears derived ODE state; scenarios do not rewrite operating sliders (R1).
 
 ---
