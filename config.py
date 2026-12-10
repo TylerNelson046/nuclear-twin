@@ -99,8 +99,8 @@ SAMARIUM_EQ_POISON_PCM = PC.samarium_eq_poison_pcm
 # Equilibrium densities at rated flux (Eqs I.2.2 / I.2.3) used for calibration:
 _XE_EQ_RATED = (GAMMA_I + GAMMA_XE) * SIGMA_F * RATED_FLUX / (LAMBDA_XE + SIGMA_XE * RATED_FLUX)
 _SM_EQ_RATED = GAMMA_PM * SIGMA_F / SIGMA_SM
-K_XE = -RHO_XE_EQ_TARGET / _XE_EQ_RATED   # ~1.245e-17 [dk/k per (atom/cm^3)]
-K_SM = -RHO_SM_EQ_TARGET / _SM_EQ_RATED   # ~2.216e-25 [dk/k per (atom/cm^3)]
+K_XE = -RHO_XE_EQ_TARGET / _XE_EQ_RATED   # ~1.307e-17 [dk/k per (atom/cm^3)] — see DERIVATIONS.md
+K_SM = -RHO_SM_EQ_TARGET / _SM_EQ_RATED   # ~2.540e-19 [dk/k per (atom/cm^3)] — see DERIVATIONS.md
 
 # ======================================================================
 # PWR thermal-hydraulics — Eqs I.1.4a-b

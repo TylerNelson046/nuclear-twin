@@ -35,6 +35,35 @@ class EquationDoc(NamedTuple):
 # A group is (theme, entries). Themes follow the story order of each reactor's dashboard.
 EquationGroup = tuple[str, tuple[EquationDoc, ...]]
 
+# Visible calibration chips (R6.2) — keyed by EquationDoc.label. Text must match
+# DERIVATIONS.md; tests pin K_XE / K_SM disclosure.
+CALIBRATION_CHIPS: dict[str, tuple[str, ...]] = {
+    "I.1.5a-c": (
+        "CALIBRATED · K_XE → −2500 pcm at rated flux",
+    ),
+    "I.1.6a-c": (
+        "CALIBRATED · K_SM → −700 pcm at equilibrium",
+    ),
+    "[M-9a-c]": (
+        "CALIBRATED · K_XE (shared with PWR) → −2500 pcm; τ_strip [CAL]",
+    ),
+    "[T-2]": (
+        "CALIBRATED · f_prof peaking (ITER 1.25 / SPARC 2.0)",
+    ),
+    "[T-7]": (
+        "CALIBRATED · PROFILE_PEAKING_TOK / machine f_prof",
+    ),
+    "[H-2] [H-3] [H-4]": (
+        "CALIBRATED · HELION_PROFILE_DENSITY (peak vs volume average)",
+    ),
+    "[H-11]": (
+        "CALIBRATED · C_τ from Trenta τ_E anchor",
+    ),
+    "[H-13]": (
+        "CALIBRATED · HELION_PROFILE_FUSION power multiplier",
+    ),
+}
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # PWR — SPEC.md Part I + Load Following
@@ -887,6 +916,23 @@ _EQ_CSS = """
     color: #e8eef4;
     font-size: 0.95rem;
 }
+.eq-cal-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin: 0.35rem 0 0.45rem 0;
+}
+.eq-cal-chip {
+    display: inline-block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem;
+    letter-spacing: 0.02em;
+    color: #e8c47a;
+    background: rgba(232, 196, 122, 0.08);
+    border: 1px solid rgba(232, 196, 122, 0.35);
+    border-radius: 4px;
+    padding: 0.15rem 0.5rem;
+}
 /* The formula sits on its own recessed slab so it reads as a quoted object,
    and scrolls sideways rather than forcing the page to. */
 .eq-reads {
@@ -933,6 +979,14 @@ def _head_html(doc: EquationDoc) -> str:
     )
 
 
+def _calibration_chips_html(doc: EquationDoc) -> str:
+    chips = CALIBRATION_CHIPS.get(doc.label, ())
+    if not chips:
+        return ""
+    inner = "".join(f'<span class="eq-cal-chip">{c}</span>' for c in chips)
+    return f'<div class="eq-cal-row">{inner}</div>'
+
+
 def _body_html(doc: EquationDoc) -> str:
     return (
         f'<p class="eq-reads"><span class="eq-tag">Reads as</span>{doc.reads}</p>'
@@ -949,7 +1003,8 @@ def render_equations_for(reactor: str) -> None:
     Each entry is a bordered card: label + name, the real typeset equation, a plain-words
     reading of that equation, then what it does / affects / why. The formula is rendered
     with st.latex rather than embedded in the HTML because LaTeX inside a raw HTML block
-    is not passed to the math renderer.
+    is not passed to the math renderer. Calibration chips (R6) appear under the head when
+    the quantity is fitted rather than first-principles derived — see DERIVATIONS.md.
 
     Args:
         reactor: 'PWR', 'MSR', 'Tokamak', or 'Helion'
@@ -961,10 +1016,14 @@ def render_equations_for(reactor: str) -> None:
         for doc in entries:
             with st.container(border=True):
                 st.markdown(_head_html(doc), unsafe_allow_html=True)
+                chip_html = _calibration_chips_html(doc)
+                if chip_html:
+                    st.markdown(chip_html, unsafe_allow_html=True)
                 for line in doc.formula.split("\n"):
                     st.latex(line)
                 st.markdown(_body_html(doc), unsafe_allow_html=True)
     st.caption(
         f"Symbols are defined in **Variables & constants** at the foot of this page. "
+        f"Fitted constants are labelled CALIBRATED in-card and listed in **DERIVATIONS.md**. "
         f"Source of truth: {SPEC_SOURCES[reactor]}"
     )

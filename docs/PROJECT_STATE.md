@@ -2,7 +2,21 @@
 
 **Purpose:** Authoritative snapshot of the repository as it exists today. Pair with physics specs (`SPEC.md`, `FaithfulHelionSpec.md`, `MSRSpec.md`, `TokamakSpec.md`, `HelionTwoModeSpec.md`) and implementation rules (`CLAUDE.md`).
 
-**Last updated:** 2026-12-10 (Phase R5 — polish pass; active campaign `NewAdditions.md`)
+**Last updated:** 2026-12-10 (Phase R6 — derivations disclosure + verification story; active campaign `NewAdditions.md`)
+
+---
+
+## 0. Verification story (portfolio / gate narrative)
+
+This twin is built so a reader can trust every on-screen number. The discipline is fixed:
+
+1. **Specs first** — equations live in the governing markdown; code cites labels (`I.x`, `[M-n]`, `[T-n]`, `[H-n]`).
+2. **Gated phases** — implement → suite green → stop for Tyler → tag. No silent physics invention.
+3. **Two campaigns** — `Refinement.md` Phases 0–7 (excision / teaching-first repair, tags `pre-refine` … `phase-7`); `NewAdditions.md` R0–R6 (post-refinement honesty repair, tags `phase-r0` … `phase-r6`). Phase 8 (Live Plant) remains gated on a separate go.
+4. **Calibrations are named** — fitted / BACKFIT / ILLUSTRATIVE constants are registered in root **`DERIVATIONS.md`** and surfaced as visible chips in the homepage equations guide (`ui/equations_guide.py` `CALIBRATION_CHIPS`), including `K_XE` → −2500 pcm and `K_SM` → −700 pcm.
+5. **Branch story** — workshop on `production`; fast-forward `main` at each approved gate.
+
+Evidence for a reviewer: tagged commits, this file’s suite counts, `DERIVATIONS.md`, and `pytest tests/ -q`.
 
 ---
 
@@ -22,7 +36,7 @@ NUCLEARTWIN is a **Streamlit multi-reactor digital twin / teaching simulator** w
 
 **Campaigns:**
 - **`Refinement.md`** — Phases 0–7 complete (tags `pre-refine` … `phase-7`). Phases 8–9 remain gated.
-- **`NewAdditions.md`** — active R-series repair campaign (Step 0 / R1–R6). Phase 8 (Live Plant) stays gated on Tyler's separate go after R1–R5.
+- **`NewAdditions.md`** — R-series repair campaign (R0–R6 complete at `phase-r6`). Phase 8 (Live Plant) stays gated on Tyler's separate go.
 
 ---
 
@@ -30,8 +44,10 @@ NUCLEARTWIN is a **Streamlit multi-reactor digital twin / teaching simulator** w
 
 | File | Role |
 |------|------|
-| **`NewAdditions.md`** | Active R-series implementation brief (post-refinement repair). |
+| **`README.md`** | Entry + short verification story for portfolio reviewers |
+| **`NewAdditions.md`** | R-series implementation brief (post-refinement repair; R0–R6 done). |
 | **`Refinement.md`** | Completed teaching-first excision/repair brief (Phases 0–7). |
+| **`DERIVATIONS.md`** | Calibrations / BACKFIT / ILLUSTRATIVE register (R6) — not a second physics textbook |
 | **`SPEC.md`** | PWR physics equations |
 | **`FaithfulHelionSpec.md`** | Helion `[H-n]` physics |
 | **`HelionTwoModeSpec.md`** | Helion Faithful vs Exploration UI / levers |
@@ -39,7 +55,7 @@ NUCLEARTWIN is a **Streamlit multi-reactor digital twin / teaching simulator** w
 | **`TokamakSpec.md`** | Tokamak `[T-n]` physics |
 | **`CLAUDE.md`** / **`cursorrules.md`** | Implementation invariants (Radau, constants vault, no UI-owned physics, equation citations) |
 | **`docs/PHYSICS_ORIENTATION.md`** | PWR one-path ODE flow (Phase 2 rewrite) |
-| **This file** | Current-state inventory |
+| **This file** | Current-state inventory + verification narrative (§0) |
 
 ---
 
@@ -53,7 +69,9 @@ NUCLEARTWIN/
 ├── config.py                   # Re-exports physics/constants + solver layout + calibrations
 ├── conftest.py                 # pytest + AppTest harness (APP_PATH → repo-root app.py)
 ├── requirements.txt / pyproject.toml
-├── NewAdditions.md             # Active R-series brief
+├── README.md                   # Entry + verification story (R6)
+├── DERIVATIONS.md              # Calibrations / back-fits register (R6)
+├── NewAdditions.md             # R-series brief (R0–R6)
 ├── Refinement.md, SPEC.md, FaithfulHelionSpec.md, HelionTwoModeSpec.md,
 │   MSRSpec.md, TokamakSpec.md, CLAUDE.md, cursorrules.md
 │
@@ -147,6 +165,7 @@ pytest tests/ -q                         # AppTest resolves app.py via conftest.
 
 - Physics suites (`models/`, `physics/helion/`, `physics/msr/`, `physics/tokamak/`, `tests/validation/`) are the gate for “do not change physics.”
 - UI/render layer uses Streamlit `AppTest` through `conftest.make_app_test()` so `app.py` is always the repo-root file (Streamlit resolves relative paths against the calling test file otherwise).
+- **Phase R6 baseline (2026-12-10):** **1026 passed, 3 xfailed, 0 failed** (`pytest tests/ -q`). +4 vs R5 from `tests/test_r6_derivations.py`. R6 adds `DERIVATIONS.md`, equations-guide calibration chips (`K_XE`/`K_SM`+), README + §0 verification narrative — no physics changes. Remaining xfails unchanged (Helion ledger + Trenta plateau).
 - **Phase R5 baseline (2026-12-10):** **1022 passed, 3 xfailed, 0 failed** (`pytest tests/ -q`). +6 vs R4 from `tests/test_r5_polish.py`. Remaining xfails: Helion ledger + Trenta plateau envelopes.
 - **R5:** pressurizer label; slider units / efficiency %; MSR xenon KPI + self-reg demo; tooltip/outcome wrap; chart cosmetics; homepage how-to; Lifetime-tab copy purged from equations guide / how-to.
 - **R4:** **1016 passed** (−120 vs R3); dead UI/physics excised; Orion + Lifetime UI + Repeat horizon cut; `helion_*` relocated.
