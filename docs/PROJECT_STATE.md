@@ -2,7 +2,7 @@
 
 **Purpose:** Authoritative snapshot of the repository as it exists today. Pair with physics specs (`SPEC.md`, `FaithfulHelionSpec.md`, `MSRSpec.md`, `TokamakSpec.md`, `HelionTwoModeSpec.md`) and implementation rules (`CLAUDE.md`).
 
-**Last updated:** 2026-12-10 (Phase R0 — post–Phase 7 hygiene; active campaign `NewAdditions.md`)
+**Last updated:** 2026-12-10 (Phase R1 — crash & state integrity; active campaign `NewAdditions.md`)
 
 ---
 
@@ -148,7 +148,8 @@ pytest tests/ -q                         # AppTest resolves app.py via conftest.
 
 - Physics suites (`models/`, `physics/helion/`, `physics/msr/`, `physics/tokamak/`, `tests/validation/`) are the gate for “do not change physics.”
 - UI/render layer uses Streamlit `AppTest` through `conftest.make_app_test()` so `app.py` is always the repo-root file (Streamlit resolves relative paths against the calling test file otherwise).
-- **Phase 7 / R0 baseline (2026-12-10):** suite expectation after correcting the stale Helion ledger XPASS marker: **~1120 passed, 3 xfailed, 0 xpassed, 0 failed** (exact count recorded in the phase-r0 gate report). Remaining xfails are intentional: full-pulse ledger compress→expand accounting, and two Trenta compress→hold plateau envelope checks.
+- **Phase R1 baseline (2026-12-10):** **1125 passed, 3 xfailed, 0 xpassed, 0 failed** (`pytest tests/ -q`). +5 vs R0: zero-flow thermal seed, AppTest flow=0 / Restore / scenario-isolation gates, SBO n≥0 clamp proof. Remaining xfails are intentional: full-pulse ledger compress→expand accounting, and two Trenta compress→hold plateau envelope checks.
+- PWR flow below `FLOW_FRACTION_MIN` uses a defined no-forced-flow algebraic seed (coolant at inlet); Restore clears all derived ODE session state; safety scenarios run on a preset copy and do not rewrite operating sliders.
 
 ---
 
