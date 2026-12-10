@@ -111,11 +111,15 @@ def _reset_sliders_to_defaults(keys: tuple[str, ...]) -> None:
             st.session_state[key] = _SLIDER_DEFAULTS[key]
         else:
             st.session_state.pop(key, None)
-    # Drop scenario overlay / stale ODE fingerprint so Transient recomputes.
+    # Drop scenario overlay and ALL derived ODE / KPI state so Transient
+    # recomputes purely from the restored slider inputs (R1.2).
     st.session_state.pop("active_scenario_key", None)
     st.session_state.pop("active_scenario", None)
     st.session_state.pop("pending_scenario", None)
     st.session_state.pop("last_transient_ode_fp", None)
+    st.session_state.pop("last_transient_sol", None)
+    st.session_state.pop("last_transient_meta", None)
+    st.session_state.pop("last_transient_inputs", None)
 
 
 def _render_reset_defaults_button(keys: tuple[str, ...], *, key: str) -> None:

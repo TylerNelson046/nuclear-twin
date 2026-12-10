@@ -398,12 +398,14 @@ def _set_active_scenario(key: str | None) -> None:
 
 
 def _apply_scenario(key: str) -> None:
-    """on_click callback for scenario buttons — sets slider presets and queues ODE run."""
-    sc = SCENARIOS[key]
-    st.session_state["power_pct"] = int(sc.presets["power_pct"])
-    st.session_state["rod_insertion_pct"] = 0
-    st.session_state["pwr_boron_ppm"] = int(sc.presets["boron_ppm"])
-    st.session_state["coolant_flow_pct"] = int(sc.presets["flow_pct"])
+    """Queue a safety scenario without mutating operating-point sliders (R1.3).
+
+    Scenarios integrate from their own HFP preset copy inside the cache layer.
+    Sidebar setpoints (boron, power, flow, rods) stay exactly where the learner
+    left them; KPIs while the scenario is active are a labelled end-state.
+    """
+    if key not in SCENARIOS:
+        return
     st.session_state["pending_scenario"] = key
     _set_active_scenario(None)
 
@@ -732,6 +734,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     mdot = flow_frac * MDOT_RATED
 
     # Load pending scenario before KPIs so tiles share the ODE trajectory.
+    # Scenarios run on their own preset copy — operating sliders are untouched (R1.3).
     _pending = st.session_state.get("pending_scenario")
     if _pending:
         _sc = SCENARIOS[_pending]
@@ -740,11 +743,13 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             _sc_entry = get_cached_scenario(_pending, st.session_state)
             _sc_elapsed_ms = (time.perf_counter() - _sc_t0) * 1000.0
             _sc_meta_base = scenario_run_meta(_sc_entry, _sc)
+            # Lock fingerprint to the *current operating* inputs so a later
+            # slider change clears the scenario without having rewritten them.
             _sc_inputs = {
-                "power_pct": st.session_state.get("power_pct", 100),
-                "rod_insertion_pct": 0,
-                "boron_ppm": st.session_state.get("pwr_boron_ppm", 1200),
-                "coolant_flow_pct": st.session_state.get("coolant_flow_pct", 100),
+                "power_pct": int(inputs["power_pct"]),
+                "rod_insertion_pct": float(inputs.get("rod_insertion_pct", 0.0)),
+                "boron_ppm": float(inputs["boron_ppm"]),
+                "coolant_flow_pct": int(inputs["coolant_flow_pct"]),
             }
             st.session_state["last_transient_sol"] = _sc_entry.sol
             st.session_state["last_transient_inputs"] = _sc_inputs
@@ -753,15 +758,17 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
                 **_sc_meta_base,
                 "elapsed_ms": _sc_elapsed_ms,
                 "timestamp": datetime.datetime.now().strftime("%H:%M:%S"),
+                "is_scenario_end_state": True,
             }
             _set_active_scenario(_pending)
             st.session_state["pending_scenario"] = None
             _cache_note = " (cached)" if _sc_entry.from_cache else ""
             st.success(
                 f"Scenario '{_scenario_label(_sc)}' loaded in {_sc_elapsed_ms:.0f} ms{_cache_note} "
-                f"({_sc.duration_s:.0f} s simulation window)"
+                f"({_sc.duration_s:.0f} s simulation window) — KPIs show the transient end-state, "
+                f"not the operating setpoint."
             )
-        except RuntimeError as _sc_exc:
+        except Exception as _sc_exc:
             st.error(f"Scenario load failed: {_sc_exc}")
             st.session_state["pending_scenario"] = None
 
@@ -787,47 +794,56 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         and _active_scenario() is not None
     )
 
-    if _use_sol_kpis:
-        comps_dk = snapshot_from_ode_result(
-            _sol_ts,
-            rho_bias=float(_meta_ts["rho_bias"]),
-            B_ppm=float(_meta_ts.get("B_ppm", boron_ppm)),
-            rho_ext_func=_meta_ts.get("rho_ext_func"),
-            boron_func=_meta_ts.get("boron_func"),
-            t_idx=-1,
+    try:
+        if _use_sol_kpis:
+            comps_dk = snapshot_from_ode_result(
+                _sol_ts,
+                rho_bias=float(_meta_ts["rho_bias"]),
+                B_ppm=float(_meta_ts.get("B_ppm", boron_ppm)),
+                rho_ext_func=_meta_ts.get("rho_ext_func"),
+                boron_func=_meta_ts.get("boron_func"),
+                t_idx=-1,
+            )
+            comps = {k: float(v) * 1e5 for k, v in comps_dk.items()}
+            T_fuel_avg = float(_sol_ts.y[IDX_TFUEL, -1])
+            T_outlet = float(_sol_ts.y[IDX_TCOOL, -1])
+            delta_T = T_outlet - float(T_INLET)
+            T_cool_avg = T_outlet - delta_T / 2.0
+            # R1.4: Radau can undershoot n by ~1e-15 after deep SCRAM/SBO — floor at 0.
+            operating_power_frac = max(0.0, float(_sol_ts.y[IDX_N, -1]))
+            flow_frac_kpi = float(_meta_ts.get("mdot", mdot)) / float(MDOT_RATED)
+            _supercritical = False
+            crit_power_frac = operating_power_frac
+            _crit_search_capped = False
+        else:
+            snap = ode_steady_snapshot(
+                power_frac,
+                B_ppm=boron_ppm,
+                mdot_kg_s=mdot,
+                rod_fraction=rod_frac,
+                force_critical=False,
+            )
+            comps = snap.comps_pcm()
+            T_fuel_avg = snap.T_fuel_C
+            T_outlet = snap.T_cool_C
+            delta_T = T_outlet - float(T_INLET)
+            T_cool_avg = T_outlet - delta_T / 2.0
+            crit_power_frac, _crit_search_capped = find_critical_power_fraction(
+                B_ppm=boron_ppm,
+                flow_frac=flow_frac,
+                rod_fraction=rod_frac,
+            )
+            operating_power_frac, _supercritical = _operating_power_fraction(
+                power_frac, crit_power_frac,
+            )
+            flow_frac_kpi = flow_frac
+    except Exception as _snap_exc:
+        # R1.1: never let a raw traceback (with local paths) reach the page.
+        st.error(
+            f"Could not compute the operating snapshot: {_snap_exc}. "
+            f"Check power, flow, and boron; try Restore default sliders."
         )
-        comps = {k: float(v) * 1e5 for k, v in comps_dk.items()}
-        T_fuel_avg = float(_sol_ts.y[IDX_TFUEL, -1])
-        T_outlet = float(_sol_ts.y[IDX_TCOOL, -1])
-        delta_T = T_outlet - float(T_INLET)
-        T_cool_avg = T_outlet - delta_T / 2.0
-        operating_power_frac = float(_sol_ts.y[IDX_N, -1])
-        flow_frac_kpi = float(_meta_ts.get("mdot", mdot)) / float(MDOT_RATED)
-        _supercritical = False
-        crit_power_frac = operating_power_frac
-        _crit_search_capped = False
-    else:
-        snap = ode_steady_snapshot(
-            power_frac,
-            B_ppm=boron_ppm,
-            mdot_kg_s=mdot,
-            rod_fraction=rod_frac,
-            force_critical=False,
-        )
-        comps = snap.comps_pcm()
-        T_fuel_avg = snap.T_fuel_C
-        T_outlet = snap.T_cool_C
-        delta_T = T_outlet - float(T_INLET)
-        T_cool_avg = T_outlet - delta_T / 2.0
-        crit_power_frac, _crit_search_capped = find_critical_power_fraction(
-            B_ppm=boron_ppm,
-            flow_frac=flow_frac,
-            rod_fraction=rod_frac,
-        )
-        operating_power_frac, _supercritical = _operating_power_fraction(
-            power_frac, crit_power_frac,
-        )
-        flow_frac_kpi = flow_frac
+        return
 
     q_linear_kW_m = operating_power_frac * _Q_LINEAR_RATED_KW_M
     T_clad = clad_outer_surface_temp(q_linear_kW_m, T_outlet).value
@@ -909,7 +925,19 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     # SECTION 1 — Phase 5.2 KPI set (value / limit / status)
     # k-eff · net ρ · MWe · DNBR · fuel avg · coolant avg · pressure · Xe worth
     # ─────────────────────────────────────────────────────────────────────────
-    render_chart_title("Operating snapshot", "kpi_strip")
+    if _use_sol_kpis:
+        _sc_active = _active_scenario()
+        _sc_lbl = _scenario_label(_sc_active) if _sc_active else "scenario"
+        render_chart_title(
+            "Transient end-state snapshot",
+            "kpi_strip",
+            subtitle=(
+                f"{_sc_lbl} — KPIs are the ODE end-state of the scenario, "
+                f"not the sidebar operating setpoint."
+            ),
+        )
+    else:
+        render_chart_title("Operating snapshot", "kpi_strip")
     _p_expected_mwe = _electric_mwe(
         operating_power_frac, flow_frac_kpi, T_outlet_kpi, eta_thermal,
     )
@@ -1152,7 +1180,8 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
                         flow_frac=flow_frac,
                         inputs=inputs,
                     )
-            except RuntimeError as _exc:
+            except Exception as _exc:
+                # R1.1: catch ZeroDivisionError / ODE failures — never raw traceback.
                 st.error(f"Integration failed: {_exc}")
 
     # ─────────────────────────────────────────────────────────────────────────
@@ -1185,14 +1214,15 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         _rho_xe_pcm = -K_XE * _sol_ts.y[IDX_XE] * 1e5  # Eq I.1.5c in pcm
 
         # Add decay-heat floor to displayed power when the scenario provides it.
+        # R1.4: floor fission power at 0 so SBO/SCRAM undershoot never plots negative.
         _decay_heat_f_ts = _meta_ts.get("decay_heat_func")
         if _decay_heat_f_ts is not None:
             _decay_frac = np.array(
                 [_decay_heat_f_ts(float(_ti)) for _ti in _t]
             ) / P_RATED_TH
-            _n_display = _n_ts + _decay_frac
+            _n_display = np.maximum(_n_ts, 0.0) + _decay_frac
         else:
-            _n_display = _n_ts
+            _n_display = np.maximum(_n_ts, 0.0)
 
         _active_sc = _active_scenario()
         _scenario_name = _scenario_label(_active_sc) if _active_sc else None
@@ -1249,7 +1279,9 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         _f_ax = float(rod_frac)
         _z, _phi_bare, _phi_actual, _z_tip, _ao = axial_flux_shape(_f_ax, _H)
         _sol_ax = st.session_state.get("last_transient_sol")
-        _n_frac_ax: float = float(_sol_ax.y[IDX_N, -1]) if _sol_ax is not None else 1.0
+        _n_frac_ax: float = (
+            max(0.0, float(_sol_ax.y[IDX_N, -1])) if _sol_ax is not None else 1.0
+        )
         _phi_peak_ax = max(float(_phi_actual.max()), 1e-10)
         _phi_plot = _phi_actual / _phi_peak_ax * _n_frac_ax
         _phi_ref = _phi_bare / max(float(_phi_bare.max()), 1e-10) * _n_frac_ax
