@@ -15,6 +15,7 @@ from config import (
     DECAY_HEAT_A,
     DECAY_HEAT_ALPHA,
     DECAY_HEAT_T_MIN_S,
+    FLOW_FRACTION_MIN,
     FUEL_PELLET_RADIUS_M,
     FUEL_ROD_OUTER_RADIUS_M,
     GAP_CONDUCTANCE_W_M2_C,
@@ -144,6 +145,11 @@ def steady_state_temps(
         T_cool = T_in + P/(mdot*Cp_c)
         T_fuel = T_cool + P*R_fc
 
+    When forced flow is below ``FLOW_FRACTION_MIN`` of rated (~pump off), no
+    forced-flow algebraic steady state exists for P > 0. Mirror the MSR pump-off
+    guard: return a defined no-forced-flow seed (coolant at inlet; fuel still
+    coupled by R_fc). The ODE evolves heat-up under zero-flow cooling.
+
     Args:
         P_W:       core thermal power [W]
         mdot_kg_s: coolant mass flow rate [kg/s]
@@ -152,6 +158,13 @@ def steady_state_temps(
         T_fuel_C: steady-state fuel temperature [degC]
         T_cool_C: steady-state coolant temperature [degC]
     """
-    T_cool_C = T_INLET + P_W / (mdot_kg_s * CP_COOLANT)
+    mdot = float(mdot_kg_s)
+    if mdot < FLOW_FRACTION_MIN * float(MDOT_RATED):
+        # No forced flow — defined seed, never divide by ~0.
+        T_cool_C = float(T_INLET)
+        T_fuel_C = T_cool_C + float(P_W) * R_FC
+        return T_fuel_C, T_cool_C
+
+    T_cool_C = T_INLET + P_W / (mdot * CP_COOLANT)
     T_fuel_C = T_cool_C + P_W * R_FC
     return T_fuel_C, T_cool_C

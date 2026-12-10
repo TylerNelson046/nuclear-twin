@@ -22,6 +22,21 @@ def test_steady_state_zero_power_is_cold():
     assert T_f == pytest.approx(T_c, abs=1.0)
 
 
+def test_steady_state_zero_flow_is_defined_no_forced_flow_seed():
+    """R1.1: mdot=0 must not divide-by-zero — defined pump-off seed temps."""
+    from config import FLOW_FRACTION_MIN, R_FC
+
+    T_f, T_c = thermal.steady_state_temps(P_RATED_TH, 0.0)
+    assert T_c == pytest.approx(T_INLET, abs=1e-9)
+    assert T_f == pytest.approx(T_INLET + P_RATED_TH * R_FC, abs=1e-6)
+
+    # Just below the pump-off floor still uses the no-forced-flow seed.
+    mdot_off = 0.5 * FLOW_FRACTION_MIN * MDOT_RATED
+    T_f2, T_c2 = thermal.steady_state_temps(P_RATED_TH, mdot_off)
+    assert T_c2 == pytest.approx(T_INLET, abs=1e-9)
+    assert T_f2 == pytest.approx(T_f, abs=1e-6)
+
+
 def test_thermal_odes_zero_at_steady_state():
     """At steady temps matching power, dT/dt ≈ 0."""
     P = P_RATED_TH * 0.5
