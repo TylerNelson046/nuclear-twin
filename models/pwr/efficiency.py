@@ -88,6 +88,9 @@ def plant_electrical_mwe(
 
     η_elec = η_thermal_BOL × (η_SG(t)/η_SG,0) × (ṁ/ṁ_rated)^0.3 × outlet_correction
 
+    outlet_correction is an APPROXIMATION (empirical 0.001/°C about 325.5 °C,
+    clamped at 0.85) — not a SPEC equation (R2.4).
+
     This is the single MWe definition shared by PWR Transient and Compare
     (Refinement Phase 5.5). Transient operates at BOL (eta_sg_factor=1.0).
 
@@ -104,6 +107,9 @@ def plant_electrical_mwe(
     """
     thermal_mw = float(power_frac) * (float(p_rated_th_W) / 1e6)
     flow_sg_factor = float(flow_frac) ** 0.3
+    # APPROXIMATION: empirical SG outlet-temperature correction — 0.001/°C
+    # slope about a 325.5 °C anchor, floored at 0.85. Teaching factor only;
+    # not a SPEC equation (same honesty standard as primary_pressure_mpa).
     outlet_correction = max(0.85, 1.0 - 0.001 * (float(outlet_temp_C) - 325.5))
     return (
         thermal_mw

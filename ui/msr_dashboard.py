@@ -400,20 +400,32 @@ def _reactivity_figure(
         return fig
 
     run = next(iter(runs.values()))
+    # R2.5: plot bias so visible traces can sum to Net (PWR ledger standard).
     palette = {
         "external": _C["text"], "fuel": _C["orange"], "graphite": _C["cyan"],
-        "xenon": _C["green"], "total": "#e74c3c",
+        "xenon": _C["green"], "bias": "#9b59b6", "total": "#e74c3c",
     }
     labels = {
         "external": "Control rod", "fuel": "Fuel salt (fast feedback)",
-        "graphite": "Graphite (slower feedback)", "xenon": "Xenon poison", "total": "Net",
+        "graphite": "Graphite (slower feedback)", "xenon": "Xenon poison",
+        "bias": "Criticality bias", "total": "Net",
     }
-    for key in ("external", "fuel", "graphite", "xenon", "total"):
+    for key in ("external", "fuel", "graphite", "xenon", "bias", "total"):
         width = 3 if key == "total" else 1.8
+        dash = "dot" if key == "bias" else "solid"
         fig.add_trace(go.Scatter(
             x=t, y=run.comps[key], mode="lines",
-            line=dict(color=palette[key], width=width), name=labels[key],
+            line=dict(color=palette[key], width=width, dash=dash), name=labels[key],
         ))
+    # Mark +Δβ_circ critical level (circulation offset; ≈ +204 pcm at rated U-235 flow).
+    dbeta_circ_pcm = float(run.circ_loss)
+    fig.add_hline(
+        y=dbeta_circ_pcm,
+        line=dict(color="#f3a033", width=1.5, dash="dash"),
+        annotation_text=f"+Δβ_circ = {dbeta_circ_pcm:+.0f} pcm (critical)",
+        annotation_position="top left",
+        annotation_font=dict(color="#f3a033", size=10),
+    )
     return fig
 
 

@@ -2,7 +2,7 @@
 
 **Purpose:** Authoritative snapshot of the repository as it exists today. Pair with physics specs (`SPEC.md`, `FaithfulHelionSpec.md`, `MSRSpec.md`, `TokamakSpec.md`, `HelionTwoModeSpec.md`) and implementation rules (`CLAUDE.md`).
 
-**Last updated:** 2026-12-10 (Phase R1 — crash & state integrity; active campaign `NewAdditions.md`)
+**Last updated:** 2026-12-10 (Phase R2 — one physics story; active campaign `NewAdditions.md`)
 
 ---
 
@@ -148,8 +148,11 @@ pytest tests/ -q                         # AppTest resolves app.py via conftest.
 
 - Physics suites (`models/`, `physics/helion/`, `physics/msr/`, `physics/tokamak/`, `tests/validation/`) are the gate for “do not change physics.”
 - UI/render layer uses Streamlit `AppTest` through `conftest.make_app_test()` so `app.py` is always the repo-root file (Streamlit resolves relative paths against the calling test file otherwise).
-- **Phase R1 baseline (2026-12-10):** **1125 passed, 3 xfailed, 0 xpassed, 0 failed** (`pytest tests/ -q`). +5 vs R0: zero-flow thermal seed, AppTest flow=0 / Restore / scenario-isolation gates, SBO n≥0 clamp proof. Remaining xfails are intentional: full-pulse ledger compress→expand accounting, and two Trenta compress→hold plateau envelope checks.
-- PWR flow below `FLOW_FRACTION_MIN` uses a defined no-forced-flow algebraic seed (coolant at inlet); Restore clears all derived ODE session state; safety scenarios run on a preset copy and do not rewrite operating sliders.
+- **Phase R2 baseline (2026-12-10):** **1130 passed, 3 xfailed, 0 xpassed, 0 failed** (`pytest tests/ -q`). +5 vs R1 from `tests/test_r2_one_physics_story.py`. Remaining xfails are intentional: full-pulse ledger compress→expand accounting, and two Trenta compress→hold plateau envelope checks.
+- **R2.1:** single decay-heat model = ANS-5.1 finite-irradiation (`physics/thermal_hydraulics.decay_heat_fraction`); scenarios/MSR/display route through it.
+- **R2.2:** Sm equilibrium target = **−700 pcm** everywhere (docs matched to the live vault).
+- **R2.3:** Xe post-shutdown envelope raised to cover model peak **−4754 pcm** (Lamarsh & Baratta Ch. 7; Duderstadt & Hamilton Ch. 15).
+- PWR flow below `FLOW_FRACTION_MIN` uses a defined no-forced-flow algebraic seed; Restore clears derived ODE state; scenarios do not rewrite operating sliders (R1).
 
 ---
 
