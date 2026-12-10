@@ -133,7 +133,7 @@ NEW/CHANGED Rev 2.0: Sm-149 is STABLE — does not decay after shutdown. Builds 
 [I.1.6b]  dSm/dt = λ_Pm · Pm(t)  −  σ_Sm · φ(t) · Sm(t)
 [I.1.6c]  ρ_Sm(t) = −K_Sm · Sm(t)     K_Sm ≈ 2.0×10⁻²⁵ pcm·cm³
 γ_Pm = 0.0111,  λ_Pm = 3.626×10⁻⁶ s⁻¹ (t½ = 53.1 h),  σ_Sm = 4.1×10⁻²⁰ cm²
-⚠  At power equilibrium: Sm_eq = γ_Pm·Σ_f/σ_Sm ≈ −600 pcm, independent of flux level
+⚠  At power equilibrium: Sm_eq = γ_Pm·Σ_f/σ_Sm ≈ −700 pcm, independent of flux level (model target)
 ⚠  After shutdown: Pm continues decaying → Sm builds to peak ~−1150 pcm over ~2 weeks
 
 I.1.7  Soluble Boron Reactivity
@@ -331,7 +331,9 @@ Helion state vectors (extend the spec's reference 3-state [W, N_D, N_He3]):
 
 Phase 1: PWR Short-Scale Physics (MICRO/MESO)
 Goal: 0–300 s simulation. Control rod step. Xe/Sm poisoning dynamics visible.
-Validation: Step +20 pcm at t=10 s → power settles ~10% above initial. ρ_Xe_eq ≈ −2500 pcm. ρ_Sm_eq ≈ −600 pcm.
+Validation: Step +20 pcm at t=10 s → power settles ~10% above initial. ρ_Xe_eq ≈ −2500 pcm. ρ_Sm_eq ≈ −700 pcm.
+Post-shutdown Xe peak (model): ≈ −4754 pcm at ~8.5 h; design envelope covers ~2500–5000 pcm
+(Lamarsh & Baratta Ch. 7; Duderstadt & Hamilton Ch. 15 — peak scales with pre-trip flux).
 ODE state vector:
 y = [n, C1, C2, C3, C4, C5, C6, T_fuel, T_cool, I, Xe, Pm, Sm]   # length 13
 

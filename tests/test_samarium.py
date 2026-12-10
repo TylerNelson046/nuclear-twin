@@ -1,6 +1,6 @@
 # tests/test_samarium.py — Phase 1 validation for Sm-149 / Pm-149 Bateman equations.
 # Spec ref: Phase 1 validation box, Eqs I.1.6a-c, I.2.3.
-# Targets: rho_Sm_eq ~ -600 pcm (flux-independent); Sm STABLE -> builds up after shutdown.
+# Targets: rho_Sm_eq = -700 pcm (flux-independent; R2.2); Sm STABLE -> builds up after shutdown.
 
 import numpy as np
 from scipy.integrate import solve_ivp
@@ -31,7 +31,7 @@ def _integrate_sm(Pm0, Sm0, phi, t_end, n_pts=600):
 
 
 def test_samarium_equilibrium_reactivity():
-    """rho_Sm at equilibrium is ~ -600 pcm (spec range -700..-500)."""
+    """rho_Sm at equilibrium is -700 pcm (vault target; band -800..-500)."""
     sm_eq = samarium.samarium_equilibrium()
     rho = pcm(samarium.samarium_reactivity(sm_eq))
     assert -800.0 < rho < -500.0, f"rho_Sm_eq = {rho:.0f} pcm out of range"

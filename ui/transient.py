@@ -36,6 +36,7 @@ from config import (
     SAT_TEMP_PRIMARY_C,
     T_INLET,
     TRANSIENT_PLOT_WINDOW_S,
+    XENON_PEAK_POISON_PCM,
 )
 from models.pwr.efficiency import plant_electrical_mwe, primary_pressure_mpa
 from models.pwr.flux_shape import axial_flux_shape
@@ -938,6 +939,17 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         )
     else:
         render_chart_title("Operating snapshot", "kpi_strip")
+
+    # R2.6 / Ruling 3: zero-power cold snapshot is presented as-is — no clamp.
+    if (not _use_sol_kpis) and power_frac <= 0.0:
+        st.info(
+            "**Zero-power cold snapshot (not clamped).** At 0% power the ODE twin "
+            f"shows ρ ≈ {rho_pcm:+.0f} pcm (k ≈ {k_eff:.3f}) because this is a cold, "
+            "dilute-boron BOC core judged with HFP-calibrated excess reactivity. "
+            "That large positive worth is physically arguable for a cold clean core — "
+            "and it is exactly why shutdown margin (soluble boron + control rods) exists. "
+            "Badge semantics are refined in R3; the number itself is the model’s output."
+        )
     _p_expected_mwe = _electric_mwe(
         operating_power_frac, flow_frac_kpi, T_outlet_kpi, eta_thermal,
     )
@@ -1038,12 +1050,16 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             "Xenon worth",
             rho_xe_pcm,
             "pcm",
-            limit=-3500.0,
+            limit=-float(XENON_PEAK_POISON_PCM),
             warning_threshold=-2800.0,
             direction="higher_is_safer",
-            description="Xe-135 reactivity from the ODE ledger (Eq I.1.5c)",
+            description=(
+                "Xe-135 reactivity from the ODE ledger (Eq I.1.5c). "
+                "Post-shutdown peak ≈ −4754 pcm; envelope to "
+                f"−{XENON_PEAK_POISON_PCM:.0f} pcm (Lamarsh & Baratta Ch. 7)."
+            ),
             help_key="xenon_worth",
-            display_min=-4000.0,
+            display_min=-float(XENON_PEAK_POISON_PCM),
             display_max=0.0,
         ),
     ])

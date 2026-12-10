@@ -239,7 +239,7 @@ Each Phase has a specific numerical validation in the spec. Implement as pytest 
 
 | Phase | Key Validation |
 |-------|---------------|
-| 1 | +20 pcm step → power settles ~110% initial; ρ_Xe_eq ≈ −2500 pcm; ρ_Sm_eq ≈ −600 pcm |
+| 1 | +20 pcm step → power settles ~110% initial; ρ_Xe_eq ≈ −2500 pcm; ρ_Sm_eq ≈ −700 pcm |
 | 2 | 540-day cycle boron → ~0 ppm at EOC; CF ≈ 93–94%; startup ramp ≈ 96 h |
 | 3 | Year 40: ΔDBTT 20–80°C; η_SG degraded ~1.5–2% absolute |
 | 4 | LOAD_FOLLOW 80% shows Xe transient; FLOW_RATE 0.95 → P_elec drops ~1.5% |

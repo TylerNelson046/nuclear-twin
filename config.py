@@ -86,7 +86,8 @@ SIGMA_SM = PC.Sm149_absorption_xs_barn * PC.BARN_TO_CM2  # Sm-149 absorption [cm
 # under-predict by ~1e6. The physically grounded worth is K = sigma_a/(nu*Sigma_f)
 # ~ 1e-17 cm^3 for Xe. We therefore CALIBRATE K so the analytic equilibrium
 # reactivities (Eqs I.2.2 / I.2.3) hit the Phase-1 targets exactly:
-#   rho_Xe_eq = -2500 pcm,  rho_Sm_eq = -600 pcm  (at rated flux).
+#   rho_Xe_eq = -2500 pcm,  rho_Sm_eq = -700 pcm  (at rated flux; R2.2 — matches
+#   physics/constants.samarium_eq_poison_pcm / samarium_eq_poison_pcm_sim).
 # The Bateman *dynamics* (peak timing, burnout) are set by the spec decay
 # constants/cross-sections and are unaffected by this scale calibration.
 # ----------------------------------------------------------------------
