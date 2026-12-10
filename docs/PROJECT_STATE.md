@@ -2,7 +2,7 @@
 
 **Purpose:** Authoritative snapshot of the repository as it exists today. Pair with physics specs (`SPEC.md`, `FaithfulHelionSpec.md`, `MSRSpec.md`, `TokamakSpec.md`, `HelionTwoModeSpec.md`) and implementation rules (`CLAUDE.md`).
 
-**Last updated:** 2026-12-10 (Phase R4 — great deletion; active campaign `NewAdditions.md`)
+**Last updated:** 2026-12-10 (Phase R5 — polish pass; active campaign `NewAdditions.md`)
 
 ---
 
@@ -147,8 +147,9 @@ pytest tests/ -q                         # AppTest resolves app.py via conftest.
 
 - Physics suites (`models/`, `physics/helion/`, `physics/msr/`, `physics/tokamak/`, `tests/validation/`) are the gate for “do not change physics.”
 - UI/render layer uses Streamlit `AppTest` through `conftest.make_app_test()` so `app.py` is always the repo-root file (Streamlit resolves relative paths against the calling test file otherwise).
-- **Phase R4 baseline (2026-12-10):** **1016 passed, 3 xfailed, 0 failed** (`pytest tests/ -q`). −120 vs R3 — dead-module keeper tests deleted (see R4 gate report). Remaining xfails: Helion ledger + Trenta plateau envelopes.
-- **R4:** fully-dead UI/physics excised; Helion Orion + Lifetime mode UI + Repeat horizon cut; root `helion_*.py` → `ui/helion_modes.py` + `physics/helion/{params,presets}.py`.
+- **Phase R5 baseline (2026-12-10):** **1022 passed, 3 xfailed, 0 failed** (`pytest tests/ -q`). +6 vs R4 from `tests/test_r5_polish.py`. Remaining xfails: Helion ledger + Trenta plateau envelopes.
+- **R5:** pressurizer label; slider units / efficiency %; MSR xenon KPI + self-reg demo; tooltip/outcome wrap; chart cosmetics; homepage how-to; Lifetime-tab copy purged from equations guide / how-to.
+- **R4:** **1016 passed** (−120 vs R3); dead UI/physics excised; Orion + Lifetime UI + Repeat horizon cut; `helion_*` relocated.
 - **R3:** 1136 passed; KPI card contract `CLAUDE.md` §9.1; centerline APPROXIMATION; nameplate vs η-operating MWe.
 - **Flag (carry):** W-3 DNBR rises as mass flux falls (`G^−0.212`) — LOFA direction unpatched.
 - **R2:** ANS-5.1 finite-irradiation decay heat; Sm −700 pcm; Xe envelope to −4754 pcm.

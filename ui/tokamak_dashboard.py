@@ -526,8 +526,8 @@ def _transient_pulse_caption(machine_key: str) -> str:
         return (
             "**SPARC is a pulsed experiment.** Its flat-top burn lasts only "
             "seconds-to-tens-of-seconds per shot, with long dwell between shots — the curve "
-            "shows the 0D burn settling [T-15] on a common demonstration window, not a "
-            "sustained steady state for the pulse window shown."
+            "below is the 0D burn settling [T-15] on a **0–80 s** demonstration window "
+            "(not a sustained steady state, and not the 120 s operating-point settle)."
         )
     return (
         "**ITER is designed for long, quasi-steady pulses** (flat-tops of order hundreds of "
@@ -539,7 +539,7 @@ def _limit_bars_figure(run: _TokTransientRun) -> go.Figure:
     """Operating-space margins: fraction of each disruptive limit (1.0 = boundary)."""
     d = run.op
     q95_margin = cfg.Q95_MIN_TOK / d.q95 if d.q95 > 0 else 1.0
-    labels = ["Density<br>ceiling", "Pressure<br>limit", "Magnetic<br>twist floor"]
+    labels = ["Density ceiling", "Pressure limit", "Magnetic twist floor"]
     vals = [d.f_G, d.f_beta, q95_margin]
     colors = [_C["green"] if v < 0.85 else (_C["orange"] if v < 1.0 else "#e05260")
               for v in vals]

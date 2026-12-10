@@ -15,6 +15,7 @@ import config as cfg
 from physics.msr import efficiency as msr_eff
 from physics.msr import kinetics as msr_kin
 from physics.msr import load_follow as msr_lf
+from physics.msr import xenon as msr_xe
 from solvers.msr_short import (
     build_steady_state_msr,
     make_rod_step,
@@ -155,12 +156,12 @@ def _circulating_fuel_cards(run: _MsrTransientRun, *, compare: bool) -> list[KPI
     """Delayed-neutron-in-core and lost-to-loop KPI cards — single source for both views."""
     tag = _CYCLE_META[run.fuel_cycle]["short"]
     beta_label = f"Delayed neutrons · {tag}" if compare else "Delayed neutrons in core"
-    circ_label = f"Lost outside core · {tag}" if compare else "Lost outside the core"
+    circ_label = f"Loop loss · {tag}" if compare else "Loop loss"
     circ_desc = (
         "Delayed neutrons that decay in the external salt loop [M-4]" if compare
         else "Delayed neutrons that leave the core and decay in the loop [M-4]"
     )
-    return [
+    cards = [
         KPICard(
             beta_label, run.beta_pcm, "pcm",
             limit=0.20 * run.beta_tot_pcm,
@@ -182,6 +183,27 @@ def _circulating_fuel_cards(run: _MsrTransientRun, *, compare: bool) -> list[KPI
             display_max=450.0,
         ),
     ]
+    sol = getattr(run, "sol", None)
+    if (not compare) and sol is not None and getattr(sol, "y", None) is not None:
+        xe = float(sol.y[cfg.MSR_IDX_XE, -1])
+        rho_xe_pcm = float(msr_xe.xenon_reactivity(xe)) * 1e5
+        cards.append(
+            KPICard(
+                "Xenon worth",
+                rho_xe_pcm,
+                "pcm",
+                limit=-3000.0,
+                warning_threshold=-2000.0,
+                direction="higher_is_safer",
+                description=(
+                    "Xe-135 reactivity at the transient end-state [M-9] — moves with the "
+                    "off-gas xenon-removal toggle (strip on → less poison)"
+                ),
+                display_min=-3500.0,
+                display_max=0.0,
+            )
+        )
+    return cards
 
 
 def _cycle_transient_kpi_cards(run: _MsrTransientRun) -> list[KPICard]:
@@ -227,14 +249,14 @@ def _base_fig(title: str, xlab: str, ylab: str, height: int = 300) -> go.Figure:
     fig.update_layout(xaxis_title=xlab, yaxis_title=ylab)
     fig = apply_plotly_theme(fig, height=height)
     fig.update_layout(
-        title=dict(text=title, y=0.98, yanchor="top", pad=dict(b=14)),
-        margin=dict(t=78),
+        title=dict(text=title, y=0.98, yanchor="top", pad=dict(b=8)),
+        margin=dict(t=56, b=72),
         legend=dict(
             bgcolor="rgba(0,0,0,0)",
             font=dict(color=_C["muted"], size=10),
             orientation="h",
-            yanchor="bottom",
-            y=1.02,
+            yanchor="top",
+            y=-0.22,
             xanchor="left",
             x=0.0,
         ),
@@ -249,10 +271,12 @@ def _beta_flow_figure(f_now: float, fuel_cycles: list[str]) -> go.Figure:
         title += " — both cycles"
     fig = _base_fig(title, "Salt flow [fraction of rated]", "Delayed neutrons in core [pcm]")
     flows = np.linspace(0.0, 2.0, 80)
+    y_max = 0.0
     for fc in fuel_cycles:
         meta = _CYCLE_META[fc]
         beta_eff = np.array([msr_kin.beta_effective(f, fc) * 1e5 for f in flows])
         _, _, beta_tot = msr_kin.delayed_neutron_set(fc)
+        y_max = max(y_max, float(beta_tot * 1e5), float(np.max(beta_eff)))
         fig.add_hline(
             y=beta_tot * 1e5,
             line_dash="dot",
@@ -272,6 +296,9 @@ def _beta_flow_figure(f_now: float, fuel_cycles: list[str]) -> go.Figure:
             name=f"{meta['short']} at current flow",
             showlegend=compare,
         ))
+    # Compare: pin y-range so the thorium curve (~264 pcm) stays visible under uranium (~650).
+    if compare and y_max > 0.0:
+        fig.update_yaxes(range=[0.0, y_max * 1.12])
     return fig
 
 
@@ -450,6 +477,18 @@ def render_msr_transient(inputs: dict[str, Any]) -> None:
     eps_strip = 1.0 if inputs["offgas_on"] else 0.0
     eta_thermal = inputs["eta_thermal"]
     compare = bool(inputs.get("compare_cycles", False))
+
+    if inputs.get("demo_flash") and abs(control_pcm) >= _CONTROL_STEP_EPS_PCM:
+        st.success(
+            f"**Self-regulation demo:** +{control_pcm:.0f} pcm rod step applied at t = 5 s. "
+            "Watch the power chart settle under fuel-salt temperature feedback — "
+            "no operator trim required."
+        )
+    elif not inputs.get("offgas_on", True):
+        st.info(
+            "Off-gas xenon removal is **off** — xenon builds like a PWR. "
+            "Compare the **Xenon worth** card (and the xenon trace below) with stripping on."
+        )
 
     if compare:
         runs = {

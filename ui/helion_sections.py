@@ -245,7 +245,7 @@ def render_helion_narrative_sidebar() -> None:
         "fake crossing it."
     )
     st.slider(
-        "Direct conversion efficiency",
+        "η_recover — Direct conversion efficiency [—]",
         cfg.ETA_RECOVER_SWEEP_FLOOR, cfg.ETA_RECOVER_CEILING,
         key="helion_lever_eta_recover", step=0.01,
         help="Direct conversion efficiency (η_recover) — L1 (S1/S2/S3). Hard-capped "
@@ -255,14 +255,14 @@ def render_helion_narrative_sidebar() -> None:
              "hypothetical input only.",
     )
     st.slider(
-        "Ion vs electron temp ratio T_i/T_e",
+        "T_i/T_e — Ion vs electron temp ratio [—]",
         cfg.TI_TE_RATIO_FLOOR, cfg.TI_TE_RATIO_CEILING,
         key="helion_lever_ti_te", step=0.1,
         help="L3 (S6; contested by Lackner S5). An assumption injection that OVERRIDES the "
              "[H-9] equipartition collapse — never a model output.",
     )
     st.slider(
-        "Repetition rate f_rep [Hz]",
+        "f_rep — Repetition rate [Hz]",
         cfg.F_REP_DEFAULT_HZ, cfg.F_REP_CEILING_HZ,
         key="helion_lever_f_rep", step=0.1,
         help="L2 (S7/S8). Raises AVERAGE power only — per-pulse Q_eng is invariant under it.",

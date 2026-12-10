@@ -690,8 +690,8 @@ BLURBS: dict[str, str] = {
         "Status uses the 1.30 SAFDL acceptance limit; physical DNB is below 1.0."
     ),
     "primary_pressure": (
-        "Passive primary-system pressure readout. Anchored at 15.51 MPa at rated coolant "
-        "temperature and follows the coolant average softly — display only, not a "
+        "Pressurizer pressure — passive / display-only readout. Anchored at 15.51 MPa at "
+        "rated coolant temperature and follows the coolant average softly. Not a "
         "thermal-hydraulics solve."
     ),
     "xenon_worth": (
@@ -1143,26 +1143,15 @@ BLURBS: dict[str, str] = {
 
 HOW_TO_USE_STEPS: list[str] = [
     "**Pick a reactor.** From the homepage, open the **PWR**, **Molten Salt**, **Tokamak**, or "
-    "**FRC** twin. You can switch to a different one at any time from the top of the sidebar.",
-    "**Choose a timescale.** Each twin has two modes. **⚡ Transient** shows seconds to minutes — "
-    "what happens when you move something. **📅 Lifetime** shows years to decades — how the plant "
-    "wears out and what it earns.",
-    "**Set the operating point.** The sidebar sliders drive everything on screen. They differ by "
-    "reactor: the PWR has control rods and boron, the molten-salt reactor has pump flow and "
-    "off-gas stripping, the tokamak has heating power and magnetic field, and the FRC has "
-    "compression settings.",
-    "**Transient mode** — the readouts and charts update live as you move a slider. Press "
-    "**Run transient** to watch the next few minutes play out from that starting point.",
-    "**Lifetime mode** — drag **Plant year** to travel through the plant's life and watch fuel, "
-    "capacity factor, and material aging evolve. The whole life is re-solved at whatever power "
-    "you set, so reducing power genuinely changes how the plant ages.",
-    "**Try load following** (PWR and molten salt). Switch it on to make the plant chase a daily "
-    "grid-demand cycle instead of running flat out, then open the **Load-following day** chart "
-    "view. The two reactors handle it in opposite ways — that contrast is worth seeing.",
-    "**Compare designs.** The molten-salt twin can overlay its uranium and thorium fuel cycles; "
-    "the tokamak twin can overlay ITER against SPARC.",
-    "**Hover the ? icons** on any readout, slider, or chart title for a short explanation of what "
-    "that number means and where it comes from.",
+    "**FRC** twin. Switch anytime from the top of the sidebar, or open **Compare** for all four.",
+    "**Set the operating point.** Sidebar sliders drive every readout and chart. PWR: rods and "
+    "boron. MSR: salt flow, rod step, off-gas. Tokamak: heating, density, H98, Z_eff. Helion: "
+    "rebuttal levers (η_recover, T_i/T_e, f_rep) plus circuit recovery.",
+    "**Read the live twin.** KPIs and plots update as you move inputs. PWR safety scenarios run "
+    "as labelled transient overlays without rewriting your sliders. MSR **Demonstrate "
+    "self-regulation** applies a +100 pcm step you can watch settle.",
+    "**Compare designs.** MSR can overlay uranium vs thorium; tokamak can overlay ITER vs SPARC.",
+    "**Hover the ? icons** on readouts, sliders, and chart titles for plain-language notes.",
 ]
 
 
@@ -1176,10 +1165,17 @@ _CHART_INFO_CSS = """
 <style>
 .nt-chart-title-row {
     display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+    margin: 0.15rem 0 0.55rem 0;
+}
+.nt-chart-title-heading {
+    display: flex;
     align-items: baseline;
     gap: 0.35rem;
-    margin: 0.15rem 0 0.45rem 0;
     flex-wrap: wrap;
+    width: 100%;
 }
 .nt-chart-title-text {
     font-size: 1.05rem;
@@ -1188,10 +1184,16 @@ _CHART_INFO_CSS = """
     line-height: 1.3;
 }
 .nt-chart-title-sub {
+    display: block;
+    width: 100%;
     font-size: 0.85rem;
     font-weight: 500;
     color: #7a8fa6;
-    margin-left: 0.25rem;
+    margin: 0;
+    line-height: 1.45;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: normal;
 }
 .nt-info-btn {
     display: inline-flex;
@@ -1245,7 +1247,12 @@ _CHART_INFO_CSS = """
     z-index: 10050;
     box-shadow: 0 6px 18px rgba(0,0,0,0.55);
     pointer-events: none;
-    transition: opacity 0.15s ease;
+    transition: opacity 0.12s ease;
+}
+/* Dismiss tip when the pointer leaves the "?" — never leave a sticky overlay. */
+.nt-info-btn:not(:hover):not(:focus) .nt-hover-tip {
+    visibility: hidden !important;
+    opacity: 0 !important;
 }
 </style>
 """
@@ -1276,7 +1283,7 @@ def render_chart_title(title: str, blurb_key: str, *, subtitle: str = "") -> Non
     _inject_chart_info_css()
     tip = html.escape(blurb(blurb_key) or title)
     sub_html = (
-        f'<span class="nt-chart-title-sub">{html.escape(subtitle)}</span>'
+        f'<div class="nt-chart-title-sub">{html.escape(subtitle)}</div>'
         if subtitle
         else ""
     )
@@ -1286,7 +1293,9 @@ def render_chart_title(title: str, blurb_key: str, *, subtitle: str = "") -> Non
     )
     st.markdown(
         f'<div class="nt-chart-title-row">'
+        f'<div class="nt-chart-title-heading">'
         f'<span class="nt-chart-title-text">{html.escape(title)}</span>'
-        f'{sub_html}{info_btn}</div>',
+        f'{info_btn}</div>'
+        f'{sub_html}</div>',
         unsafe_allow_html=True,
     )

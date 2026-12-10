@@ -158,10 +158,32 @@ def _styled_ts_figure(fig: go.Figure, *, height: int = 200, margin_left: int = 6
 
 
 def _time_xaxis(fig: go.Figure, x_range: list[float]) -> None:
-    """Shared time-axis styling for transient time-series panels."""
+    """Shared time-axis styling for transient time-series panels.
+
+    Tick spacing includes the right endpoint so a 0–3600 s header is not paired with
+    a Plotly auto-tick that stops at 3500 s (R5 blackout cosmetics).
+    """
+    t0, t1 = float(x_range[0]), float(x_range[1])
+    span = max(t1 - t0, 1.0)
+    # Prefer a round dtick that lands on t1 (e.g. 600 → 0…3600 for SBO).
+    candidates = []
+    for n_ticks in (4, 5, 6, 8, 10, 12):
+        step = span / n_ticks
+        mag = 10 ** int(np.floor(np.log10(max(step, 1e-12))))
+        for mult in (1.0, 2.0, 2.5, 5.0, 10.0):
+            dt = mag * mult
+            if dt <= 0:
+                continue
+            n = span / dt
+            if 3.5 <= n <= 12.5 and abs(n - round(n)) < 1e-9:
+                candidates.append(dt)
+    dtick = min(candidates) if candidates else span / 6.0
     fig.update_xaxes(
         title_text="Time (s)",
-        range=x_range,
+        range=[t0, t1],
+        tickmode="linear",
+        tick0=t0,
+        dtick=dtick,
         showticklabels=True,
     )
 
@@ -1049,15 +1071,15 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             help_key="t_coolant_outlet",
         ),
         KPICard(
-            "Primary pressure",
+            "Pressurizer pressure",
             P_mpa,
             "MPa",
             limit=17.2,
             warning_threshold=16.5,
             direction="lower_is_safer",
             description=(
-                "Passive readout — follows coolant average; anchored 15.51 MPa at rated T "
-                "(display only, not a hydraulics solve)"
+                "Pressurizer readout (passive / display-only) — follows coolant average; "
+                "anchored 15.51 MPa at rated T. Not a hydraulics solve."
             ),
             help_key="primary_pressure",
             limit_display=15.51,
@@ -1362,11 +1384,12 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
                 tickvals=[-_H / 2.0, -_H / 4.0, 0.0, _H / 4.0, _H / 2.0],
                 ticktext=["Bot", "", "Mid", "", "Top"],
             ),
-            margin=dict(t=28, b=28, l=48, r=8),
             legend=dict(x=0.05, y=0.12, font=dict(size=9, color=_COL_MUTED),
                         bgcolor="rgba(0,0,0,0)"),
         )
         apply_plotly_theme(fig_flux, height=370)
+        # Theme resets margins — restore room for the y-axis title (R5 clip fix).
+        fig_flux.update_layout(margin=dict(t=44, b=48, l=72, r=24))
         render_chart_title(
             "Axial flux shape",
             "axial_flux",

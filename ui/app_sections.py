@@ -77,6 +77,51 @@ def _sidebar_section(title: str) -> None:
     st.markdown(f'<p class="sidebar-section-label">{title}:</p>', unsafe_allow_html=True)
 
 
+def _efficiency_pct_slider(
+    label: str,
+    *,
+    lo_frac: float,
+    hi_frac: float,
+    default_frac: float,
+    key: str,
+    help: str | None = None,
+) -> float:
+    """Sidebar efficiency slider labelled in %; returns dimensionless fraction.
+
+    Migrates legacy session values stored as 0–1 fractions so AppTests and old
+    sessions keep working after the R5 % labelling change.
+    """
+    raw = st.session_state.get(key, default_frac)
+    try:
+        raw_f = float(raw)
+    except (TypeError, ValueError):
+        raw_f = float(default_frac)
+    if raw_f <= 1.0:
+        st.session_state[key] = int(round(raw_f * 100.0))
+    pct = st.slider(
+        label,
+        int(round(lo_frac * 100.0)),
+        int(round(hi_frac * 100.0)),
+        int(round(float(default_frac) * 100.0)),
+        1,
+        key=key,
+        help=help,
+        format="%d%%",
+    )
+    return float(pct) / 100.0
+
+
+def _clear_pwr_transient_overlay() -> None:
+    """Drop PWR scenario overlay keys so they cannot leak onto other family pages."""
+    for k in (
+        "active_scenario_key",
+        "pending_scenario",
+        "scenario_end_state",
+        "scenario_cache_active",
+    ):
+        st.session_state.pop(k, None)
+
+
 # Fixed (non machine-scoped) widget defaults. Machine-scoped tokamak keys are
 # popped instead so each slider's ``value=`` (machine reference) applies.
 _SLIDER_DEFAULTS: dict[str, Any] = {
@@ -149,26 +194,26 @@ def _render_pwr_operating_sliders() -> dict[str, Any]:
     and the boron concentration that holds k = 1 there (PWR_DEFAULT_BORON_PPM).
     """
     _sidebar_section("Reactor configuration")
-    eta_thermal = st.slider(
-        "Power Cycle Efficiency", 0.25, 0.50, PWR_DEFAULT_ETA_THERMAL, 0.01,
-        key="pwr_eta_thermal",
-        help=blurb("pwr_eta_thermal"),
+    eta_thermal = _efficiency_pct_slider(
+        "Power-cycle efficiency [%]",
+        lo_frac=0.25, hi_frac=0.50, default_frac=PWR_DEFAULT_ETA_THERMAL,
+        key="pwr_eta_thermal", help=blurb("pwr_eta_thermal"),
     )
 
     _sidebar_section("Operating inputs")
     power_pct = st.slider(
-        "Power (%)", 0, 100, PWR_DEFAULT_POWER_PCT, key="power_pct", help=blurb("power_pct"),
+        "Power [%]", 0, 100, PWR_DEFAULT_POWER_PCT, key="power_pct", help=blurb("power_pct"),
     )
     rod_insertion_pct = st.slider(
         "Rod insertion [%]", 0, 100, PWR_DEFAULT_ROD_INSERTION_PCT, step=1,
         key="rod_insertion_pct", help=blurb("rod_insertion"),
     )
     boron_ppm = st.slider(
-        "Boron (ppm)", 0, 2000, PWR_DEFAULT_BORON_PPM, key="pwr_boron_ppm",
+        "Boron [ppm]", 0, 2000, PWR_DEFAULT_BORON_PPM, key="pwr_boron_ppm",
         help=blurb("boron_ppm"),
     )
     coolant_flow_pct = st.slider(
-        "Coolant flow (%)", 0, 100, PWR_DEFAULT_COOLANT_FLOW_PCT, key="coolant_flow_pct",
+        "Coolant flow [%]", 0, 100, PWR_DEFAULT_COOLANT_FLOW_PCT, key="coolant_flow_pct",
         help=blurb("coolant_flow_pct"),
     )
     return {
@@ -242,8 +287,9 @@ def render_msr_section() -> None:
         fuel_cycle = (
             MSR_FUEL_CYCLE_ENRICHED_U if compare_cycles else fuel_cycle_mode
         )
-        eta_thermal = st.slider(
-            "Power-cycle efficiency", 0.25, 0.50, MSR_DEFAULT_ETA_THERMAL, 0.01,
+        eta_thermal = _efficiency_pct_slider(
+            "Power-cycle efficiency [%]",
+            lo_frac=0.25, hi_frac=0.50, default_frac=MSR_DEFAULT_ETA_THERMAL,
             key="msr_eta_thermal", help=blurb("msr_eta_thermal"),
         )
 
@@ -255,20 +301,21 @@ def render_msr_section() -> None:
 
         _sidebar_section("Operating point")
         inputs["power_pct"] = st.slider(
-            "Power (%)", 0, 100, MSR_DEFAULT_POWER_PCT, key="msr_power_pct",
+            "Power [%]", 0, 100, MSR_DEFAULT_POWER_PCT, key="msr_power_pct",
             help=blurb("msr_power_pct"),
         )
         inputs["flow_pct"] = st.slider(
-            "Pump / salt flow (%)", 0, 150, MSR_DEFAULT_FLOW_PCT, key="msr_flow_pct",
+            "Pump / salt flow [%]", 0, 150, MSR_DEFAULT_FLOW_PCT, key="msr_flow_pct",
             help=blurb("msr_flow_pct"),
         )
         inputs["control_pcm"] = st.slider(
-            "Control-rod step", -300, 300, MSR_DEFAULT_CONTROL_PCM, 10,
+            "Control-rod step [pcm]", -300, 300, MSR_DEFAULT_CONTROL_PCM, 10,
             key="msr_control_pcm", help=blurb("msr_control_pcm"),
         )
 
         def _msr_demonstrate_self_regulation() -> None:
             st.session_state["msr_control_pcm"] = 100
+            st.session_state["msr_demo_self_reg_flash"] = True
 
         st.button(
             "Demonstrate self-regulation",
@@ -284,6 +331,7 @@ def render_msr_section() -> None:
             "Off-gas xenon removal", value=MSR_DEFAULT_OFFGAS_ON, key="msr_offgas",
             help=blurb("msr_offgas"),
         )
+        inputs["demo_flash"] = bool(st.session_state.pop("msr_demo_self_reg_flash", False))
 
         _render_reset_defaults_button(_MSR_SLIDER_KEYS, key="msr_reset_defaults")
 
@@ -330,8 +378,9 @@ def render_tokamak_section() -> None:
         m = get_machine(machine_key)
 
         _sidebar_section("Reactor configuration")
-        eta_electric = st.slider(
-            "Power-cycle efficiency", 0.20, 0.50, TOK_DEFAULT_ETA_ELECTRIC, 0.01,
+        eta_electric = _efficiency_pct_slider(
+            "Power-cycle efficiency [%]",
+            lo_frac=0.20, hi_frac=0.50, default_frac=TOK_DEFAULT_ETA_ELECTRIC,
             key="tok_eta_electric", help=blurb("tok_eta_electric"),
         )
 
@@ -348,15 +397,15 @@ def render_tokamak_section() -> None:
         )
         # f_G kept so learners can push past Greenwald (Phase 6.3 pedagogy).
         inputs["f_G"] = st.slider(
-            "Plasma density", 0.10, 1.15, float(m.fG_ref), 0.01,
+            "Plasma density f_G [—]", 0.10, 1.15, float(m.fG_ref), 0.01,
             key=_tok_key("tok_fg", machine_key), help=blurb("tok_fg"),
         )
         inputs["H98"] = st.slider(
-            "Confinement quality", 0.5, 1.5, TOK_DEFAULT_H98, 0.05,
+            "Confinement quality H98 [—]", 0.5, 1.5, TOK_DEFAULT_H98, 0.05,
             key="tok_h98", help=blurb("tok_h98"),
         )
         inputs["Z_eff"] = st.slider(
-            "Impurity level", 1.0, 3.0, float(m.Zeff_ref), 0.1,
+            "Impurity level Z_eff [—]", 1.0, 3.0, float(m.Zeff_ref), 0.1,
             key=_tok_key("tok_zeff", machine_key), help=blurb("tok_zeff"),
         )
         if compare:
@@ -388,6 +437,11 @@ def render_tokamak_section() -> None:
 
 def route_active_reactor(active_reactor: str) -> None:
     """Dispatch the main pane for the selected reactor (or Compare / Helion)."""
+    # R5: PWR scenario overlays + Theoretical Limits live only on the PWR path —
+    # clear them when leaving so they cannot flash onto MSR/Tokamak/Helion.
+    if active_reactor != REACTOR_PWR:
+        _clear_pwr_transient_overlay()
+
     if active_reactor == REACTOR_COMPARE:
         st.title("Four Reactors, Side by Side")
         render_reactor_comparison()

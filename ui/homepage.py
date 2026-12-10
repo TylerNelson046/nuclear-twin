@@ -362,12 +362,19 @@ def _open_reactor_twin(reactor: str) -> None:
 
 def _render_reactor_card(reactor_key: str, short_name: str) -> None:
     info = REACTORS[reactor_key]
+    # R5: do not repeat the title as the subtitle — show power + one-line desc only.
+    type_line = info["type"]
+    type_html = (
+        ""
+        if type_line.strip().lower() == short_name.strip().lower()
+        else f'<p class="home-reactor-meta">{type_line}</p>'
+    )
     st.markdown(
         f"""
         <div class="home-reactor-card">
             <div>
                 <p class="home-reactor-name">{short_name}</p>
-                <p class="home-reactor-meta">{info['type']}</p>
+                {type_html}
                 <p class="home-reactor-meta">{info['power']}</p>
                 <p class="home-reactor-desc">{info['desc']}</p>
             </div>
@@ -476,6 +483,17 @@ def render_homepage() -> None:
         _render_reactor_card(REACTOR_TOKAMAK, "Tokamak (Magnetic Fusion)")
     with row2_b:
         _render_reactor_card(REACTOR_HELION, "Field-Reversed Configuration")
+
+    st.markdown(
+        """
+        <p class="home-block-sub" style="margin:0.85rem 0 0.25rem;">
+            <strong>How to drive this.</strong> Open a twin, then use the sidebar sliders —
+            every readout and chart updates from those inputs. Hover any <strong>?</strong>
+            for a plain-language note; Compare overlays the four families side by side.
+        </p>
+        """,
+        unsafe_allow_html=True,
+    )
 
     # Peer of the four twins, but a different kind of page — a fixed reference card rather
     # than a simulator — so it sits outside the twin-entry zone with its own heading.

@@ -137,7 +137,7 @@ PWR_EQUATIONS: tuple[EquationGroup, ...] = (
                 "Multiply together every efficiency in the chain — the best any heat engine could do, times the turbine, times the generator, times the ageing steam generator — then multiply that by the reactor's heat to get electricity.",
                 "Converts thermal power into electrical output using the steam plant's "
                 "efficiency, which is capped by the temperature difference it works across.",
-                "The megawatt-electric readout and lifetime energy totals.",
+                "The megawatt-electric readout on the operating snapshot.",
                 "A reactor is a heat source; the money is made in the steam plant. This keeps "
                 "the electrical number honest rather than assuming a fixed conversion.",
             ),
@@ -187,8 +187,9 @@ PWR_EQUATIONS: tuple[EquationGroup, ...] = (
                 "Set the xenon equation's rate of change to zero and solve: everything being made equals everything leaving. That settled value is what you get after a day at steady power.",
                 "Replaces the full xenon chain with its settled value, valid once the reactor has "
                 "held steady power for a day or more.",
-                "Lifetime-tab trends across months and years.",
-                "Solving the full chain across 60 years would take hours and tell you nothing "
+                "Documented analytic equilibrium (the live Transient twin integrates the full "
+                "iodine–xenon chain instead).",
+                "Solving the full chain across decades would take hours and tell you nothing "
                 "extra — over those spans xenon is always at its settled value anyway.",
             ),
             EquationDoc(
@@ -197,7 +198,8 @@ PWR_EQUATIONS: tuple[EquationGroup, ...] = (
                 "Sm_{eq}=\\frac{\\gamma_{Pm}\\,\\Sigma_f}{\\sigma_{Sm}}",
                 "Do the same for samarium, and the flux cancels out entirely — so the settled amount is the same whether you run at full power or half power. A genuinely surprising result.",
                 "The same idea for samarium: its settled value at a given power.",
-                "Lifetime-tab poison trends.",
+                "Documented analytic equilibrium (the live Transient twin integrates the full "
+                "promethium–samarium chain instead).",
                 "Same reason as xenon — the fast detail averages out over months, so keeping it "
                 "would cost time and buy nothing.",
             ),
@@ -319,7 +321,7 @@ MSR_EQUATIONS: tuple[EquationGroup, ...] = (
                 "The PWR's xenon equations with exactly one term added on the end: a third exit door, opened by bubbling helium through the salt. Set the stripping to zero and that term vanishes, leaving the PWR's chain untouched.",
                 "The same xenon chain a PWR has, plus one extra term: helium bubbled through the "
                 "salt strips dissolved xenon out continuously.",
-                "The xenon readout, and the off-gas toggle.",
+                "The Xenon worth KPI card and the off-gas toggle.",
                 "This is a liquid-fuel superpower. A gas can be bubbled out of a liquid; it "
                 "cannot be bubbled out of a solid pellet. Turn stripping off and the MSR's xenon "
                 "behaves like a PWR's — the toggle demonstrates exactly what the plant buys.",
@@ -396,7 +398,7 @@ MSR_EQUATIONS: tuple[EquationGroup, ...] = (
                 "How far the coldest salt in the loop sits above the temperature where it starts to solidify. This must never reach zero.",
                 "Measures how far the coldest salt sits above the temperature where it starts "
                 "turning solid.",
-                "The freeze-margin readout on both the Lifetime tab and the day view.",
+                "Freeze-margin context in the load-following day equations (Transient twin).",
                 "A hazard with no PWR equivalent. The fuel is only fuel while it is liquid — let "
                 "it freeze in a pipe and the plant is finished.",
             ),
@@ -426,11 +428,12 @@ MSR_EQUATIONS: tuple[EquationGroup, ...] = (
             ),
             EquationDoc(
                 "[M-22j]",
-                "Averaging the day into a lifetime",
+                "Averaging the day into a sustained power",
                 "n_{daily}=\\frac{5\\,D_{high}+3\\,D_{low}}{8}\\qquad{}n_{weekly}=\\frac{d\\cdot n_{daily}+(7-d)\\,D_{high}}{7}",
                 "Twelve hours high, six hours low, and three-hour ramps between — average that out and you get the day. Average the manoeuvring days against the flat weekend days and you get the week.",
-                "Reduces the daily swing to one weekly-average power and ages the plant at that.",
-                "Every lifetime number when load following is on.",
+                "Reduces the daily swing to one weekly-average power for sustained-equivalent "
+                "comparisons.",
+                "The sustained-equivalent power used when load following is on.",
                 "Uses the identical daily pattern as the PWR, so the two reactors face the same "
                 "grid duty and the comparison actually means something.",
             ),
@@ -628,21 +631,19 @@ TOKAMAK_EQUATIONS: tuple[EquationGroup, ...] = (
         ),
     ),
     (
-        "Plant and lifetime",
+        "Plant electricity",
         (
             EquationDoc(
                 "[T-16]",
-                "Net electricity and capacity factor",
-                "P_{elec}=\\eta_{elec}\\,P_{thermal}\\qquad{}Q_{eng}=\\frac{P_{elec}}{P_{recirc}}\\qquad{}CF=\\text{availability}\\times\\text{uptime}",
-                "Turn the heat into electricity, then subtract what the machine itself consumes to run its heating. Only if what is left exceeds what you drew does the plant deliver power. Capacity factor is a RESULT, not a dial: it is how available the plant is (minus its first-wall replacement outages) times the flat-top duty it can sustain between shots.",
-                "Subtracts the plant's own large power draw from what it generates, and derives "
-                "the capacity factor from availability and duty.",
-                "The net-electric, engineering-gain and capacity-factor readouts.",
+                "Net electricity and engineering gain",
+                "P_{elec}=\\eta_{elec}\\,P_{thermal}\\qquad{}Q_{eng}=\\frac{P_{elec}}{P_{recirc}}",
+                "Turn the heat into electricity, then subtract what the machine itself consumes to run its heating. Only if what is left exceeds what you drew does the plant deliver power.",
+                "Subtracts the plant's own large power draw from what it generates.",
+                "The gross / net electric and engineering-gain KPI cards.",
                 "A tokamak's magnets, heating, and cooling consume enormous power. Scientific gain "
-                "flatters; net-electric is the honest number — and capacity factor is derived, "
-                "the same as for the PWR and MSR, never dialed in.",
+                "flatters; net-electric is the honest number.",
             ),
-                                            ),
+        ),
     ),
 )
 

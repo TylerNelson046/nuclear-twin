@@ -552,7 +552,7 @@ def _render_eta_circuit_slider() -> float:
     )
     st.session_state["helion_lever_eta_circuit"] = cur
     st.slider(
-        "Magnetic circuit recovery",
+        "η_circuit — Magnetic circuit recovery [—]",
         min_value=float(cfg.ETA_CIRCUIT_FLOOR),
         max_value=float(cfg.ETA_CIRCUIT_SLIDER_MAX),
         step=0.01,
@@ -607,7 +607,14 @@ def render_helion_pulse_kpis(diag: BurnPeakDiagnostics, *, hide_q_eng_headline: 
                         help=blurb(blurb_key) or None,
                     )
             if "n_e" in section_keys:
-                st.caption(blurb("helion_density_anchor"))
+                # Visible chip (R5) — not tooltip-only.
+                st.markdown(
+                    f'<span style="display:inline-block;margin-top:0.35rem;padding:0.2rem '
+                    f'0.55rem;border:1px solid #3a5068;border-radius:4px;font-size:0.78rem;'
+                    f'color:#c5d4e3;background:rgba(79,209,237,0.08);">'
+                    f'{blurb("helion_density_anchor")}</span>',
+                    unsafe_allow_html=True,
+                )
 
 
 def render_helion_run_kpis(
@@ -1037,9 +1044,9 @@ def _lever_trajectory(base_params: SinglePulseParams, *, ti_te_ratio: float):
 
 
 _LEVER_SLIDER_LABELS: dict[str, str] = {
-    "L1": "Recovery Efficiency",
-    "L2": "Repetition Rate",
-    "L3": "Ion vs Electron Temp Ratio",
+    "L1": "η_recover — Recovery Efficiency",
+    "L2": "f_rep — Repetition Rate",
+    "L3": "T_i/T_e — Ion vs Electron Temp Ratio",
     "L4": "Fuel Breeding",
 }
 

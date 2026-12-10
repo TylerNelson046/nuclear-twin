@@ -304,15 +304,16 @@ _KPI_CSS = """
     font-size:      0.59rem;
     font-weight:    600;
     text-transform: uppercase;
-    letter-spacing: 0.11em;
+    letter-spacing: 0.06em;
     color:          #7a8fa6;
-    white-space:    nowrap;
-    overflow:       hidden;
-    text-overflow:  ellipsis;
+    white-space:    normal;
+    overflow:       visible;
+    text-overflow:  clip;
     min-width:      0;
     flex:           1 1 auto;
     display:        inline-flex;
     align-items:    center;
+    line-height:    1.25;
 }
 
 /* ── Status badge ───────────────────────────────────────────────────────── */
@@ -483,7 +484,11 @@ _KPI_CSS = """
     z-index:         10050;
     box-shadow:      0 6px 18px rgba(0,0,0,0.55);
     pointer-events:  none;
-    transition:      opacity 0.15s ease;
+    transition:      opacity 0.12s ease;
+}
+.kl-info-btn:not(:hover):not(:focus) .kl-hover-tip {
+    visibility: hidden !important;
+    opacity:    0 !important;
 }
 .kl-delta {
     font-size:   0.6rem;

@@ -307,7 +307,9 @@ def test_how_to_use_covers_all_four_reactors():
     text = " ".join(HOW_TO_USE_STEPS)
     for name in ("PWR", "Molten Salt", "Tokamak", "FRC"):
         assert name in text, f"how-to-use never mentions {name}"
-    assert "Transient" in text and "Lifetime" in text
+    # R4/R5: Lifetime mode excised — how-to must not revive it.
+    assert "Lifetime mode" not in text
+    assert "sidebar" in text.lower() or "slider" in text.lower()
 
 
 # ── Rendering ────────────────────────────────────────────────────────────────
