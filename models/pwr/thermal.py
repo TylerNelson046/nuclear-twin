@@ -12,9 +12,6 @@ from config import (
     ACTIVE_FUEL_HEIGHT_M,
     CP_COOLANT,
     CP_FUEL,
-    DECAY_HEAT_A,
-    DECAY_HEAT_ALPHA,
-    DECAY_HEAT_T_MIN_S,
     FLOW_FRACTION_MIN,
     FUEL_PELLET_RADIUS_M,
     FUEL_ROD_OUTER_RADIUS_M,
@@ -33,13 +30,14 @@ from config import (
 
 def decay_heat_power(t_since_trip_s: float, P0_W: float) -> float:
     """
-    ANS-5.1-2014 simplified 3-term fission-product decay-heat correlation.
-    APPROXIMATION: not in SPEC.md; sourced from ANS-5.1-2014. Valid for t ≥ 10 s.
+    ANS-5.1-2014 fission-product decay heat [W]. APPROXIMATION — not in SPEC.md.
 
-    P_decay / P0 = Σ_j  A_j · t_eff^(−alpha_j)
+    R2.1: thin compatibility wrapper around the canonical finite-irradiation
+    correlation in ``physics.thermal_hydraulics.decay_heat_power_W`` /
+    ``decay_heat_fraction``. Do not reintroduce the infinite-irradiation form
+    Σ A·t^(−α) here — scenarios, MSR drain safety, and display must share one model.
 
-    t is floored at DECAY_HEAT_T_MIN_S to avoid the t→0 singularity.
-    At t_eff = 1 s the fraction is ~8.6 %; at t = 3600 s it is ~1.3 %.
+        P_decay(t)/P0 = Σ_j A_j · [t^(−α_j) − (t + t_op)^(−α_j)]
 
     Args:
         t_since_trip_s: time elapsed since reactor trip [s]; must be ≥ 0
@@ -48,12 +46,9 @@ def decay_heat_power(t_since_trip_s: float, P0_W: float) -> float:
     Returns:
         P_decay_W: fission-product decay-heat power [W]
     """
-    t_eff = max(t_since_trip_s, DECAY_HEAT_T_MIN_S)
-    fraction = sum(
-        float(a) * t_eff ** (-float(alpha))
-        for a, alpha in zip(DECAY_HEAT_A, DECAY_HEAT_ALPHA)
-    )
-    return P0_W * fraction
+    from physics.thermal_hydraulics import decay_heat_power_W
+
+    return decay_heat_power_W(t_since_trip_s, P0_W)
 
 
 def thermal_node_odes(

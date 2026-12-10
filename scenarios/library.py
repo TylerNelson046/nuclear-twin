@@ -118,10 +118,11 @@ def _boron_drain(
 
 def _make_decay_heat_func(t_trip_s: float, P0_W: float) -> Callable[[float], float]:
     """
-    Return a callable t→P_decay [W] using the ANS-5.1-2014 correlation.
+    Return a callable t→P_decay [W] using the canonical ANS-5.1-2014 correlation.
 
     Before the trip the function returns 0; after the trip it delegates to
-    thermal.decay_heat_power(t_since_trip, P0_W).
+    ``models.pwr.thermal.decay_heat_power`` → finite-irradiation
+    ``physics.thermal_hydraulics.decay_heat_fraction`` (R2.1 single model).
 
     Args:
         t_trip_s: simulation time at which the reactor trip occurs [s]

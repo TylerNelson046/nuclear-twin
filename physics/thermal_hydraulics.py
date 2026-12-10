@@ -453,7 +453,7 @@ def decay_heat_fraction(
     """
     Fractional decay heat power after reactor shutdown. ANS-5.1-2014 3-term form.
 
-    Canonical project decay-heat correlation (single source of truth):
+    Canonical project decay-heat correlation (single source of truth — R2.1):
         P_decay(t)/P0 = Σ_j A_j · [t^(−α_j) − (t + t_op)^(−α_j)]
 
     where (A_j, α_j) are the config DECAY_HEAT_A / DECAY_HEAT_ALPHA coefficients.
@@ -463,7 +463,7 @@ def decay_heat_fraction(
     long-lived fission-product inventory than one operated indefinitely).
 
     This matches ANS-5.1 reference values within engineering tolerance for t ≥ 10 s
-    (≈4.7 % at 10 s, ≈1.2 % at 1 h, ≈0.5 % at 1 day for t_op = 1 yr). Below ~10 s the
+    (≈4.7 % at 10 s, ≈1.14 % at 1 h, ≈0.49 % at 1 day for t_op = 1 yr). Below ~10 s the
     power-law fit is outside its validated range and over-predicts (see series note).
 
     Args:
@@ -478,6 +478,30 @@ def decay_heat_fraction(
     for A_j, alpha_j in zip(DECAY_HEAT_A, DECAY_HEAT_ALPHA):
         frac += A_j * (t ** (-alpha_j) - (t + t_op_s) ** (-alpha_j))
     return frac
+
+
+def decay_heat_power_W(
+    t_since_trip_s: float,
+    P0_W: float,
+    t_op_s: float = _T_OP_DEFAULT_S,
+) -> float:
+    """
+    Absolute decay-heat power [W] after trip. Thin wrapper on decay_heat_fraction.
+
+    Canonical watts API for scenarios, MSR drain safety, and display. Same
+    finite-irradiation ANS-5.1-2014 correlation as decay_heat_fraction (R2.1).
+
+    Args:
+        t_since_trip_s: time elapsed since reactor trip [s]; must be ≥ 0
+        P0_W:           pre-trip fission power [W]
+        t_op_s:         prior operating time [s] (default ~1 year)
+
+    Returns:
+        P_decay_W: fission-product decay-heat power [W]
+    """
+    if t_since_trip_s <= 0.0:
+        return 0.0
+    return float(P0_W) * decay_heat_fraction(float(t_since_trip_s), t_op_s)
 
 
 def decay_heat_series(

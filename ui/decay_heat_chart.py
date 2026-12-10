@@ -13,10 +13,10 @@
 #   - SCRAM button with left-to-right reveal animation (log-space, ≈ 2 s)
 #   - Info expander explaining decay heat physics
 #
-# Physics source: ANS-5.1-2014 simplified 3-term power-law fit (APPROXIMATION,
-# not in SPEC.md).  Valid for t > 10 s; extrapolated to 1 s for display continuity.
-# Formula: P_decay/P0 = Σ_j A_j · t^(−α_j)
-# Constants DECAY_HEAT_A, DECAY_HEAT_ALPHA, DECAY_HEAT_UNCERTAINTY_FACTOR from config.py.
+# Physics source: ANS-5.1-2014 3-term form with finite-irradiation correction
+# (APPROXIMATION, not in SPEC.md). Canonical: physics.thermal_hydraulics
+# (R2.1). Valid for t > 10 s; extrapolated to 1 s for display continuity.
+# Formula: P_decay/P0 = Σ_j A_j · [t^(−α_j) − (t + t_op)^(−α_j)]
 
 from __future__ import annotations
 
@@ -27,21 +27,20 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from config import (
-    DECAY_HEAT_A,
-    DECAY_HEAT_ALPHA,
     DECAY_HEAT_UNCERTAINTY_FACTOR,
     P_RATED_TH,
 )
+from physics.thermal_hydraulics import decay_heat_fraction
 from ui.theme import COLORS, apply_plotly_theme, render_plotly_chart
 
 # ─── ANS-5.1 helpers ──────────────────────────────────────────────────────────
 
 def _ans_decay_pct(t_s: float) -> float:
     """
-    ANS-5.1-2014 3-term decay heat at time t_s post-trip, returned as % of P0.
+    ANS-5.1-2014 finite-irradiation decay heat at t_s post-trip [% of P0].
 
-    APPROXIMATION — not in SPEC.md.
-    Validated range: t > 10 s.  Extrapolated to 1 s for chart display.
+    APPROXIMATION — not in SPEC.md. Routes through the canonical correlation
+    (R2.1). Validated range: t > 10 s. Extrapolated to 1 s for chart display.
 
     Args:
         t_s: time post-trip [s]
@@ -49,19 +48,13 @@ def _ans_decay_pct(t_s: float) -> float:
     Returns:
         P_decay / P0 [%]
     """
-    t = max(1.0, float(t_s))
-    frac = sum(float(A) * t ** (-float(alpha))
-               for A, alpha in zip(DECAY_HEAT_A, DECAY_HEAT_ALPHA))
-    return frac * 100.0  # fraction → percent
+    return decay_heat_fraction(max(1.0, float(t_s))) * 100.0
 
 
 def _ans_decay_pct_array(t_arr: np.ndarray) -> np.ndarray:
-    """Vectorised ANS-5.1 decay heat [%] for an array of post-trip times."""
-    t_clamp = np.maximum(t_arr, 1.0)
-    frac = np.zeros_like(t_clamp)
-    for A, alpha in zip(DECAY_HEAT_A, DECAY_HEAT_ALPHA):
-        frac += float(A) * t_clamp ** (-float(alpha))
-    return frac * 100.0
+    """Vectorised ANS-5.1 finite-irradiation decay heat [%] for post-trip times."""
+    t_clamp = np.maximum(np.asarray(t_arr, dtype=float), 1.0)
+    return np.array([decay_heat_fraction(float(t)) * 100.0 for t in t_clamp])
 
 
 def _format_duration(t_s: float) -> str:

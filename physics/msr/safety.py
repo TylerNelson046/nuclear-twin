@@ -2,7 +2,8 @@
 # On loss of active cooling/power, a frozen-salt "freeze plug" melts and the fuel salt
 # drains by gravity to a subcritical, passively-cooled drain tank. Decay heat is then
 # removed passively. Reuses the project's ANS-5.1 decay-heat correlation (single source
-# of truth — models.pwr.thermal.decay_heat_power). Spec ref: MSRSpec.md [M-16a],[M-16b],[M-16c].
+# of truth — physics.thermal_hydraulics.decay_heat_fraction via
+# models.pwr.thermal.decay_heat_power). Spec ref: MSRSpec.md [M-16a],[M-16b],[M-16c].
 
 from __future__ import annotations
 

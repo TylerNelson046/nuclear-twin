@@ -104,9 +104,9 @@ def test_xenon_equilibrium_at_full_power():
 
 def test_samarium_equilibrium_at_full_power():
     """
-    Sm-149 equilibrium reactivity at rated flux must be –600 ± 100 pcm.
+    Sm-149 equilibrium reactivity at rated flux must be –700 ± 100 pcm.
 
-    Physical basis: Eq I.2.3, calibrated per Phase-1 spec validation target.
+    Physical basis: Eq I.2.3, calibrated to vault target −700 pcm (R2.2).
     """
     from config import K_SM, pcm
     from models.pwr.samarium import samarium_equilibrium
@@ -114,12 +114,12 @@ def test_samarium_equilibrium_at_full_power():
     Sm_eq = samarium_equilibrium()
     rho_sm_pcm = pcm(-K_SM * Sm_eq)
 
-    passed = -700.0 <= rho_sm_pcm <= -500.0
+    passed = -800.0 <= rho_sm_pcm <= -600.0
     _log("Sm", "Sm equilibrium reactivity", f"{rho_sm_pcm:.1f} pcm",
-         "–600 ± 100 pcm", passed)
+         "–700 ± 100 pcm", passed)
     assert passed, (
         f"Sm equilibrium reactivity = {rho_sm_pcm:.1f} pcm; "
-        f"expected –600 ± 100 pcm (Eq I.2.3)"
+        f"expected –700 ± 100 pcm (Eq I.2.3)"
     )
 
 
@@ -168,22 +168,19 @@ def test_keff_unity_at_hfp():
 
 def test_decay_heat_at_one_hour():
     """
-    ANS-5.1-2014 decay heat at t = 3600 s post-SCRAM must be ~1.2–1.8 % rated.
+    ANS-5.1-2014 decay heat at t = 3600 s post-SCRAM must be ~1.0–2.0 % rated.
 
-    Physical basis: ANS-5.1-2014 3-term approximation.
-    P_decay/P0 = Σ A_j * t^(−α_j) at t = 3600 s gives ≈ 1.36%.
-    The spec validation target is 'approximately 1.5%'.
+    Physical basis: canonical finite-irradiation form (R2.1)
+    P_decay/P0 = Σ A_j · [t^(−α_j) − (t+t_op)^(−α_j)] ≈ 1.14 % at 1 h (t_op = 1 yr).
+    Band unchanged; narrative updated to the single live correlation.
     """
-    from config import DECAY_HEAT_A, DECAY_HEAT_ALPHA
+    from physics.thermal_hydraulics import decay_heat_fraction
 
-    t_s = 3600.0
-    frac = sum(float(A) * t_s ** (-float(alpha))
-               for A, alpha in zip(DECAY_HEAT_A, DECAY_HEAT_ALPHA))
-    pct = frac * 100.0
+    pct = decay_heat_fraction(3600.0) * 100.0
 
     passed = 1.0 <= pct <= 2.0
     _log("DecayHeat", "Decay heat at t=1 hr", f"{pct:.2f} %",
-         "1.0–2.0 % (spec ~1.5 %)", passed)
+         "1.0–2.0 % (finite-irradiation ~1.14 %)", passed)
     assert passed, (
         f"Decay heat at 1 hr = {pct:.2f} %; expected 1.0–2.0 % (ANS-5.1-2014)"
     )
@@ -324,9 +321,9 @@ if __name__ == "__main__":
     checks = [
         ("HFP criticality (ρ = 0 ± 5 pcm)",  test_hfp_steady_state_rho_zero),
         ("Xe equilibrium (–2500 ± 100 pcm)",  test_xenon_equilibrium_at_full_power),
-        ("Sm equilibrium (–600 ± 100 pcm)",   test_samarium_equilibrium_at_full_power),
+        ("Sm equilibrium (–700 ± 100 pcm)",   test_samarium_equilibrium_at_full_power),
         ("k-eff = 1.000 ± 0.001 at HFP",      test_keff_unity_at_hfp),
-        ("Decay heat ~1.36 % at t=1 hr",      test_decay_heat_at_one_hour),
+        ("Decay heat ~1.14 % at t=1 hr",      test_decay_heat_at_one_hour),
         ("DNBR > 1.30 at rated power",         test_dnbr_at_rated_power_nominal_flow),
         ("DNBR=1.25 → TRIP alarm",             test_alarm_dnbr_trip),
         ("Core ΔT=95°C → WARNING alarm",       test_alarm_core_delta_T_warning),
