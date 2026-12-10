@@ -96,26 +96,27 @@ def test_mwe_rises_with_boron_before_rated_cap() -> None:
     assert _mwe_at(1100.0) > _mwe_at(1200.0) + 100.0
 
 
-def test_trip_electrical_card_shows_trip_label_and_red_bar() -> None:
+def test_trip_electrical_card_keeps_numeric_mwe_with_trip_badge() -> None:
+    """R3.2: trip is the status badge — value stays a number (never 'Trip' override)."""
     card = KPICard(
         "Electrical power",
-        1695.0,
+        0.0,
         "MWe",
-        limit=847.0,
-        warning_threshold=1440.0,
+        limit=1060.0,
+        warning_threshold=901.0,
         direction="higher_is_safer",
         description="Supercritical trip",
-        value_override="Trip",
         status_override=StatusLevel.TRIP,
+        limit_display=1060.0,
+        limit_display_label="nameplate",
     )
     html = _build_card_html(card)
-    assert "Trip" in html
-    assert "1695" not in html
-    assert "MWe" not in html
+    # Status badge may say TRIP; the *value* must remain numeric (not value_override="Trip").
+    assert 'value_override' not in html
+    assert "MWe" in html
     assert "kl-trip" in html
-    assert "kl-number-trip" in html
-    assert "width:100.0%" in html
-    assert "#e74c3c" in html
+    assert "nameplate" in html
+    assert ">0<" in html or ">0.<" in html or "0.0" in html
 
 
 def test_coastdown_kpis_reflect_commanded_subcriticality() -> None:
@@ -144,12 +145,16 @@ def test_coastdown_kpis_reflect_commanded_subcriticality() -> None:
         rho_pcm=rho, eta_thermal=0.33, supercritical=sup,
     )
     mwe = tr._electric_mwe(op, 1.0, tr._outlet_temp_from_power(op * P_RATED_TH, 1.0), 0.33)
+    from config import P_RATED_ELEC
+    nameplate = float(P_RATED_ELEC) / 1e6
     elec = KPICard(
         "Electrical power", mwe, "MWe",
-        limit=mwe * 0.50, warning_threshold=mwe * 0.85,
+        limit=nameplate, warning_threshold=nameplate * 0.85,
         direction="higher_is_safer", description="coastdown",
         display_max=electric_power_display_max_mwe(P_RATED_TH),
         status_override=elec_stat,
+        limit_display=nameplate,
+        limit_display_label="nameplate",
     )
     assert make_keff_card(k, status_override=stat).status == StatusLevel.NORMAL
     assert make_reactivity_card(rho, status_override=stat).status == StatusLevel.NORMAL

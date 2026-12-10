@@ -12,7 +12,8 @@ REACTORS = {
         "type": "Pressurized Water Reactor",
         "power": (
             f"{PC.rated_electrical_power_MWe:.0f} MWe nameplate / "
-            f"{PC.rated_thermal_power_MWth:.0f} MWth"
+            f"{PC.rated_thermal_power_MWth:.0f} MWth "
+            f"(twin operating MWe follows η — not a second nameplate)"
         ),
         "desc": "ODE transient twin — kinetics, Xe/Sm poisons, and thermal feedback.",
     },

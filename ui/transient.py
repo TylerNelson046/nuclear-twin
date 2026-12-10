@@ -43,6 +43,7 @@ from models.pwr.flux_shape import axial_flux_shape
 from models.pwr.kinetics import alpha_doppler_pcm_C, alpha_mod_pcm_C
 from models.pwr.rods import invert_rod_worth_pcm
 from models.pwr.rods import rod_worth_pcm as rod_s_curve_worth_pcm
+from models.pwr.thermal import fuel_radial_profile
 from physics.thermal_hydraulics import clad_outer_surface_temp, dnbr
 from solvers.short_scale import (
     build_steady_state,
@@ -60,6 +61,7 @@ from ui.kpi_card import (
     StatusLevel,
     electric_power_display_max_mwe,
     make_dnbr_card,
+    make_fuel_temp_card,
     make_keff_card,
     make_reactivity_card,
     render_kpi_grid,
@@ -576,19 +578,19 @@ def _supercritical_warning_pcm() -> float:
     return 200.0
 
 
-def _criticality_status_from_rho(rho_pcm: float) -> StatusLevel | None:
+def _criticality_status_from_rho(rho_pcm: float) -> StatusLevel:
     """
-    Unified KPI badge status from net reactivity at the operating snapshot.
+    Two-sided criticality badge from net reactivity [pcm] (R3 card contract).
 
-    Returns None when near critical (|ρ| < 50 pcm) so margin-bar color applies.
+    Supercritical: WARNING / TRIP above stated pcm thresholds.
+    Near-critical and deep subcritical (shutdown): NORMAL — large negative ρ
+    is not a ±band breach against the +trip threshold.
     """
     if rho_pcm > _supercritical_trip_pcm():
         return StatusLevel.TRIP
     if rho_pcm > _supercritical_warning_pcm():
         return StatusLevel.WARNING
-    if abs(rho_pcm) <= 50.0:
-        return StatusLevel.NORMAL
-    return None
+    return StatusLevel.NORMAL
 
 
 def _sustainable_power_fraction(commanded: float, crit_power_frac: float) -> float:
@@ -851,7 +853,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
 
     rho_pcm: float = float(comps["total"])
     k_eff: float = _k_eff_from_rho_pcm(rho_pcm)
-    _crit_kpi_status: StatusLevel | None = _criticality_status_from_rho(rho_pcm)
+    _crit_kpi_status: StatusLevel = _criticality_status_from_rho(rho_pcm)
 
     # Ledger invariant (ODE key set — same as waterfall): bars sum to total within 1 pcm.
     _ledger_keys = (
@@ -875,9 +877,15 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         operating_power_frac, flow_frac_kpi, T_outlet_kpi, eta_thermal,
     )
 
-    # Fuel centerline is not part of the ODE thermal node (pellet-average only).
-    # Never swallow a missing model — always show an explicit "not modelled" tile.
-    T_centerline: float | None = None
+    # R3.3 / Ruling 5: radial-profile centerline (APPROXIMATION — not an ODE state).
+    T_centerline: float
+    try:
+        T_centerline, _, _ = fuel_radial_profile(
+            float(operating_power_frac) * float(P_RATED_TH),
+            float(T_outlet),
+        )
+    except Exception:
+        T_centerline = float("nan")
 
     if _use_sol_kpis:
         _dnbr_T_outlet = T_outlet
@@ -948,11 +956,9 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             "dilute-boron BOC core judged with HFP-calibrated excess reactivity. "
             "That large positive worth is physically arguable for a cold clean core — "
             "and it is exactly why shutdown margin (soluble boron + control rods) exists. "
-            "Badge semantics are refined in R3; the number itself is the model’s output."
+            "Status badges follow the R3 two-sided criticality contract."
         )
-    _p_expected_mwe = _electric_mwe(
-        operating_power_frac, flow_frac_kpi, T_outlet_kpi, eta_thermal,
-    )
+    _nameplate_mwe = float(P_RATED_ELEC) / 1e6
     _elec_desc, _elec_status = _electrical_snapshot_meta(
         power_frac=power_frac,
         power_pct=int(inputs["power_pct"]),
@@ -963,7 +969,10 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         eta_thermal=eta_thermal,
         supercritical=_supercritical,
     )
-    _elec_tripped = _elec_status == StatusLevel.TRIP
+    _elec_desc = (
+        f"{_elec_desc} · operating at η={eta_thermal:.0%} "
+        f"(nameplate {_nameplate_mwe:.0f} MWe / {float(P_RATED_TH)/1e6:.0f} MWth)"
+    )
     rho_xe_pcm = float(comps.get("xenon", 0.0))
     P_mpa = primary_pressure_mpa(T_cool_avg)
 
@@ -972,18 +981,19 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         make_reactivity_card(rho_pcm, status_override=_crit_kpi_status),
         KPICard(
             "Electrical power",
-            mwe,
+            max(0.0, float(mwe)),
             "MWe",
-            limit=_p_expected_mwe * 0.50,
-            warning_threshold=_p_expected_mwe * 0.85,
+            limit=_nameplate_mwe,
+            warning_threshold=_nameplate_mwe * 0.85,
             direction="higher_is_safer",
             description=_elec_desc,
             help_key="electrical_power",
             display_max=electric_power_display_max_mwe(P_RATED_TH),
             compact=False,
             show_footer=True,
-            value_override="Trip" if _elec_tripped else None,
             status_override=_elec_status,
+            limit_display=_nameplate_mwe,
+            limit_display_label="nameplate",
         ),
     ]
     if dnbr_value is None:
@@ -1007,6 +1017,16 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     else:
         kpi_cards.append(make_dnbr_card(dnbr_value, display_max=4.0, description=_dnbr_desc))
 
+    if math.isfinite(T_centerline):
+        _cl_card = make_fuel_temp_card(T_centerline)
+        # Visible label carries APPROXIMATION (Ruling 5) — not tooltip-only.
+        _cl_card.label = "Fuel centerline · APPROXIMATION"
+        _cl_card.description = (
+            "Radial-profile extension of Eq I.1.4a "
+            "(not an ODE state; pellet-average is the twin node)"
+        )
+        kpi_cards.append(_cl_card)
+
     kpi_cards.extend([
         KPICard(
             "Fuel average temp",
@@ -1015,7 +1035,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             limit=FUEL_MELT_TEMP_C,
             warning_threshold=FUEL_MELT_TEMP_C * 0.9,
             direction="lower_is_safer",
-            description="Pellet-average ODE node (Eq I.1.4a) — centerline not modelled",
+            description="Pellet-average ODE thermal node (Eq I.1.4a)",
             help_key="t_fuel_average",
         ),
         KPICard(

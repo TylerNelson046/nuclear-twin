@@ -96,7 +96,7 @@ def _pwr_limit_groups() -> list[tuple[str, list[tuple[str, str]]]]:
             [
                 ("Fuel Centerline Limit", f"{FUEL_CENTERLINE_TEMP_LIMIT_C:.0f} C"),
                 ("Fuel Melt", f"{FUEL_MELT_TEMP_C:.0f} C"),
-                ("Peak Fuel", f"{T_FUEL_REF:.0f} C"),
+                ("Doppler T_ref (cold)", f"{T_FUEL_REF:.0f} C"),
             ],
         ),
         (

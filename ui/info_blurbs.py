@@ -795,7 +795,8 @@ BLURBS: dict[str, str] = {
         "Based on a simple two-node heat balance."
     ),
     "t_fuel_centerline": (
-        "Hottest point inside the fuel pellet. Design limit is about 1800 °C."
+        "APPROXIMATION — hottest point from a radial-profile extension of the "
+        "pellet-average ODE node (Eq I.1.4a). Design limit ≈ 1800 °C."
     ),
     "t_fuel_average": (
         "Average fuel temperature used in the thermal model. UO₂ melt is about 2840 °C."

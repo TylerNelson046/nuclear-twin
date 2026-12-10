@@ -701,14 +701,17 @@ def _build_card_html(card: KPICard) -> str:
     )
     unit_html = f'<span class="kl-unit">{unit_label}</span>' if show_unit else ""
 
-    # Phase 5.1 grammar: value / limit / status — print the governing limit explicitly.
-    # Suppress when the value is overridden (e.g. "Trip") so unit/limit text does not leak.
-    if card.value_override is not None:
+    # Phase 5.1 / R3 grammar: value / named-threshold / status.
+    # Suppress when value overridden, or when limit_display_label is "" (informational).
+    if card.value_override is not None or card.limit_display_label == "":
         limit_html = ""
     else:
         limit_val = card.limit if card.limit_display is None else float(card.limit_display)
         limit_name = card.limit_display_label or "limit"
-        if abs(limit_val) >= 100.0:
+        # Near-unity limits (k_eff trip 1.005) need 3 decimals — .2f printed "1.00" (R3.2).
+        if 0.5 <= abs(limit_val) < 2.0 and limit_name in {"trip", "limit", "breakeven", "min safe"}:
+            limit_txt = f"{limit_val:.3f}"
+        elif abs(limit_val) >= 100.0:
             limit_txt = f"{limit_val:.0f}"
         elif abs(limit_val) >= 10.0:
             limit_txt = f"{limit_val:.1f}"
@@ -861,6 +864,10 @@ def electric_power_display_max_mwe(
 # Factory helpers — common nuclear KPIs
 # ─────────────────────────────────────────────────────────────────────────────
 
+# Display clamp for DNBR — post-SCRAM / near-zero power can produce huge ratios.
+_DNBR_DISPLAY_CAP: float = 10.0
+
+
 def make_dnbr_card(
     value: float,
     delta: float | None = None,
@@ -871,7 +878,8 @@ def make_dnbr_card(
     """
     KPICard for DNBR (W-3 correlation).  Trip below 1.0 (physical DNB); warn below SAFDL (1.30).
 
-    direction: higher_is_safer
+    direction: higher_is_safer. Display value is clamped at ``_DNBR_DISPLAY_CAP``
+    (R3.2) so post-SCRAM ratios do not read as five-digit nonsense.
 
     Args:
         value:       current DNBR [dimensionless]
@@ -880,20 +888,26 @@ def make_dnbr_card(
         description: optional footer override (thermal-power context)
     """
     from config import DNBR_LIMIT
+    raw = float(value)
+    capped = min(raw, _DNBR_DISPLAY_CAP) if math.isfinite(raw) else raw
+    desc = description or "Departure from Nucleate Boiling Ratio (W-3 approx)"
+    if math.isfinite(raw) and raw > _DNBR_DISPLAY_CAP:
+        desc = f"{desc} · display capped at {_DNBR_DISPLAY_CAP:g} (raw {raw:.0f})"
     return KPICard(
         label="DNBR",
-        value=value,
+        value=capped if math.isfinite(capped) else 0.0,
         unit="—",
         limit=1.0,  # physical DNB trip
         warning_threshold=float(DNBR_LIMIT),  # SAFDL acceptance
         direction="higher_is_safer",
-        description=description or "Departure from Nucleate Boiling Ratio (W-3 approx)",
+        description=desc,
         help_key="dnbr",
         delta=delta,
         display_max=display_max or 4.0,
         # Phase 5.2 — show the 1.30 acceptance limit as the status grammar limit
         limit_display=float(DNBR_LIMIT),
         limit_display_label="SAFDL",
+        value_override="∞" if not math.isfinite(raw) else None,
     )
 
 
@@ -1026,14 +1040,17 @@ def make_reactivity_card(
     status_override: StatusLevel | None = None,
 ) -> KPICard:
     """
-    KPICard for core reactivity.
+    KPICard for core reactivity (R3 contract — two-sided criticality story).
 
-    direction: lower_is_safer  (positive reactivity → supercritical transient)
+    Threshold is the **supercritical trip** (+pcm), not a ±band. Deep subcritical
+    values are NORMAL (shutdown). Callers should pass ``status_override`` from
+    ``_criticality_status_from_rho`` so large negative ρ is never left to the
+    one-sided auto-status alone.
 
     Args:
         rho_pcm: total reactivity [pcm]
         delta:   rate of change [pcm/step] (optional)
-        status_override: optional badge/bar status aligned with operating snapshot
+        status_override: badge/bar status (required for two-sided honesty)
     """
     from config import K_EFF_TRIP
     trip_pcm = (K_EFF_TRIP - 1.0) / K_EFF_TRIP * 1e5
@@ -1044,11 +1061,17 @@ def make_reactivity_card(
         limit=trip_pcm,
         warning_threshold=200.0,
         direction="lower_is_safer",
-        description="Total core reactivity at the commanded power setpoint (Eq I.1.1c)",
+        description=(
+            "Total core reactivity (Eq I.1.1c). Threshold is supercritical trip only — "
+            "large negative ρ is shutdown, not a ±band breach."
+        ),
         help_key="net_reactivity",
         delta=delta,
         display_max=max(600.0, trip_pcm * 1.25),
+        display_min=min(-600.0, float(rho_pcm) * 1.05) if rho_pcm < -50.0 else 0.0,
         status_override=status_override,
+        limit_display=trip_pcm,
+        limit_display_label="supercritical trip",
     )
 
 
@@ -1058,9 +1081,9 @@ def make_keff_card(
     status_override: StatusLevel | None = None,
 ) -> KPICard:
     """
-    KPICard for k-effective showing deviation from 1.000.
+    KPICard for k-effective showing absolute k (R3 — not Δk mislabelled).
 
-    direction: lower_is_safer  (k_eff > limit = supercritical trip)
+    direction: lower_is_safer  (k_eff > trip = supercritical)
 
     Args:
         k_eff: effective multiplication factor [dimensionless]
@@ -1071,16 +1094,19 @@ def make_keff_card(
     return KPICard(
         label="k-effective",
         value=k_eff,
-        unit="Δk",
-        limit=K_EFF_TRIP,
-        warning_threshold=1.001,    # warn at +100 pcm supercriticality (10% of trip margin)
+        unit="",
+        limit=float(K_EFF_TRIP),
+        warning_threshold=1.002,  # ~+200 pcm
         direction="lower_is_safer",
-        description="k_eff at the commanded power setpoint; 1.000 = critical (Eq I.1.1c)",
+        description="Absolute k_eff; 1.000 = critical (Eq I.1.1c)",
         help_key="k_effective",
         delta=delta,
-        display_max=(K_EFF_TRIP - 1.0) * 1.25,
-        display_mode="k_effective",
+        display_min=0.90,
+        display_max=max(1.02, float(K_EFF_TRIP) * 1.01),
+        display_mode="default",
         status_override=status_override,
+        limit_display=float(K_EFF_TRIP),
+        limit_display_label="trip",
     )
 
 
@@ -1149,7 +1175,8 @@ def make_informational_card(
     """
     KPI card for progress/counter metrics that must not trip on low values.
 
-    Always renders green (NORMAL); margin bar is optional.
+    Always renders green (NORMAL); margin bar is optional. R3 contract: does not
+    print a fake ``limit 0.00`` — the threshold readout is omitted via override.
     """
     dmax = display_max if display_max is not None else max(abs(value), 1.0) * 1.15
     return KPICard(
@@ -1164,6 +1191,8 @@ def make_informational_card(
         help_key=help_key,
         show_margin_bar=show_margin_bar,
         status_override=StatusLevel.NORMAL,
+        # Empty label → suppress threshold readout (R3: no fake limit 0.00).
+        limit_display_label="",
     )
 
 

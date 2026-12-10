@@ -131,11 +131,16 @@ def _shared_transient_kpi_cards(
         ),
         KPICard(
             "Net electric", p_e_mwe, "MWe",
-            limit=p_e_rated_mwe * 0.50,
+            limit=p_e_rated_mwe,
             warning_threshold=p_e_rated_mwe * 0.85,
             direction="higher_is_safer",
-            description="Thermal power × your power-cycle efficiency (hypothetical) [M-15]",
+            description=(
+                "Thermal power × your power-cycle efficiency (hypothetical) [M-15] · "
+                f"threshold is rated electric at this η ({p_e_rated_mwe:.0f} MWe), not a gauge half"
+            ),
             display_max=electric_power_display_max_mwe(cfg.P_RATED_MSR_TH),
+            limit_display=p_e_rated_mwe,
+            limit_display_label="rated at η",
         ),
         KPICard(
             "Core heat rise", dT_core, "°C", limit=60.0, warning_threshold=45.0,
@@ -161,8 +166,13 @@ def _circulating_fuel_cards(run: _MsrTransientRun, *, compare: bool) -> list[KPI
             limit=0.20 * run.beta_tot_pcm,
             warning_threshold=0.35 * run.beta_tot_pcm,
             direction="higher_is_safer",
-            description=f"No-flow baseline {run.beta_tot_pcm:.0f} pcm [M-4]",
+            description=(
+                f"In-core delayed-neutron worth [M-4] · no-flow baseline "
+                f"{run.beta_tot_pcm:.0f} pcm — threshold is a floor (min), not a ceiling"
+            ),
             display_max=run.beta_tot_pcm * 1.05,
+            limit_display=0.20 * run.beta_tot_pcm,
+            limit_display_label="min",
         ),
         KPICard(
             circ_label, run.circ_loss, "pcm",

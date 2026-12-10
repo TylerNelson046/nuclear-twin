@@ -267,6 +267,22 @@ def test_xenon_equilibrium():
 - Short-scale simulations run on demand when user zooms in
 - All plots use Plotly — no matplotlib
 
+### 9.1 KPI card contract (R3 — binding)
+
+Every KPI card (`ui/kpi_card.py`) must satisfy:
+
+1. **Value + unit.** The body shows the measured/computed quantity with its unit. Do not show a different quantity under the same label (e.g. do not show `k−1` labelled “k-effective”).
+2. **Threshold role is named.** The printed threshold line uses `limit_display_label` for what the number actually is:
+   - `limit` / `SAFDL` / `trip` — real safety or design acceptance limit
+   - `nameplate` — rated plant output
+   - `min` / `min safe` — a floor (higher is safer)
+   - `design target` / `ref` / `breakeven` — performance reference
+   - `gauge max` — bar scale only (never printed as “limit”)
+3. **Status is a stated function of value vs thresholds.** `direction` is either `lower_is_safer` or `higher_is_safer` and must match the physics. Where both over- and under-shoot matter (net ρ, k_eff), status is **two-sided**: supercritical TRIP/WARNING above stated pcm/k thresholds; deep subcritical is NORMAL (shutdown), never judged against a one-sided +trip as if it were a ±band.
+4. **No fake zeros.** Informational cards must not print `limit 0.00`. Use a real target or omit the limit readout.
+5. **`value_override`** is for non-numeric states (`N/A`, `—`) only — never replace a computable number with the word `"Trip"` (trip belongs in the status badge).
+6. **APPROXIMATION labels** stay on the card description when the value is a radial-profile or other non-ODE extension (e.g. fuel centerline).
+
 ### Timescale zoom widget behavior:
 ```
 Year slider always visible (0–60 yr PWR, 0–1 yr Helion)

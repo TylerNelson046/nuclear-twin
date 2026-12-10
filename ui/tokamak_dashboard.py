@@ -273,23 +273,35 @@ def _margin_kpi_cards(d: power_balance.TokamakDiagnostics) -> list[KPICard]:
         KPICard(
             "Density limit", d.f_G, "", limit=1.0, warning_threshold=0.85,
             direction="lower_is_safer",
-            description="How close density is to the Greenwald disruption ceiling (1.0 = limit)",
+            description=(
+                "Greenwald fraction f_G — WARNING above 0.85 of the disruption ceiling; "
+                "TRIP at 1.0"
+            ),
             help_key="tok_kpi_greenwald",
             display_max=1.2,
+            limit_display=1.0,
+            limit_display_label="ceiling",
         ),
         KPICard(
             "Pressure limit", d.f_beta, "", limit=1.0, warning_threshold=0.8,
             direction="lower_is_safer",
-            description="How close plasma pressure is to the Troyon magnetic limit (1.0 = limit)",
+            description="Troyon fraction — WARNING above 0.8; TRIP at 1.0",
             help_key="tok_kpi_troyon",
             display_max=1.2,
+            limit_display=1.0,
+            limit_display_label="ceiling",
         ),
         KPICard(
             "Safety factor", d.q95, "", limit=cfg.Q95_MIN_TOK, warning_threshold=2.5,
             direction="higher_is_safer",
-            description="Magnetic twist margin — below about 2 the plasma can tear",
+            description=(
+                "Magnetic twist q95 — higher is safer; TRIP below min safe "
+                f"({cfg.Q95_MIN_TOK:g})"
+            ),
             help_key="tok_kpi_q95",
             display_max=5.0,
+            limit_display=cfg.Q95_MIN_TOK,
+            limit_display_label="min safe",
         ),
     ]
 
@@ -311,17 +323,25 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
         _fusion_gain_card(d),
         _collapse_performance(KPICard(
             "Fusion power", p_fus_mw if terminated else d.P_fus / 1e6, "MW",
+            # Status floor (collapse / near-zero); printed threshold is the design target.
             limit=0.1 * m.P_fus_ref, warning_threshold=0.5 * m.P_fus_ref,
             direction="higher_is_safer",
             description=f"Heat from D–T fusion · design target {m.P_fus_ref:.0f} MW",
             help_key="tok_kpi_pfus",
             display_max=max(1.3 * m.P_fus_ref, (d.P_fus / 1e6) * 1.2),
+            limit_display=m.P_fus_ref,
+            limit_display_label="design target",
         ), terminated=terminated, crossed=crossed),
-        make_informational_card(
+        KPICard(
             "Plasma temperature", d.T_keV, "keV",
+            limit=1.0, warning_threshold=5.0,
+            direction="higher_is_safer",
             description="Average plasma temperature (1 keV ≈ 11.6 million °C)",
-            display_max=max(30.0, d.T_keV * 1.2),
             help_key="tok_kpi_temp",
+            display_max=max(30.0, d.T_keV * 1.2),
+            limit_display=10.0,
+            limit_display_label="design target",
+            status_override=StatusLevel.NORMAL,
         ),
         KPICard(
             "Confinement time", d.tau_E, "s",
@@ -330,13 +350,18 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             description=f"How long heat stays in · design target {m.tauE_ref:.2f} s",
             help_key="tok_kpi_tau",
             display_max=max(1.5 * m.tauE_ref, d.tau_E * 1.2),
+            limit_display=m.tauE_ref,
+            limit_display_label="design target",
         ),
         _collapse_performance(KPICard(
             "Triple product", 0.0 if terminated else d.triple / 1e21, "×10²¹",
+            # higher_is_safer: status floor near 0; printed line is the ignition target.
             limit=0.0, warning_threshold=3.0, direction="higher_is_safer",
-            description="Density × temperature × confinement — ignition needs ≈ 3",
+            description="Density × temperature × confinement — ignition needs ≈ 3×10²¹",
             help_key="tok_kpi_triple",
             display_max=max(5.0, d.triple / 1e21 * 1.2),
+            limit_display=3.0,
+            limit_display_label="ignition ~",
         ), terminated=terminated, crossed=crossed),
         KPICard(
             "Ignition margin", d.f_ign, "",
@@ -344,6 +369,8 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             description="Self-heating vs heat loss — ≥ 1 means the burn sustains itself",
             help_key="tok_kpi_ignition",
             display_max=1.2,
+            limit_display=1.0,
+            limit_display_label="breakeven",
         ),
         _collapse_performance(KPICard(
             "Gross electric", _p_gross, "MWe",
@@ -542,16 +569,26 @@ def render_tokamak_transient(inputs: dict[str, Any]) -> None:
     if compare:
         ip_frac = float(inputs.get("Ip_frac", 1.0))
         b0_frac = float(inputs.get("B0_frac", 1.0))
+        # R3.2: one house-load story per machine — scale each machine's own P_aux_ref
+        # by the shared slider fraction (slider is keyed to ITER's MW in Compare).
+        _iter_aux_ref = float(get_machine(cfg.TOK_MACHINE_ITER).P_aux_ref)
+        _aux_frac = (
+            float(inputs["P_aux_MW"]) / _iter_aux_ref if _iter_aux_ref > 0.0 else 1.0
+        )
         runs = {
             k: _run_transient(
-                k, inputs["f_G"], inputs["Z_eff"], inputs["P_aux_MW"], inputs["H98"],
+                k, inputs["f_G"], inputs["Z_eff"],
+                get_machine(k).P_aux_ref * _aux_frac, inputs["H98"],
                 get_machine(k).Ip * ip_frac, get_machine(k).B0 * b0_frac,
             )
             for k in _ALL_MACHINES
         }
         render_chart_title(
             "How close to the walls am I?", "tok_kpi_strip",
-            subtitle="ITER vs SPARC at the same slider settings — Greenwald / Troyon / q95",
+            subtitle=(
+                "ITER vs SPARC at the same *fractions* of each machine’s design — "
+                "aux/house-load is per-machine (SPARC ≈ 28 MWe house, not ITER’s 125)"
+            ),
         )
         for k in _ALL_MACHINES:
             st.caption(f"**{k}**")

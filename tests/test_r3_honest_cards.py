@@ -1,0 +1,83 @@
+# tests/test_r3_honest_cards.py — Phase R3 card-contract gates.
+
+from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("streamlit.testing.v1")
+
+from config import K_EFF_TRIP, P_RATED_ELEC, P_RATED_TH
+from conftest import make_app_test
+from models.pwr.thermal import fuel_radial_profile
+from ui.kpi_card import (
+    StatusLevel,
+    _build_card_html,
+    make_dnbr_card,
+    make_keff_card,
+    make_reactivity_card,
+)
+from ui.reactor_selector import REACTOR_PWR
+from ui.tokamak_dashboard import _transient_kpi_cards, _run_transient
+from physics.tokamak.machines import get_machine
+import config as cfg
+
+
+def test_keff_card_shows_absolute_k_not_delta() -> None:
+    card = make_keff_card(1.0023, status_override=StatusLevel.WARNING)
+    html = _build_card_html(card)
+    assert "1.002" in html
+    assert "Δk" not in html
+    assert "trip" in html.lower()
+    assert f"{float(K_EFF_TRIP):.3f}" in html
+
+
+def test_reactivity_deep_subcritical_is_normal_not_band_breach() -> None:
+    card = make_reactivity_card(-23537.0, status_override=StatusLevel.NORMAL)
+    assert card.status is StatusLevel.NORMAL
+    html = _build_card_html(card)
+    assert "supercritical trip" in html
+    assert "NORMAL" in html
+
+
+def test_dnbr_display_capped() -> None:
+    card = make_dnbr_card(22794.0)
+    assert card.value == pytest.approx(10.0)
+    assert "capped" in card.description.lower()
+
+
+def test_centerline_radial_profile_is_finite() -> None:
+    Tcl, Tavg, Tsurf = fuel_radial_profile(float(P_RATED_TH), 325.0)
+    assert Tcl > Tavg > Tsurf
+    assert Tcl < 3000.0
+
+
+def test_pwr_page_shows_centerline_and_nameplate() -> None:
+    at = make_app_test(default_timeout=300)
+    at.session_state["app_view"] = REACTOR_PWR
+    at.session_state["active_reactor"] = REACTOR_PWR
+    at.session_state["scenario_cache"] = {}
+    at.run()
+    assert not at.exception
+    body = " ".join(getattr(m, "value", "") or "" for m in at.markdown)
+    assert "Fuel centerline · APPROXIMATION" in body
+    assert "nameplate" in body.lower()
+    nameplate = float(P_RATED_ELEC) / 1e6
+    assert f"{nameplate:.0f}" in body
+
+
+def test_compare_mode_sparc_house_load_uses_sparc_aux() -> None:
+    """R3.2: SPARC net must use SPARC aux (≈28 MWe house), not ITER's 125."""
+    from physics.tokamak import plant
+
+    iter_m = get_machine(cfg.TOK_MACHINE_ITER)
+    sparc_m = get_machine(cfg.TOK_MACHINE_SPARC)
+    # Design aux fraction = 1.0
+    run_s = _run_transient(
+        cfg.TOK_MACHINE_SPARC, sparc_m.fG_ref, sparc_m.Zeff_ref,
+        sparc_m.P_aux_ref, 1.0, sparc_m.Ip, sparc_m.B0,
+    )
+    bop = plant.plant_output(run_s.op.P_fus, run_s.op.P_aux, run_s.op.P_brem, eta_electric=0.40)
+    house_mwe = bop.P_recirc / 1e6
+    assert house_mwe == pytest.approx(sparc_m.P_aux_ref / cfg.ETA_AUX_TOK, rel=1e-6)
+    assert house_mwe < 40.0  # SPARC ~28, not ITER ~125
+    assert iter_m.P_aux_ref / cfg.ETA_AUX_TOK > 100.0

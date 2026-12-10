@@ -34,7 +34,7 @@ Sidebar sliders
                    → reactivity ledger bars (must sum to total within 1 pcm)
 ```
 
-Fuel **centerline** is not in the ODE thermal node (pellet-average only, Eq I.1.4a). The tile shows **"not modelled"** — KPIs never silently vanish.
+Fuel **centerline** is not an ODE state (pellet-average is the twin node, Eq I.1.4a). R3 wires `fuel_radial_profile` into the KPI strip as an **APPROXIMATION** (radial-profile extension) — never as a silent vanish, never as an unlabelled “exact” centerline.
 
 ---
 
