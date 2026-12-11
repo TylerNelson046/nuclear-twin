@@ -10,8 +10,8 @@
 
 | Step | Intent | Status |
 |------|--------|--------|
-| A1 | Failing tests first; record exact old failures | IN PROGRESS (this section) |
-| A2 | Physics-versioned scenario cache | pending |
+| A1 | Failing tests first; record exact old failures | DONE |
+| A2 | Physics-versioned scenario cache | DONE |
 | A3 | Homepage HTML | pending |
 | A4 | Visible honesty footers | pending |
 | A5 | Switch state and error handling | pending |
@@ -54,9 +54,24 @@ Result on old tree: **8 failed, 2 passed**.
 
 ---
 
+## A2 — Physics-versioned scenario cache
+
+**Change:** `cache/scenarios.py:_fingerprint` now includes `DECAY_HEAT_A/ALPHA/T_MIN`, `DECAY_HEAT_FORMULA_VERSION`, `SCENARIO_PHYSICS_VERSION`, ODE solver settings, key kinetics/thermal/poison constants, full scenario definition snapshot, and a source hash of thermal/solver/library modules. Reads go through `import config as cfg` so monkeypatches apply.
+
+**Proof:**
+- Decay / version fingerprint tests now PASS.
+- Audit disk manifest `a4da3b54f3ccfb2a` ≠ new fingerprint → `_disk_cache_valid()` is False (stale 544.65/539.38 °C not served).
+- Fresh `_run_scenario_ode("sbo")` → **513.50 / 509.05 °C**.
+- Temp-dir cache invalidates when `SCENARIO_PHYSICS_VERSION` is bumped.
+
+**Decision:** Introduced `SCENARIO_PHYSICS_VERSION = "repair-a.1"` and `DECAY_HEAT_FORMULA_VERSION = "ans5.1-finite-irradiation-r2.1"` in `config.py` as the deliberate cache/physics version knobs the brief required. Did not commit regenerated `cache/scenario_data/` (gitignored).
+
+---
+
 ## Decisions Cursor made that the brief did not specify
 
-_(filled as A2–A5 land)_
+- Fingerprint also hashes `physics/thermal_hydraulics.py`, `models/pwr/thermal.py`, `solvers/short_scale.py`, and `scenarios/library.py` so RHS/driver edits invalidate cache without a constant change.
+- Included `K_XE`/`K_SM`/`RHO_EXCESS_BOC_PCM` and solver rtol/atol in the payload (affect scenario end-states).
 
 ---
 
@@ -64,8 +79,8 @@ _(filled as A2–A5 land)_
 
 | Step | Commit | Message |
 |------|--------|---------|
-| A1 | _(this commit)_ | `repair-a step-a.1: failing tests + gate failure log` |
-| A2 | pending | |
+| A1 | `5837d2c` | `repair-a step-a.1: failing tests + gate failure log` |
+| A2 | _(this commit)_ | `repair-a step-a.2: physics-versioned scenario cache fingerprint` |
 | A3 | pending | |
 | A4 | pending | |
 | A5 | pending | |

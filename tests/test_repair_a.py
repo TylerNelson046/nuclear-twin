@@ -100,11 +100,12 @@ def test_a1_evidence_on_disk_sbo_is_stale_vs_fresh_head():
 
     from cache.scenarios import _disk_cache_valid, _fingerprint
 
-    # On 51e0836 this is True despite decay physics being absent from the hash —
-    # that is the defect A2 closes. After A2 the manifest no longer matches until
-    # a deliberate recompute; either state is recorded in the gate doc.
-    assert _fingerprint()  # smoke: fingerprint callable
-    assert isinstance(_disk_cache_valid(), bool)
+    # After A2 the audit manifest fingerprint no longer matches — stale disk
+    # artifact must not be considered valid.
+    assert _fingerprint()
+    assert not _disk_cache_valid(), (
+        "stale on-disk scenario cache still fingerprint-valid after A2"
+    )
 
 
 # ── A1 / A3 — homepage HTML integrity ─────────────────────────────────────────
@@ -415,3 +416,62 @@ def test_failed_scenario_load_does_not_leave_previous_solution_looking_current()
     else:
         # Cleared / replaced path — also acceptable.
         assert active != "scram" or sol is None
+
+
+# ── A2 — physics-versioned cache invalidation ─────────────────────────────────
+
+
+def test_a2_temp_cache_invalidates_when_physics_version_changes(tmp_path, monkeypatch):
+    """Changing SCENARIO_PHYSICS_VERSION must invalidate a previously valid temp cache."""
+    import json
+
+    import config
+    import cache.scenarios as cs
+    from scenarios.library import SCENARIOS
+
+    monkeypatch.setattr(cs, "_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(cs, "_MANIFEST_PATH", tmp_path / "manifest.json")
+
+    # Minimal on-disk stubs for every registered scenario + matching manifest.
+    for key in SCENARIOS:
+        np.savez_compressed(
+            tmp_path / f"{key}.npz",
+            t=np.array([0.0, 1.0]),
+            y=np.zeros((13, 2)),
+            rho_bias=0.0,
+            mdot=float(config.MDOT_RATED),
+            B_ppm=float(config.B_BOC),
+            rod_worth_dk_k=0.0,
+        )
+    (tmp_path / "manifest.json").write_text(
+        json.dumps(
+            {"fingerprint": cs._fingerprint(), "scenarios": list(SCENARIOS.keys())},
+            indent=2,
+        )
+    )
+    assert cs._disk_cache_valid()
+
+    monkeypatch.setattr(config, "SCENARIO_PHYSICS_VERSION", "repair-a-test-bump")
+    assert not cs._disk_cache_valid()
+
+
+def test_a2_stale_disk_sbo_not_served_when_cache_invalid():
+    """
+    With the A2 fingerprint, the audit on-disk SBO (544/539) is not loadable as
+    a valid cache hit; a fresh ODE end-state is ~513.50 / 509.05 °C.
+    """
+    import json
+
+    from cache.scenarios import _disk_cache_valid, _fingerprint, _run_scenario_ode
+
+    manifest_path = (
+        Path(__file__).resolve().parents[1] / "cache" / "scenario_data" / "manifest.json"
+    )
+    manifest = json.loads(manifest_path.read_text())
+    assert manifest["fingerprint"] != _fingerprint()
+    assert not _disk_cache_valid()
+
+    entry = _run_scenario_ode("sbo")
+    assert float(entry.sol.y[7, -1]) == pytest.approx(513.50, abs=0.05)
+    assert float(entry.sol.y[8, -1]) == pytest.approx(509.05, abs=0.05)
+    assert not entry.from_cache

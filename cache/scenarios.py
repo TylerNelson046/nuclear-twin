@@ -15,32 +15,21 @@ from typing import Any
 
 import numpy as np
 
-from config import (
-    B_BOC,
-    BORON_DILUTION_FLOOR_PPM,
-    BORON_DILUTION_RATE_PPM_PER_S,
-    BORON_EVENT_TIME_S,
-    LOFA_EVENT_TIME_S,
-    LOFA_FLOW_TAU_S,
-    LOFA_NATCIRC_FRAC,
-    MDOT_RATED,
-    REA_EJECT_TIME_S,
-    REA_EVENT_TIME_S,
-    REA_WORTH_PCM,
-    SBO_DURATION_S,
-    SBO_EVENT_TIME_S,
-    SBO_HEATUP_ENABLED,
-    SBO_HEATSINK_DERATE_FRAC,
-    SBO_SG_DRYOUT_TAU_S,
-    SCRAM_DROP_TIME_S,
-    SCRAM_TRIP_TIME_S,
-    SCRAM_WORTH_PCM,
-)
+import config as cfg
 from scenarios.library import SCENARIOS, Scenario
 from solvers.short_scale import build_steady_state, run_pwr_short
 
 _CACHE_DIR = Path(__file__).parent / "scenario_data"
 _MANIFEST_PATH = _CACHE_DIR / "manifest.json"
+
+# Source files whose edits must invalidate scenario disk cache even if constants
+# are unchanged (RHS assembly, drivers, decay correlation implementation).
+_FINGERPRINT_SOURCE_FILES: tuple[Path, ...] = (
+    Path(__file__).resolve().parents[1] / "physics" / "thermal_hydraulics.py",
+    Path(__file__).resolve().parents[1] / "models" / "pwr" / "thermal.py",
+    Path(__file__).resolve().parents[1] / "solvers" / "short_scale.py",
+    Path(__file__).resolve().parents[1] / "scenarios" / "library.py",
+)
 
 
 @dataclass(frozen=True)
@@ -56,28 +45,91 @@ class ScenarioCacheEntry:
     from_cache: bool
 
 
+def _jsonable(value: Any) -> Any:
+    """Convert numpy scalars/arrays to JSON-stable Python types."""
+    if isinstance(value, np.ndarray):
+        return [_jsonable(v) for v in value.tolist()]
+    if isinstance(value, (np.floating, np.integer)):
+        return value.item()
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    return value
+
+
+def _source_hash() -> str:
+    """Short hash of physics/solver/scenario sources that shape ODE solutions."""
+    h = hashlib.sha256()
+    for path in _FINGERPRINT_SOURCE_FILES:
+        if path.is_file():
+            h.update(path.read_bytes())
+        else:
+            h.update(str(path).encode())
+    return h.hexdigest()[:16]
+
+
 def _fingerprint() -> str:
-    """Hash of config values that affect scenario ODE solutions."""
+    """
+    Hash of every input that can change a scenario ODE solution.
+
+    Includes decay coefficients / formula version, deliberate cache physics
+    version, solver settings, key kinetics/thermal/poison constants, scenario
+    definitions, and a source hash of the live RHS/driver modules. Attribute
+    reads go through the ``config`` module object so tests can monkeypatch.
+    """
     payload = {
-        "B_BOC": B_BOC,
-        "SCRAM_WORTH_PCM": SCRAM_WORTH_PCM,
-        "SCRAM_DROP_TIME_S": SCRAM_DROP_TIME_S,
-        "SCRAM_TRIP_TIME_S": SCRAM_TRIP_TIME_S,
-        "REA_WORTH_PCM": REA_WORTH_PCM,
-        "REA_EJECT_TIME_S": REA_EJECT_TIME_S,
-        "REA_EVENT_TIME_S": REA_EVENT_TIME_S,
-        "LOFA_FLOW_TAU_S": LOFA_FLOW_TAU_S,
-        "LOFA_NATCIRC_FRAC": LOFA_NATCIRC_FRAC,
-        "LOFA_EVENT_TIME_S": LOFA_EVENT_TIME_S,
-        "BORON_DILUTION_RATE_PPM_PER_S": BORON_DILUTION_RATE_PPM_PER_S,
-        "BORON_DILUTION_FLOOR_PPM": BORON_DILUTION_FLOOR_PPM,
-        "BORON_EVENT_TIME_S": BORON_EVENT_TIME_S,
-        "SBO_EVENT_TIME_S": SBO_EVENT_TIME_S,
-        "SBO_HEATSINK_DERATE_FRAC": SBO_HEATSINK_DERATE_FRAC,
-        "SBO_HEATUP_ENABLED": SBO_HEATUP_ENABLED,
-        "SBO_SG_DRYOUT_TAU_S": SBO_SG_DRYOUT_TAU_S,
-        "SBO_DURATION_S": SBO_DURATION_S,
-        "durations": {k: sc.duration_s for k, sc in SCENARIOS.items()},
+        "SCENARIO_PHYSICS_VERSION": getattr(cfg, "SCENARIO_PHYSICS_VERSION", ""),
+        "DECAY_HEAT_FORMULA_VERSION": getattr(cfg, "DECAY_HEAT_FORMULA_VERSION", ""),
+        "DECAY_HEAT_A": _jsonable(cfg.DECAY_HEAT_A),
+        "DECAY_HEAT_ALPHA": _jsonable(cfg.DECAY_HEAT_ALPHA),
+        "DECAY_HEAT_T_MIN_S": float(cfg.DECAY_HEAT_T_MIN_S),
+        "ODE_METHOD": cfg.ODE_METHOD,
+        "ODE_RTOL": float(cfg.ODE_RTOL),
+        "ODE_ATOL": float(cfg.ODE_ATOL),
+        "B_BOC": float(cfg.B_BOC),
+        "B_REF": float(cfg.B_REF),
+        "BETA_TOTAL": float(cfg.BETA_TOTAL),
+        "LAMBDA_PROMPT": float(cfg.LAMBDA_PROMPT),
+        "ALPHA_DOPPLER": float(cfg.ALPHA_DOPPLER),
+        "ALPHA_MOD": float(cfg.ALPHA_MOD),
+        "MDOT_RATED": float(cfg.MDOT_RATED),
+        "P_RATED_TH": float(cfg.P_RATED_TH),
+        "T_INLET": float(cfg.T_INLET),
+        "K_XE": float(cfg.K_XE),
+        "SIGMA_XE": float(cfg.SIGMA_XE),
+        "K_SM": float(cfg.K_SM),
+        "SIGMA_SM": float(cfg.SIGMA_SM),
+        "RHO_EXCESS_BOC_PCM": float(cfg.RHO_EXCESS_BOC_PCM),
+        "SCRAM_WORTH_PCM": float(cfg.SCRAM_WORTH_PCM),
+        "SCRAM_DROP_TIME_S": float(cfg.SCRAM_DROP_TIME_S),
+        "SCRAM_TRIP_TIME_S": float(cfg.SCRAM_TRIP_TIME_S),
+        "REA_WORTH_PCM": float(cfg.REA_WORTH_PCM),
+        "REA_EJECT_TIME_S": float(cfg.REA_EJECT_TIME_S),
+        "REA_EVENT_TIME_S": float(cfg.REA_EVENT_TIME_S),
+        "LOFA_FLOW_TAU_S": float(cfg.LOFA_FLOW_TAU_S),
+        "LOFA_NATCIRC_FRAC": float(cfg.LOFA_NATCIRC_FRAC),
+        "LOFA_EVENT_TIME_S": float(cfg.LOFA_EVENT_TIME_S),
+        "BORON_DILUTION_RATE_PPM_PER_S": float(cfg.BORON_DILUTION_RATE_PPM_PER_S),
+        "BORON_DILUTION_FLOOR_PPM": float(cfg.BORON_DILUTION_FLOOR_PPM),
+        "BORON_EVENT_TIME_S": float(cfg.BORON_EVENT_TIME_S),
+        "SBO_EVENT_TIME_S": float(cfg.SBO_EVENT_TIME_S),
+        "SBO_HEATSINK_DERATE_FRAC": float(cfg.SBO_HEATSINK_DERATE_FRAC),
+        "SBO_HEATUP_ENABLED": bool(cfg.SBO_HEATUP_ENABLED),
+        "SBO_SG_DRYOUT_TAU_S": float(cfg.SBO_SG_DRYOUT_TAU_S),
+        "SBO_DURATION_S": float(cfg.SBO_DURATION_S),
+        "scenarios": {
+            key: {
+                "duration_s": float(sc.duration_s),
+                "t_event_s": float(sc.t_event_s),
+                "presets": {pk: _jsonable(pv) for pk, pv in sc.presets.items()},
+                "has_decay_heat": sc.build_decay_heat is not None,
+                "has_heatsink": sc.build_heatsink_frac is not None,
+                "has_flow": sc.build_flow_frac is not None,
+                "has_boron": sc.build_boron is not None,
+                "has_rho_ext": sc.build_rho_ext is not None,
+            }
+            for key, sc in SCENARIOS.items()
+        },
+        "source_hash": _source_hash(),
     }
     raw = json.dumps(payload, sort_keys=True).encode()
     return hashlib.sha256(raw).hexdigest()[:16]
@@ -111,7 +163,7 @@ def build_scenario_t_eval(sc: Scenario) -> np.ndarray:
 def _run_scenario_ode(scenario_key: str) -> ScenarioCacheEntry:
     """Integrate one scenario from fixed HFP presets."""
     sc = SCENARIOS[scenario_key]
-    mdot = MDOT_RATED
+    mdot = float(cfg.MDOT_RATED)
     b_ppm = float(sc.presets["boron_ppm"])
     pwr_frac = sc.presets["power_pct"] / 100.0
     rod_dk_k = 0.0

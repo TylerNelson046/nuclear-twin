@@ -444,6 +444,12 @@ DECAY_HEAT_T_MIN_S: float = 1.0
 # The power-law diverges at t→0; flooring at 1 s caps the initial fraction at ~8.6%.
 # The correlation is formally valid for t ≥ 10 s; 1 s is conservative but continuous.
 
+# Scenario disk-cache physics version (repair-a / A2). Bump deliberately when
+# decay formula, scenario drivers, or short-scale ODE inputs change in a way
+# that must invalidate cache/scenario_data without relying on constant diffs alone.
+SCENARIO_PHYSICS_VERSION: str = "repair-a.1"
+DECAY_HEAT_FORMULA_VERSION: str = "ans5.1-finite-irradiation-r2.1"
+
 # RIA (control rod ejection) — default ejected rod worth uses ROD_WORTH_SINGLE_MAX_PCM.
 # Kept as a separate named alias so transient module imports one symbol.
 RIA_EJECTED_ROD_WORTH_PCM: float = ROD_WORTH_SINGLE_MAX_PCM  # max single rod [pcm] (NRC SRP 15.4)
