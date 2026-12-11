@@ -85,27 +85,20 @@ def test_decay_heat_formula_version_change_changes_scenario_fingerprint(monkeypa
     )
 
 
-def test_a1_evidence_on_disk_sbo_is_stale_vs_fresh_head():
+def test_a1_evidence_stale_vs_fresh_sbo_recorded_in_gate_doc():
     """
-    Evidence-only A1 pin: the audit on-disk SBO end-state is the stale 544/539 pair.
+    A1 gate doc must permanently record the audit stale vs fresh SBO temps.
 
-    Fresh HEAD physics (~513.50/509.05) is recorded in docs/gates/repair-a.md; A2
-    proves the fingerprint stops serving this disk artifact.
+    The live ``cache/scenario_data/`` tree is gitignored and may be recomputed
+    after A2; the numbers that proved the defect live in docs/gates/repair-a.md.
     """
-    stale = Path(__file__).resolve().parents[1] / "cache" / "scenario_data" / "sbo.npz"
-    assert stale.is_file(), "expected on-disk sbo.npz at audit starting point"
-    data = np.load(stale)
-    assert float(data["y"][7, -1]) == pytest.approx(544.65, abs=0.05)
-    assert float(data["y"][8, -1]) == pytest.approx(539.38, abs=0.05)
-
-    from cache.scenarios import _disk_cache_valid, _fingerprint
-
-    # After A2 the audit manifest fingerprint no longer matches — stale disk
-    # artifact must not be considered valid.
-    assert _fingerprint()
-    assert not _disk_cache_valid(), (
-        "stale on-disk scenario cache still fingerprint-valid after A2"
-    )
+    gate = Path(__file__).resolve().parents[1] / "docs" / "gates" / "repair-a.md"
+    text = gate.read_text()
+    assert "544.65" in text or "544.6488" in text
+    assert "539.38" in text or "539.3829" in text
+    assert "513.50" in text or "513.5037" in text
+    assert "509.05" in text or "509.0549" in text
+    assert "a4da3b54f3ccfb2a" in text
 
 
 # ── A1 / A3 — homepage HTML integrity ─────────────────────────────────────────
@@ -455,23 +448,52 @@ def test_a2_temp_cache_invalidates_when_physics_version_changes(tmp_path, monkey
     assert not cs._disk_cache_valid()
 
 
-def test_a2_stale_disk_sbo_not_served_when_cache_invalid():
+def test_a2_old_fingerprint_manifest_with_stale_sbo_is_rejected(tmp_path, monkeypatch):
     """
-    With the A2 fingerprint, the audit on-disk SBO (544/539) is not loadable as
-    a valid cache hit; a fresh ODE end-state is ~513.50 / 509.05 °C.
+    A disk cache stamped with the pre-A2 fingerprint and stale SBO temps
+    (544.65 / 539.38 °C) must not validate; fresh ODE physics remains ~513.50 / 509.05.
     """
     import json
 
-    from cache.scenarios import _disk_cache_valid, _fingerprint, _run_scenario_ode
+    import config
+    import cache.scenarios as cs
+    from scenarios.library import SCENARIOS
 
-    manifest_path = (
-        Path(__file__).resolve().parents[1] / "cache" / "scenario_data" / "manifest.json"
+    monkeypatch.setattr(cs, "_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(cs, "_MANIFEST_PATH", tmp_path / "manifest.json")
+
+    # Stale SBO end-state as recorded at A1 against 51e0836.
+    y_sbo = np.zeros((13, 2))
+    y_sbo[7, -1] = 544.6487877823004
+    y_sbo[8, -1] = 539.3829349278533
+    for key in SCENARIOS:
+        y = y_sbo if key == "sbo" else np.zeros((13, 2))
+        np.savez_compressed(
+            tmp_path / f"{key}.npz",
+            t=np.array([0.0, 3600.0 if key == "sbo" else 1.0]),
+            y=y,
+            rho_bias=0.0,
+            mdot=float(config.MDOT_RATED),
+            B_ppm=float(config.B_BOC),
+            rod_worth_dk_k=0.0,
+        )
+    (tmp_path / "manifest.json").write_text(
+        json.dumps(
+            {
+                "fingerprint": "a4da3b54f3ccfb2a",  # pre-A2 fingerprint from audit
+                "scenarios": list(SCENARIOS.keys()),
+            },
+            indent=2,
+        )
     )
-    manifest = json.loads(manifest_path.read_text())
-    assert manifest["fingerprint"] != _fingerprint()
-    assert not _disk_cache_valid()
+    assert cs._fingerprint() != "a4da3b54f3ccfb2a"
+    assert not cs._disk_cache_valid()
 
-    entry = _run_scenario_ode("sbo")
-    assert float(entry.sol.y[7, -1]) == pytest.approx(513.50, abs=0.05)
-    assert float(entry.sol.y[8, -1]) == pytest.approx(509.05, abs=0.05)
-    assert not entry.from_cache
+    # Stale artifact remains on disk but must not be treated as a cache hit.
+    stale = np.load(tmp_path / "sbo.npz")
+    assert float(stale["y"][7, -1]) == pytest.approx(544.65, abs=0.05)
+
+    fresh = cs._run_scenario_ode("sbo")
+    assert float(fresh.sol.y[7, -1]) == pytest.approx(513.50, abs=0.05)
+    assert float(fresh.sol.y[8, -1]) == pytest.approx(509.05, abs=0.05)
+    assert not fresh.from_cache

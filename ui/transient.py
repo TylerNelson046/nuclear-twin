@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import datetime
+import logging
 import math
+import re
 import time
 from typing import Any
 
 import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
+
+_LOG = logging.getLogger(__name__)
 from config import (
     ACTIVE_FUEL_HEIGHT_M,
     ALPHA_DOPPLER,
@@ -401,6 +405,37 @@ def _scenario_label(sc: Scenario) -> str:
     return sc.name.replace("_", " ").title()
 
 
+def _user_safe_error(exc: BaseException) -> str:
+    """
+    Short, non-sensitive error text for the page (repair-a / A5).
+
+    Strips absolute paths and File/line frames; full exception stays in logs.
+    """
+    raw = str(exc).strip() or exc.__class__.__name__
+    cleaned = re.sub(
+        r"(?:/Users|/home|/var/folders|[A-Za-z]:\\\\)[^\s\"']+",
+        "<path>",
+        raw,
+    )
+    cleaned = re.sub(r'File "[^"]+", line \d+', 'File "<app>"', cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if len(cleaned) > 180:
+        cleaned = cleaned[:180] + "…"
+    return cleaned
+
+
+def _clear_derived_transient_solution(*, reason: str) -> None:
+    """Drop stored ODE results so a failed/stale solve cannot look current."""
+    for k in (
+        "last_transient_sol",
+        "last_transient_meta",
+        "last_transient_ode_fp",
+        "last_transient_inputs",
+    ):
+        st.session_state.pop(k, None)
+    st.session_state["pwr_solve_failed"] = reason
+
+
 def _active_scenario() -> Scenario | None:
     """Return the active safety scenario from session state, if any."""
     legacy = st.session_state.pop("active_scenario", None)
@@ -787,15 +822,31 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             }
             _set_active_scenario(_pending)
             st.session_state["pending_scenario"] = None
+            st.session_state.pop("pwr_solve_failed", None)
             _cache_note = " (cached)" if _sc_entry.from_cache else ""
             st.success(
                 f"Scenario '{_scenario_label(_sc)}' loaded in {_sc_elapsed_ms:.0f} ms{_cache_note} "
                 f"({_sc.duration_s:.0f} s simulation window) — KPIs show the transient end-state, "
                 f"not the operating setpoint."
             )
-        except Exception as _sc_exc:
-            st.error(f"Scenario load failed: {_sc_exc}")
+        except (RuntimeError, ValueError, OSError, KeyError) as _sc_exc:
+            _LOG.exception("Scenario load failed")
+            st.error(
+                "Scenario load failed — previous results cleared. "
+                f"({_user_safe_error(_sc_exc)})"
+            )
             st.session_state["pending_scenario"] = None
+            _set_active_scenario(None)
+            _clear_derived_transient_solution(reason="scenario_load_failed")
+        except Exception as _sc_exc:  # unexpected — still sanitize + clear
+            _LOG.exception("Scenario load failed (unexpected)")
+            st.error(
+                "Scenario load failed — previous results cleared. "
+                f"({_user_safe_error(_sc_exc)})"
+            )
+            st.session_state["pending_scenario"] = None
+            _set_active_scenario(None)
+            _clear_derived_transient_solution(reason="scenario_load_failed")
 
     # Phase 5.10 rule: after a scenario load, any slider change clears the scenario
     # so KPI tiles + ledger always share ONE state (never scenario temps with
@@ -809,6 +860,12 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
                 "Scenario cleared — operating point follows the sidebar sliders."
             )
 
+    if st.session_state.get("pwr_solve_failed") and _active_scenario() is None:
+        st.warning(
+            "Operating snapshot unavailable after a failed solve — "
+            "adjust inputs or Restore default sliders, then retry."
+        )
+
     # Prefer end-of-scenario ODE state when a scenario is active; otherwise
     # the ODE-equilibrium snapshot at commanded sliders.
     _meta_ts = st.session_state.get("last_transient_meta")
@@ -817,6 +874,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         _sol_ts is not None
         and _meta_ts is not None
         and _active_scenario() is not None
+        and not _meta_ts.get("solve_failed")
     )
 
     try:
@@ -862,13 +920,27 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
                 power_frac, crit_power_frac,
             )
             flow_frac_kpi = flow_frac
-    except Exception as _snap_exc:
-        # R1.1: never let a raw traceback (with local paths) reach the page.
+    except (RuntimeError, ValueError, ZeroDivisionError, OSError) as _snap_exc:
+        # R1.1 / repair-a A5: never let a raw traceback (with local paths) reach the page.
+        _LOG.exception("Operating snapshot failed")
         st.error(
-            f"Could not compute the operating snapshot: {_snap_exc}. "
-            f"Check power, flow, and boron; try Restore default sliders."
+            "Could not compute the operating snapshot "
+            f"({_user_safe_error(_snap_exc)}). "
+            "Check power, flow, and boron; try Restore default sliders."
         )
+        _clear_derived_transient_solution(reason="snapshot_failed")
         return
+    except Exception as _snap_exc:
+        _LOG.exception("Operating snapshot failed (unexpected)")
+        st.error(
+            "Could not compute the operating snapshot "
+            f"({_user_safe_error(_snap_exc)}). "
+            "Check power, flow, and boron; try Restore default sliders."
+        )
+        _clear_derived_transient_solution(reason="snapshot_failed")
+        return
+
+    st.session_state.pop("pwr_solve_failed", None)
 
     q_linear_kW_m = operating_power_frac * _Q_LINEAR_RATED_KW_M
     T_clad = clad_outer_surface_temp(q_linear_kW_m, T_outlet).value
@@ -1240,9 +1312,21 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
                         flow_frac=flow_frac,
                         inputs=inputs,
                     )
+            except (RuntimeError, ValueError, ZeroDivisionError, OSError) as _exc:
+                # R1.1 / repair-a A5: never raw traceback / local paths.
+                _LOG.exception("Transient integration failed")
+                st.error(
+                    "Integration failed — previous trajectory cleared. "
+                    f"({_user_safe_error(_exc)})"
+                )
+                _clear_derived_transient_solution(reason="integration_failed")
             except Exception as _exc:
-                # R1.1: catch ZeroDivisionError / ODE failures — never raw traceback.
-                st.error(f"Integration failed: {_exc}")
+                _LOG.exception("Transient integration failed (unexpected)")
+                st.error(
+                    "Integration failed — previous trajectory cleared. "
+                    f"({_user_safe_error(_exc)})"
+                )
+                _clear_derived_transient_solution(reason="integration_failed")
 
     # ─────────────────────────────────────────────────────────────────────────
     # SECTION 5 — Hero time-series (full width) + drawers for secondary charts

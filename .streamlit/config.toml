@@ -7,3 +7,8 @@ textColor = "#e8eef4"
 
 [server]
 headless = true
+
+# repair-a / A5: do not render raw tracebacks or local paths to end users.
+# Developer logs still capture full exceptions server-side.
+[client]
+showErrorDetails = false

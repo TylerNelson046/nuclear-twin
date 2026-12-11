@@ -112,12 +112,22 @@ def _efficiency_pct_slider(
 
 
 def _clear_pwr_transient_overlay() -> None:
-    """Drop PWR scenario overlay keys so they cannot leak onto other family pages."""
+    """
+    Drop all derived PWR scenario / transient state on family switch (repair-a / A5).
+
+    Clearing only active_scenario_key left last_transient_sol in place, so
+    SBO → MSR → PWR could replot a 3600 s scenario under \"Operating snapshot\".
+    """
     for k in (
         "active_scenario_key",
+        "active_scenario",
         "pending_scenario",
         "scenario_end_state",
         "scenario_cache_active",
+        "last_transient_ode_fp",
+        "last_transient_sol",
+        "last_transient_meta",
+        "last_transient_inputs",
     ):
         st.session_state.pop(k, None)
 
@@ -437,25 +447,35 @@ def render_tokamak_section() -> None:
 
 def route_active_reactor(active_reactor: str) -> None:
     """Dispatch the main pane for the selected reactor (or Compare / Helion)."""
-    # R5: PWR scenario overlays + Theoretical Limits live only on the PWR path —
-    # clear them when leaving so they cannot flash onto MSR/Tokamak/Helion.
+    # R5 / repair-a A5: PWR scenario + derived ODE state live only on the PWR path.
     if active_reactor != REACTOR_PWR:
         _clear_pwr_transient_overlay()
 
-    if active_reactor == REACTOR_COMPARE:
-        st.title("Four Reactors, Side by Side")
-        render_reactor_comparison()
-    elif active_reactor == REACTOR_HELION:
-        st.title("Helion Field-Reversed Configuration")
-        render_helion_panel(include_sidebar=True)
-    elif active_reactor == REACTOR_MSR:
-        render_msr_section()
-    elif active_reactor == REACTOR_TOKAMAK:
-        render_tokamak_section()
+    prev = st.session_state.get("_routed_reactor")
+    switching = prev is not None and prev != active_reactor
+    st.session_state["_routed_reactor"] = active_reactor
+
+    def _dispatch() -> None:
+        if active_reactor == REACTOR_COMPARE:
+            st.title("Four Reactors, Side by Side")
+            render_reactor_comparison()
+        elif active_reactor == REACTOR_HELION:
+            st.title("Helion Field-Reversed Configuration")
+            render_helion_panel(include_sidebar=True)
+        elif active_reactor == REACTOR_MSR:
+            render_msr_section()
+        elif active_reactor == REACTOR_TOKAMAK:
+            render_tokamak_section()
+        else:
+            _ = REACTOR_PWR  # explicit family for readability
+            render_pwr_section()
+
+    # Placeholder while a different family mounts (does not claim to fix greyed-DOM).
+    if switching:
+        with st.spinner(f"Loading {active_reactor} twin…"):
+            _dispatch()
     else:
-        # Default / PWR
-        _ = REACTOR_PWR  # explicit family for readability
-        render_pwr_section()
+        _dispatch()
 
 
 def ensure_session_defaults() -> None:
