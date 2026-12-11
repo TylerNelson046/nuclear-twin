@@ -174,7 +174,7 @@ _KPI_EQUATION_BY_KEY: dict[str, str] = {
     "x_s": "[H-2] r_s / r_w",
     "ρ_i": "[H-11] thermal deuteron gyroradius",
     "τ_E": "[H-11] confinement time",
-    "P_fus": "[H-13] fusion power density",
+    "P_fus": "[H-13] fusion power density [W/m³]",
     "P_brem": "[H-10] bremsstrahlung",
     "P_trans": "[H-11] transport losses",
     "P_ei": "[H-9] equipartition",

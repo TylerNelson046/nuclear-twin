@@ -25,7 +25,7 @@ import config as cfg
 def test_keff_card_shows_absolute_k_not_delta() -> None:
     card = make_keff_card(1.0023, status_override=StatusLevel.WARNING)
     html = _build_card_html(card)
-    assert "1.002" in html
+    assert "1.00230" in html
     assert "Δk" not in html
     assert "trip" in html.lower()
     assert f"{float(K_EFF_TRIP):.3f}" in html

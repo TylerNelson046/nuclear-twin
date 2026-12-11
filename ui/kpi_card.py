@@ -614,6 +614,10 @@ def _format_display_value(card: KPICard) -> str:
     if card.value_override is not None:
         return card.value_override
 
+    # B5 — k-effective keeps five decimals (absolute k, not Δk).
+    if card.label.startswith("k-effective"):
+        return f"{card.value:.5f}"
+
     return _smart_format(card.value)
 
 

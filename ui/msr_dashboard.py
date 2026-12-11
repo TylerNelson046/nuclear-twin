@@ -218,10 +218,13 @@ def _circulating_fuel_cards(run: _MsrTransientRun, *, compare: bool) -> list[KPI
                 direction="higher_is_safer",
                 description=(
                     "Xe-135 reactivity at the transient end-state [M-9] — moves with the "
-                    "off-gas xenon-removal toggle (strip on → less poison)"
+                    "off-gas xenon-removal toggle (strip on → less poison); "
+                    "−2000/−3000 pcm are illustrative project bands"
                 ),
                 display_min=-3500.0,
                 display_max=0.0,
+                kind=CardKind.PERFORMANCE,
+                limit_display_label="project envelope",
             )
         )
     return cards
