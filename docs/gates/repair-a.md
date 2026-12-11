@@ -3,14 +3,15 @@
 **Starting commit:** `51e0836ded5016c1781a20bfed7ef6bf5a8038cb` (`phase-r6` on `production`)  
 **Pre-A.6 ending commit (first independent audit):** `66aee16`  
 **A.6 ending commit:** `5c28ed8`  
-**A.6.5 ending commit:** _(HEAD after A.6.5 gate pin)_  
+**A.6.5 ending commit:** `87034d8` (code/docs); gate-pin may follow as HEAD  
 
 **Brief:** `RRepair.md` Phase A (+ A.6 / A.6.5)  
-**Status:** Independent audit = **Partial**. A.6.5 in progress / done at gate. **Do not tag `repair-a`.**
+**Status:** Independent audit = **Partial**. A.6.5 complete — awaiting Tyler. **Do not tag `repair-a`.**
 
 **Pre-A.6 LOC vs `51e0836`:** **+1,346 / −95** (11 files).  
 **Pre-A.6 suite:** 1,038 passed, 0 failed, 3 xfailed, **8,193 warnings**.  
-**Post-A.6 suite (`5c28ed8`):** 1,051 passed, 0 failed, 3 xfailed, 8,193 warnings.
+**Post-A.6 suite (`5c28ed8`):** 1,051 passed, 0 failed, 3 xfailed, 8,193 warnings.  
+**Post-A.6.5 suite:** **1,052 passed, 0 failed, 3 xfailed, 8,193 warnings** (+1 A.6.5 test).
 
 ---
 
@@ -24,7 +25,7 @@
 | A.6.5.1 | Failing test: `physics/constants.py` fingerprint | DONE |
 | A.6.5.2 | Hash `physics/constants.py`; import-graph statement | DONE |
 | A.6.5.3 | Appendix A verbatim; gate HEAD wording; browser QA unverified | DONE |
-| A.6.5 gate | Phase A tests + full suite; STOP | IN PROGRESS |
+| A.6.5 gate | Phase A tests + full suite; STOP | DONE — awaiting Tyler |
 
 ---
 
@@ -83,7 +84,7 @@ AST walk from `cache/scenarios.py` → `scenarios/library.py` → `solvers/short
 | Step | Commit | Message |
 |------|--------|---------|
 | A.6.5.1 | `353007a` | failing test for physics/constants fingerprint gap |
-| A.6.5.2 | _(this range)_ | hash physics/constants.py + Appendix A + gate |
+| A.6.5.2 | `87034d8` | hash physics/constants.py; Appendix A verbatim |
 
 ---
 
