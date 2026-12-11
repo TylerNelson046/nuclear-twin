@@ -1245,7 +1245,7 @@ def make_keff_card(
         description=(
             "Absolute k_eff; 1.000 = critical (Eq I.1.1c). "
             "Status uses Decision 3 bands via ρ = (k−1)/k. "
-            "Printed warn 1.002 is +200 pcm rounded (exact k≈1.002004)."
+            "Printed warn 1.002 is Decision 3 +200 pcm (3-decimal face)."
         ),
         help_key="k_effective",
         delta=delta,
