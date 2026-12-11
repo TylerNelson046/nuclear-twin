@@ -61,7 +61,7 @@ def test_pwr_page_shows_centerline_and_nameplate() -> None:
     at.run()
     assert not at.exception
     body = " ".join(getattr(m, "value", "") or "" for m in at.markdown)
-    assert "Fuel centerline · APPROXIMATION" in body
+    assert "Fuel centerline (approx)" in body or "Fuel centerline · APPROXIMATION" in body
     assert "nameplate" in body.lower()
     nameplate = float(P_RATED_ELEC) / 1e6
     assert f"{nameplate:.0f}" in body

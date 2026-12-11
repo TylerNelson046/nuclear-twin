@@ -169,7 +169,7 @@ def _shared_transient_kpi_cards(
 def _circulating_fuel_cards(run: _MsrTransientRun, *, compare: bool) -> list[KPICard]:
     """Delayed-neutron-in-core and lost-to-loop KPI cards — single source for both views."""
     tag = _CYCLE_META[run.fuel_cycle]["short"]
-    beta_label = f"Delayed neutrons · {tag}" if compare else "Delayed neutrons in core"
+    beta_label = f"Delayed n · {tag}" if compare else "Delayed n in core"
     circ_label = f"Loop loss · {tag}" if compare else "Loop loss"
     circ_desc = (
         "Delayed neutrons that decay in the external salt loop [M-4]" if compare

@@ -1221,7 +1221,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     if math.isfinite(T_centerline):
         _cl_card = make_fuel_temp_card(T_centerline)
         # Visible label carries APPROXIMATION (Ruling 5) — not tooltip-only.
-        _cl_card.label = "Fuel centerline · APPROXIMATION"
+        _cl_card.label = "Fuel centerline (approx)"
         _cl_card.description = (
             "Radial-profile extension of Eq I.1.4a "
             "(not an ODE state; pellet-average is the twin node)"

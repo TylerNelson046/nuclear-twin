@@ -231,7 +231,7 @@ def test_compact_kpi_grid_does_not_suppress_honesty_footers():
                 help_key="primary_pressure",
             ),
             K(
-                "Fuel centerline · APPROXIMATION",
+                "Fuel centerline (approx)",
                 650.0,
                 "°C",
                 limit=2800.0,

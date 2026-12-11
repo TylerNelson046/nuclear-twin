@@ -1192,8 +1192,9 @@ _CHART_INFO_CSS = """
     margin: 0;
     line-height: 1.45;
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     word-break: normal;
+    hyphens: none;
 }
 .nt-info-btn {
     display: inline-flex;
