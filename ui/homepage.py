@@ -362,26 +362,25 @@ def _open_reactor_twin(reactor: str) -> None:
 
 def _render_reactor_card(reactor_key: str, short_name: str) -> None:
     info = REACTORS[reactor_key]
-    # R5: do not repeat the title as the subtitle — show power + one-line desc only.
-    type_line = info["type"]
-    type_html = (
-        ""
-        if type_line.strip().lower() == short_name.strip().lower()
-        else f'<p class="home-reactor-meta">{type_line}</p>'
+    # Build from non-empty parts only — never interpolate a blank line into HTML
+    # (Streamlit markdown treats blank lines as block breaks and can render raw tags).
+    type_line = str(info.get("type") or "").strip()
+    parts = [
+        '<div class="home-reactor-card">',
+        "<div>",
+        f'<p class="home-reactor-name">{short_name}</p>',
+    ]
+    if type_line and type_line.lower() != short_name.strip().lower():
+        parts.append(f'<p class="home-reactor-meta">{type_line}</p>')
+    parts.extend(
+        [
+            f'<p class="home-reactor-meta">{info["power"]}</p>',
+            f'<p class="home-reactor-desc">{info["desc"]}</p>',
+            "</div>",
+            "</div>",
+        ]
     )
-    st.markdown(
-        f"""
-        <div class="home-reactor-card">
-            <div>
-                <p class="home-reactor-name">{short_name}</p>
-                {type_html}
-                <p class="home-reactor-meta">{info['power']}</p>
-                <p class="home-reactor-desc">{info['desc']}</p>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    st.markdown("\n".join(parts), unsafe_allow_html=True)
     st.button(
         f"Open {short_name} twin",
         key=f"home_open_{reactor_key}",

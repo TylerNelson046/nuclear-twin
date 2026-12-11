@@ -12,7 +12,7 @@
 |------|--------|--------|
 | A1 | Failing tests first; record exact old failures | DONE |
 | A2 | Physics-versioned scenario cache | DONE |
-| A3 | Homepage HTML | pending |
+| A3 | Homepage HTML | DONE |
 | A4 | Visible honesty footers | pending |
 | A5 | Switch state and error handling | pending |
 | Gate | Full suite + live checks; STOP | pending |
@@ -81,7 +81,7 @@ Result on old tree: **8 failed, 2 passed**.
 |------|--------|---------|
 | A1 | `5837d2c` | `repair-a step-a.1: failing tests + gate failure log` |
 | A2 | _(this commit)_ | `repair-a step-a.2: physics-versioned scenario cache fingerprint` |
-| A3 | pending | |
+| A3 | _(this commit)_ | `repair-a step-a.3: homepage card HTML without blank-line leak` |
 | A4 | pending | |
 | A5 | pending | |
 

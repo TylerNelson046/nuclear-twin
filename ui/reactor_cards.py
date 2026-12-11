@@ -19,7 +19,7 @@ REACTORS = {
     },
     "MSR": {
         "name": "Molten Salt",
-        "type": "MSRE-anchored Molten-Salt Reactor",
+        "type": "MSRE-anchored circulating-fuel core",
         "power": "8 MWth (circulating fuel)",
         "desc": "Circulating-fuel kinetics, off-gas Xe, online refueling, thorium option.",
     },
