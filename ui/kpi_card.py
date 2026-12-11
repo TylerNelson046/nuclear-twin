@@ -270,6 +270,12 @@ _KPI_CSS = """
 .kl-grid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .kl-grid-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 
+/* B.6.5 — at ~1271px, 4–6 columns are too narrow for titles/badges; prefer 3. */
+@media (max-width: 1360px) {
+    .kl-grid-4, .kl-grid-5, .kl-grid-6 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
 @media (max-width: 900px) {
     .kl-grid-3, .kl-grid-4, .kl-grid-5, .kl-grid-6 {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -352,8 +358,10 @@ _KPI_CSS = """
     white-space:    normal;
     overflow:       visible;
     text-overflow:  clip;
-    overflow-wrap:  anywhere;
-    word-break:     break-word;
+    /* B.6.5 — wrap at word boundaries only; overflow-wrap:anywhere hyphenates mid-word. */
+    overflow-wrap:  break-word;
+    word-break:     normal;
+    hyphens:        none;
     min-width:      0;
     flex:           1 1 auto;
     display:        inline-flex;
@@ -369,12 +377,13 @@ _KPI_CSS = """
     letter-spacing: 0.07em;
     padding:        1px 5px;
     border-radius:  3px;
-    /* B.6 — allow wrap so ABOVE NAMEPLATE · 110% does not collide with title at 1271px */
+    /* B.6.5 — wrap badge text at spaces; no mid-word hyphenation at 1271px */
     white-space:    normal;
     text-align:     right;
-    max-width:      46%;
-    overflow-wrap:  anywhere;
-    word-break:     break-word;
+    max-width:      48%;
+    overflow-wrap:  break-word;
+    word-break:     normal;
+    hyphens:        none;
     flex-shrink:    0;
     line-height:    1.2;
 }
@@ -393,11 +402,12 @@ _KPI_CSS = """
     color:       #7a8fa6;
     letter-spacing: 0.04em;
     margin-top:  -0.05rem;
-    /* B.6 — wrap dual thresholds / ABOVE NAMEPLATE · N% at ~1271px; do not clip. */
+    /* B.6.5 — wrap dual thresholds at spaces; do not clip; no mid-word hyphenation. */
     white-space: normal;
     overflow:    visible;
-    overflow-wrap: anywhere;
-    word-break:  break-word;
+    overflow-wrap: break-word;
+    word-break:  normal;
+    hyphens:     none;
     line-height: 1.25;
     max-width:   100%;
 }
@@ -825,8 +835,10 @@ def _build_card_html(card: KPICard) -> str:
         trip_v = float(card.limit) if card.limit_display is None else float(card.limit)
         # Prefer explicit dual readout when warn ≠ trip role.
         def _fmt_thr(v: float) -> str:
+            # Near-unity (k_eff): always 3 decimals so pcm→k float noise
+            # (1.002004008… from +200 pcm) never prints as 1.002004.
             if 0.5 <= abs(v) < 2.0:
-                return f"{v:.3f}".rstrip("0").rstrip(".") if abs(v - round(v, 2)) > 1e-9 else f"{v:.2f}"
+                return f"{round(float(v), 3):.3f}"
             if abs(v) >= 100.0:
                 return f"{v:.0f}"
             if abs(v) >= 10.0:
@@ -1227,11 +1239,13 @@ def make_keff_card(
         value=k_eff,
         unit="",
         limit=float(K_EFF_TRIP),
-        warning_threshold=1.002,  # ~+200 pcm
+        # Decision 3 +200 pcm ↔ k = 1/(1−0.002) ≈ 1.002004…; face prints 1.002.
+        warning_threshold=1.002,
         direction="lower_is_safer",
         description=(
             "Absolute k_eff; 1.000 = critical (Eq I.1.1c). "
-            "Status uses Decision 3 bands via ρ = (k−1)/k."
+            "Status uses Decision 3 bands via ρ = (k−1)/k. "
+            "Printed warn 1.002 is +200 pcm rounded (exact k≈1.002004)."
         ),
         help_key="k_effective",
         delta=delta,

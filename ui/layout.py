@@ -96,8 +96,8 @@ def _pwr_limit_groups() -> list[tuple[str, list[tuple[str, str]]]]:
         (
             "Safety & CHF",
             [
-                ("DNBR Limit", f"{DNBR_LIMIT:.2f}"),
-                ("k_eff Trip Setpoint", f"{K_EFF_TRIP:.3f}"),
+                ("DNBR Limit", f"{DNBR_LIMIT:.2f} [-]"),
+                ("k_eff Trip Setpoint", f"{K_EFF_TRIP:.3f} [-]"),
                 ("Shutdown Margin Minimum", f"{SHUTDOWN_MARGIN_MIN_PCM:.0f} pcm"),
             ],
         ),
@@ -173,7 +173,7 @@ def _helion_limit_groups() -> list[tuple[str, list[tuple[str, str]]]]:
             [
                 ("Design burn temperature", f"{HELION_T_BURN_KEV:.0f} keV"),
                 ("Peak magnet field (β=1 limit)", f"{HELION_B_MAX_T:.0f} T"),
-                ("Initial Z_eff (50/50 D–He³)", f"{HELION_Z_EFF_0:.2f}"),
+                ("Initial Z_eff (50/50 D–He³)", f"{HELION_Z_EFF_0:.2f} [-]"),
             ],
         ),
         (
