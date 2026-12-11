@@ -438,11 +438,21 @@ Do not bury partials. Do not call a phase complete because the code was written.
 
 ## Appendix A — Exact audit residual checklist
 
-**Sync status (A.6 step 3):** The updated campaign brief attachment that contains the
-canonical Appendix A checklist was **not present** in the workspace, Downloads,
-Cursor history, or agent store at A.6 start (only the prior `RRepair.md` without
-Appendix A). Per working rule 12, Appendix A is **not invented** here.
+These items are part of the repair scope, not optional polish. Assign each item to the phase named below, record it in that phase's gate file, and clear it with a failing-before/passing-after test or live check. An item may be waived only by Tyler explicitly; Cursor may not silently drop it.
 
-Until Tyler re-attaches / pastes the exact Appendix A text, treat the A.6 numbered
-residuals under **Phase A → A.6** as the actionable residual set from the
-independent Phase A audit (Partial).
+- **Phase B/C — PWR commanded-versus-operating mixed state:** P50 snapshot reactivity about +1,224 pcm while operating at 50%; rods at 50% retaining full-power temperatures while operating power is 0; boron-zero critical-search cap. Cards, temperatures, reactivity, and operating power must describe one state or the state must be labelled invalid/mixed with the reason.
+- **Phase C — Efficiency correction:** diagnose the outlet-temperature correction sign, anchor, and lack of upper clamp. Present the mechanism and approved diff before changing it; add tests at cold, design, saturation, and above-Carnot states.
+- **Phase D — Samarium provenance:** remove duplicate literals, replace the generic IAEA claim with an exact source or project label, and reconcile SPEC −1150 pcm versus model −937.19 pcm where that basis appears.
+- **Phase E — MSR Δβ:** Compare must show each cycle's Δβ_circ line or state why it is omitted; fix the double-plus annotation; label circulation bias as a calibrated criticality plug; correct the stale `msr_short` ρ_net(0)=0 docstring.
+- **Phase E — Helion residual test:** the former XPASS ledger test must not pass a 100% residual under a 105% tolerance. Replace it with a meaningful reconciliation test or remove the closing claim.
+- **Phase E/F — Chart residuals:** rod-worth left margin, Compare auxiliary-heating MW label, Tokamak legend/annotation overlap, MSR legend/axis overlap, SPARC ticks, and chart auto-fit choices must be live-checked and recorded.
+- **Phase F — Equations dead surfaces:** mark [M-22*] entries “documented model, not exposed in UI” or cut them; remove stale “tab” wording.
+- **Phase F — Coverage losses:** restore tests for live `P_avg_net_W`, mirror-seam, waterfall reconciliation, shutdown margin, and temperature defect invariants. If a capability was intentionally deleted, record that deletion and its consequence in the gate file and docs.
+- **Phase F — Diagnostic D5:** remove config reload on every rerun unless a measured need is documented; delete stale plant-year/load-following constants with no callers.
+- **Phase F — Diagnostic D6:** fix stale comments, unused imports, deleted-module references in current docs/config, stale package entries, and dead info-blurb keys.
+- **Phase F — Diagnostic D7:** scope/filter the 8,089 Bosch–Hale warnings so new warnings remain visible; do not globally suppress warnings.
+- **Phase F — Diagnostic D8:** reconcile requirements Python header with `>=3.10`, remove unused Numba if still unimported, and justify or remove h5py's remaining use.
+- **Phase F — Session reset:** provide a reachable full-session reset or record Tyler's explicit waiver. PWR Restore alone does not clear other-family state.
+- **Phase F — Xfails:** make remaining xfails strict where the expected failure is deterministic, or explain why each cannot be strict.
+
+Feature gaps are not repair errors: new MSR scenarios, Phase 8 live operation, and Phase 9 Helion 1D remain out of scope unless Tyler separately approves them.

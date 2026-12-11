@@ -29,6 +29,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 _FINGERPRINT_SOURCE_FILES: tuple[Path, ...] = (
     _REPO_ROOT / "config.py",
     _REPO_ROOT / "cache" / "scenarios.py",
+    _REPO_ROOT / "physics" / "constants.py",
     _REPO_ROOT / "physics" / "thermal_hydraulics.py",
     _REPO_ROOT / "models" / "pwr" / "kinetics.py",
     _REPO_ROOT / "models" / "pwr" / "xenon.py",

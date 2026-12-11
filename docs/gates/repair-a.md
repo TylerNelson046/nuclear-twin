@@ -1,15 +1,16 @@
 # Gate: repair-a (Phase A — Cache, visible regressions, state integrity)
 
 **Starting commit:** `51e0836ded5016c1781a20bfed7ef6bf5a8038cb` (`phase-r6` on `production`)  
-**Pre-A.6 ending commit (independent audit):** `66aee16`  
-**A.6 ending commit:** `eb5c55f`  
+**Pre-A.6 ending commit (first independent audit):** `66aee16`  
+**A.6 ending commit:** `5c28ed8`  
+**A.6.5 ending commit:** _(HEAD after A.6.5 gate pin)_  
 
-**Brief:** `RRepair.md` Phase A (+ A.6)  
-**Status:** Independent audit = **Partial**. A.6 code residuals done — awaiting Tyler. **Do not tag `repair-a`.**
+**Brief:** `RRepair.md` Phase A (+ A.6 / A.6.5)  
+**Status:** Independent audit = **Partial**. A.6.5 in progress / done at gate. **Do not tag `repair-a`.**
 
-**Pre-A.6 LOC vs `51e0836`:** **+1,346 / −95** (11 files) — corrected (earlier gate text wrongly said +1,286).  
+**Pre-A.6 LOC vs `51e0836`:** **+1,346 / −95** (11 files).  
 **Pre-A.6 suite:** 1,038 passed, 0 failed, 3 xfailed, **8,193 warnings**.  
-**Post-A.6 suite:** **1,051 passed, 0 failed, 3 xfailed, 8,193 warnings** (+13 A.6 tests; warning count unchanged).
+**Post-A.6 suite (`5c28ed8`):** 1,051 passed, 0 failed, 3 xfailed, 8,193 warnings.
 
 ---
 
@@ -17,124 +18,94 @@
 
 | Step | Intent | Status |
 |------|--------|--------|
-| A1 | Failing tests first; record exact old failures | DONE |
-| A2 | Physics-versioned scenario cache | DONE |
-| A3 | Homepage HTML | DONE |
-| A4 | Visible honesty footers | DONE |
-| A5 | Switch state and error handling | DONE |
-| Gate | Full suite + live checks | DONE — audit Partial |
-| A.6.1 | Failing tests for audit residuals | DONE |
-| A.6.2 | Complete fingerprint (CP_FUEL, BETA_GROUPS, sources) | DONE |
-| A.6.3 | Generic solve-failure message; switch/centerline | DONE |
-| A.6.4 | Docs / RRepair sync | DONE (Appendix A blocked — see below) |
-| A.6 gate | Suite + STOP | DONE — awaiting Tyler |
+| A1–A5 + A gate | See prior sections | DONE — audit Partial |
+| A.6.1–A.6.4 | Audit residuals | DONE |
+| A.6 gate | Suite + STOP | DONE at `5c28ed8` |
+| A.6.5.1 | Failing test: `physics/constants.py` fingerprint | DONE |
+| A.6.5.2 | Hash `physics/constants.py`; import-graph statement | DONE |
+| A.6.5.3 | Appendix A verbatim; gate HEAD wording; browser QA unverified | DONE |
+| A.6.5 gate | Phase A tests + full suite; STOP | IN PROGRESS |
 
 ---
 
-## A1 — Exact old failures (against `51e0836`)
+## A1 evidence (retained)
 
-See prior sections historically recorded. Summary: 8 failed / 2 passed on old tree for fingerprint decay gap, homepage blank lines + MSR subtitle, compact footers, SBO→MSR→PWR leak, forced-failure path leak. Stale SBO disk **544.6488 / 539.3829 °C** vs fresh **513.5037 / 509.0549 °C**; pre-A2 fingerprint `a4da3b54f3ccfb2a`.
-
----
-
-## A2–A5 (summary)
-
-- Fingerprint gained decay coeffs / formula version / solver / scenario defs / partial source hash (incomplete per audit — closed in A.6).
-- Homepage cards built from non-empty parts; MSR subtitle de-duplicated.
-- Compact KPIs keep honesty footers; pressurizer shows passive.
-- Family switch clears derived transient state; spinner on switch; `client.showErrorDetails = false`.
-- Path-regex sanitization was interim (A5) — **replaced in A.6** by generic message.
+On-disk audit SBO end-state at `51e0836`: **Tf = 544.6488 °C**, **Tc = 539.3829 °C** (≈544.65 / 539.38). Fresh HEAD ODE: **Tf = 513.5037 °C**, **Tc = 509.0549 °C** (≈513.50 / 509.05). Pre-A2 fingerprint `a4da3b54f3ccfb2a`.
 
 ---
 
-## A.6 — Independent audit residuals
+## A.6.5 — `physics/constants.py` fingerprint + Appendix A
 
-### A.6.1 failing tests (exact old failures on `66aee16` / pre-fix)
+### Failing-before (exact)
 
-| Test | Exact failure |
-|------|----------------|
-| `test_a6_cp_fuel_change_changes_scenario_fingerprint` | `AssertionError: scenario fingerprint ignored CP_FUEL change` |
-| `test_a6_beta_groups_change_changes_scenario_fingerprint` | `AssertionError: scenario fingerprint ignored BETA_GROUPS change` |
-| `test_a6_fingerprint_sources_include_config_cache_and_pwr_models` | `missing: ['config.py', 'kinetics.py', 'rods.py', 'samarium.py', 'scenarios.py', 'xenon.py']` |
-| `test_a6_kinetics_source_bytes_change_invalidates_fingerprint` | `AssertionError: kinetics.py not in _FINGERPRINT_SOURCE_FILES` |
-| `test_a6_user_facing_solve_error_is_generic_for_path_variants[...]` | `ImportError: cannot import name 'USER_SAFE_SOLVE_FAILURE'` (path-regex still returned exception text) |
-| `test_a6_live_forced_failure_shows_only_generic_message` | same ImportError / non-generic error copy |
-| `test_a6_family_switch_clears_pwr_solve_failed` | `pwr_solve_failed` not cleared by `_clear_pwr_transient_overlay` |
-| `test_a6_centerline_has_no_bare_silent_exception` | bare `except Exception: T_centerline = nan` still present |
+| Test | Failure on `5c28ed8` / pre-fix |
+|------|--------------------------------|
+| `test_a65_physics_constants_fuel_temp_ref_bytes_invalidate_fingerprint` | `AssertionError: physics/constants.py not in _FINGERPRINT_SOURCE_FILES` |
+| `test_a6_fingerprint_sources_include_config_cache_and_pwr_models` | `fingerprint source list missing: ['constants.py']` |
 
-### A.6.2 fingerprint completeness
+### Fix
 
-`_FINGERPRINT_SOURCE_FILES` now includes: `config.py`, `cache/scenarios.py`, `physics/thermal_hydraulics.py`, `models/pwr/{kinetics,xenon,samarium,rods,thermal}.py`, `solvers/short_scale.py`, `scenarios/library.py`.
+- Added `physics/constants.py` to `_FINGERPRINT_SOURCE_FILES`.
+- Bumped `SCENARIO_PHYSICS_VERSION` to `"repair-a.6.5"`.
+- Appendix A in `RRepair.md` replaced with Tyler's exact checklist (verbatim).
 
-Payload also includes `CP_FUEL`, `CP_COOLANT`, `M_FUEL`, `M_COOLANT`, `R_FC`, `BETA_GROUPS`, `LAMBDA_GROUPS`.
+### Scenario import-graph trace (A.6.5)
 
-`SCENARIO_PHYSICS_VERSION = "repair-a.6"`.  
-`DECAY_HEAT_FORMULA_VERSION = "finite-irradiation-3term-r2.1"` — **project formula-id only; no ANS provenance claim.**
+AST walk from `cache/scenarios.py` → `scenarios/library.py` → `solvers/short_scale.py` → PWR models / config / physics. **Local modules that can change a scenario ODE solution:**
 
-### A.6.3 generic errors
+| Module | Role | Fingerprinted? |
+|--------|------|----------------|
+| `cache/scenarios.py` | cache + fingerprint + ODE launch | yes |
+| `config.py` | constants vault / re-exports | yes |
+| `physics/constants.py` | design baseline incl. `fuel_temp_ref_C` → `T_FUEL_REF` | **yes (A.6.5)** |
+| `physics/thermal_hydraulics.py` | decay-heat correlation used by scenarios | yes |
+| `models/pwr/kinetics.py` | point kinetics + feedbacks | yes |
+| `models/pwr/xenon.py` | Xe/I Bateman | yes |
+| `models/pwr/samarium.py` | Sm/Pm Bateman | yes |
+| `models/pwr/rods.py` | rod worth (scenario drivers / short-scale) | yes |
+| `models/pwr/thermal.py` | fuel/coolant ODEs + decay_heat wrapper | yes |
+| `solvers/short_scale.py` | Radau assembly / steady state | yes |
+| `scenarios/library.py` | scenario defs + drivers | yes |
 
-`USER_SAFE_SOLVE_FAILURE = "Solve failed. Details are available in the application logs."`  
-`_user_safe_error(exc)` returns that constant; callers `_LOG.exception` the real error.
+**Other local modules on the import graph that cannot change a scenario solution** (package docstrings / re-exports only — not hashed):
 
-### A.6.4 switch + centerline
+- `models/pwr/__init__.py` — comment-only package marker
+- `physics/__init__.py` — re-exports `constants` only
 
-`_clear_pwr_transient_overlay` pops `pwr_solve_failed`.  
-Centerline uses `(RuntimeError, ValueError, ZeroDivisionError, TypeError)` + `_LOG.warning`.
+**Local modules intentionally not on the scenario ODE path** (UI / other families / unused by `run_pwr_short`): e.g. `models/pwr/efficiency.py`, `models/pwr/flux_shape.py`, MSR/Tokamak/Helion trees, `ui/*`. Changing them cannot alter a cached scenario solution; they are not hashed.
 
-### A.6.5 Appendix A sync
-
-**Blocked:** updated brief attachment with canonical Appendix A was not in the workspace. `RRepair.md` records A.6 residuals and an Appendix A placeholder that refuses to invent the checklist. Re-attach to complete.
-
----
-
-## Decisions Cursor made that this brief did not specify
-
-- Also fingerprint `LAMBDA_GROUPS`, `CP_COOLANT`, `M_FUEL`, `M_COOLANT`, `R_FC` (thermal/kinetics companions of CP_FUEL / BETA_GROUPS).
-- Kept `thermal_hydraulics.py` / `short_scale.py` / `library.py` in the source hash set from A2.
-- Generic message wording as quoted above.
-- Appendix A not fabricated.
+**Statement:** After A.6.5, every local module that can change a scenario ODE solution is in `_FINGERPRINT_SOURCE_FILES` (plus the payload constants). No other first-party module on the traced graph can change a scenario solution without being either hashed or a trivial `__init__` as listed above.
 
 ---
 
-## Commits
+## Commits (A.6.5)
 
 | Step | Commit | Message |
 |------|--------|---------|
-| A1 | `5837d2c` | failing tests + gate failure log |
-| A2 | `32d12ed` | physics-versioned scenario cache fingerprint |
-| A3 | `e1299f2` | homepage card HTML without blank-line leak |
-| A4 | `89e73a2` | keep honesty footers visible in compact KPIs |
-| A5 | `bbafce8` | clear switch state + sanitize solve errors |
-| A gate | `66aee16` | record Phase A suite counts and live-check values |
-| A.6.1 | `eaee078` | failing tests for A.6 audit residuals |
-| A.6.2 | `b1079a4` | complete scenario fingerprint sources and thermal/kinetics inputs |
-| A.6.3 | `118ffa1` | generic solve-failure copy; clear failed flag on switch |
-| A.6.4 | `eb5c55f` | RRepair A.6 + gate doc corrections |
+| A.6.5.1 | `353007a` | failing test for physics/constants fingerprint gap |
+| A.6.5.2 | _(this range)_ | hash physics/constants.py + Appendix A + gate |
 
 ---
 
-## Live-app checks (Phase A — still valid after A.6)
+## Live-app checks
 
-| Check | Result at A gate / reconfirmed intent |
+| Check | Status |
 |-------|--------|
-| Homepage | Four cards; 0 blank lines; MSR meta not title-duplicate |
-| PWR footers | Pressurizer passive visible in label/footer |
-| SBO fresh | **513.5037 / 509.0549 °C** (not 544.65 / 539.38) |
-| SBO→MSR→PWR | Derived state cleared; 300 s operating ODE |
-| Forced failure | Generic message only; no path/exception text |
+| AppTest homepage / PWR footers / SBO / switch / forced failure | Verified in Phase A / A.6 (AppTest) |
+| **Browser live QA** (native Streamlit in a real browser: homepage raw-tag rendering, footer readability, switch spinner/greyed-DOM) | **Unverified** — not run in this campaign |
 
 ---
 
-## Remaining defects / unverified
+## Remaining / unverified
 
-- **Appendix A exact checklist text** not synced (attachment missing).
+- Browser live QA (named above).
 - Greyed-DOM on switch not claimed fixed.
-- Phase B–F untouched.
+- Appendix A items assigned to Phases B–F (not started).
 - No `repair-a` tag; `main` not fast-forwarded.
 
 ---
 
 ## Clean pass?
 
-**Phase A + A.6 code residuals: yes for the scoped A.6 checklist items that could be verified.**  
-**Campaign tag `repair-a`: not a clean close** until Tyler supplies Appendix A (or explicitly waives) and approves. Independent audit remains **Partial** until that sign-off.
+**A.6.5 scoped items: yes** once suite is green.  
+**Tag `repair-a`: still not a clean close** until Tyler approves after this Partial audit cycle. Independent audit remains **Partial** until sign-off.
