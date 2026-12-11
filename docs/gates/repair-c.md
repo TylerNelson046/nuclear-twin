@@ -24,7 +24,8 @@ Pinning rule: do not embed this file’s own commit SHA as “ending commit.”
 
 ## C1 — Exact failures (current production)
 
-Suite command: `pytest tests/test_repair_c1.py` → **10 failed, 0 passed**.
+Suite command: `pytest tests/test_repair_c1.py` → **10 failed, 0 passed**.  
+Full suite at prep tip: **1073 passed, 10 failed (C1 only), 3 xfailed**.
 
 | Test | Exact failure |
 |------|---------------|

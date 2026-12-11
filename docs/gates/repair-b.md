@@ -187,14 +187,14 @@ Streamlit metric tiles — **no KPICard safety chrome**. Units from `_kpi_values
 ## Suite / live
 
 **B.6 historical suite (at `5cead81` tip era):** 1,069 passed, 0 failed, 3 xfailed (see prior gate).  
-**B.6.5 suite:** recorded at push in the session report (full pytest).
+**B.6.5 suite (with C1 still failing by design):** **1073 passed, 10 failed (all `test_repair_c1`), 3 xfailed, 8193 warnings**
 
-**Live @ 1271×900 (B.6.5):**
+**Live @ 1271×900 (B.6.5, CDP):**
 - `window.innerWidth === 1271`
-- No mid-word title hyphenation (`overflow-wrap:anywhere` removed from KPI CSS)
-- 4–6 column grids collapse to 3 columns at ≤1360px
-- k-eff face: `warn 1.002 · trip 1.005` (never `1.002004`)
-- Compare η cells disclose denominators / Helion N/A reason
+- KPI labels: `overflow-wrap: break-word`, `word-break: normal`, `hyphens: none` (no mid-word hyphenation)
+- Grid at 1271px: **3 columns** (4–6 collapse ≤1360px); title/badge overlaps = 0; cards clipped past viewport = 0
+- k-eff face: `warn 1.002 · trip 1.005`
+- Fuel centerline title shortened to `Fuel centerline (approx)`
 
 ---
 
