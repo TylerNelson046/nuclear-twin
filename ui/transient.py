@@ -5,7 +5,6 @@ from __future__ import annotations
 import datetime
 import logging
 import math
-import re
 import time
 from typing import Any
 
@@ -405,23 +404,21 @@ def _scenario_label(sc: Scenario) -> str:
     return sc.name.replace("_", " ").title()
 
 
+# Generic user-facing copy only — never interpolate exception/path text (A.6).
+USER_SAFE_SOLVE_FAILURE = (
+    "Solve failed. Details are available in the application logs."
+)
+
+
 def _user_safe_error(exc: BaseException) -> str:
     """
-    Short, non-sensitive error text for the page (repair-a / A5).
+    Return the fixed user-facing solve-failure message (repair-a / A.6).
 
-    Strips absolute paths and File/line frames; full exception stays in logs.
+    Exception text is intentionally discarded here; callers must log ``exc``
+    with ``_LOG.exception`` (or equivalent) for developers.
     """
-    raw = str(exc).strip() or exc.__class__.__name__
-    cleaned = re.sub(
-        r"(?:/Users|/home|/var/folders|[A-Za-z]:\\\\)[^\s\"']+",
-        "<path>",
-        raw,
-    )
-    cleaned = re.sub(r'File "[^"]+", line \d+', 'File "<app>"', cleaned)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
-    if len(cleaned) > 180:
-        cleaned = cleaned[:180] + "…"
-    return cleaned
+    _ = exc  # retained for call-site symmetry; never rendered
+    return USER_SAFE_SOLVE_FAILURE
 
 
 def _clear_derived_transient_solution(*, reason: str) -> None:
@@ -832,17 +829,15 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         except (RuntimeError, ValueError, OSError, KeyError) as _sc_exc:
             _LOG.exception("Scenario load failed")
             st.error(
-                "Scenario load failed — previous results cleared. "
-                f"({_user_safe_error(_sc_exc)})"
+                f"{_user_safe_error(_sc_exc)} Previous results were cleared."
             )
             st.session_state["pending_scenario"] = None
             _set_active_scenario(None)
             _clear_derived_transient_solution(reason="scenario_load_failed")
-        except Exception as _sc_exc:  # unexpected — still sanitize + clear
+        except Exception as _sc_exc:  # unexpected — still generic + clear
             _LOG.exception("Scenario load failed (unexpected)")
             st.error(
-                "Scenario load failed — previous results cleared. "
-                f"({_user_safe_error(_sc_exc)})"
+                f"{_user_safe_error(_sc_exc)} Previous results were cleared."
             )
             st.session_state["pending_scenario"] = None
             _set_active_scenario(None)
@@ -921,11 +916,10 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             )
             flow_frac_kpi = flow_frac
     except (RuntimeError, ValueError, ZeroDivisionError, OSError) as _snap_exc:
-        # R1.1 / repair-a A5: never let a raw traceback (with local paths) reach the page.
+        # R1.1 / repair-a A.6: generic user message only; details in logs.
         _LOG.exception("Operating snapshot failed")
         st.error(
-            "Could not compute the operating snapshot "
-            f"({_user_safe_error(_snap_exc)}). "
+            f"{_user_safe_error(_snap_exc)} "
             "Check power, flow, and boron; try Restore default sliders."
         )
         _clear_derived_transient_solution(reason="snapshot_failed")
@@ -933,8 +927,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     except Exception as _snap_exc:
         _LOG.exception("Operating snapshot failed (unexpected)")
         st.error(
-            "Could not compute the operating snapshot "
-            f"({_user_safe_error(_snap_exc)}). "
+            f"{_user_safe_error(_snap_exc)} "
             "Check power, flow, and boron; try Restore default sliders."
         )
         _clear_derived_transient_solution(reason="snapshot_failed")
@@ -978,7 +971,9 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             float(operating_power_frac) * float(P_RATED_TH),
             float(T_outlet),
         )
-    except Exception:
+    except (RuntimeError, ValueError, ZeroDivisionError, TypeError) as _cl_exc:
+        # A.6: no bare silent Exception — log and render N/A via non-finite guard.
+        _LOG.warning("Fuel centerline approximation unavailable: %s", _cl_exc)
         T_centerline = float("nan")
 
     if _use_sol_kpis:
@@ -1313,18 +1308,16 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
                         inputs=inputs,
                     )
             except (RuntimeError, ValueError, ZeroDivisionError, OSError) as _exc:
-                # R1.1 / repair-a A5: never raw traceback / local paths.
+                # R1.1 / repair-a A.6: generic user message; details in logs.
                 _LOG.exception("Transient integration failed")
                 st.error(
-                    "Integration failed — previous trajectory cleared. "
-                    f"({_user_safe_error(_exc)})"
+                    f"{_user_safe_error(_exc)} Previous trajectory was cleared."
                 )
                 _clear_derived_transient_solution(reason="integration_failed")
             except Exception as _exc:
                 _LOG.exception("Transient integration failed (unexpected)")
                 st.error(
-                    "Integration failed — previous trajectory cleared. "
-                    f"({_user_safe_error(_exc)})"
+                    f"{_user_safe_error(_exc)} Previous trajectory was cleared."
                 )
                 _clear_derived_transient_solution(reason="integration_failed")
 

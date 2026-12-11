@@ -128,6 +128,7 @@ def _clear_pwr_transient_overlay() -> None:
         "last_transient_sol",
         "last_transient_meta",
         "last_transient_inputs",
+        "pwr_solve_failed",
     ):
         st.session_state.pop(k, None)
 

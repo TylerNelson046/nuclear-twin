@@ -388,9 +388,12 @@ def test_failed_scenario_load_does_not_leave_previous_solution_looking_current()
     err_text = " ".join(getattr(e, "value", "") or "" for e in at.error)
     combined = body + "\n" + err_text
 
-    assert "Scenario load failed" in combined or "failed" in combined.lower()
+    from ui.transient import USER_SAFE_SOLVE_FAILURE
+
+    assert USER_SAFE_SOLVE_FAILURE in combined or "failed" in combined.lower()
     assert "/Users/kingkahuna" not in combined
     assert "secret_solver.py" not in combined
+    assert "scenario boom" not in combined
 
     active = _ss_get(at, "active_scenario_key")
     sol = _ss_get(at, "last_transient_sol")
