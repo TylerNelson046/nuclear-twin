@@ -1,8 +1,14 @@
 # Gate: repair-b (Phase B — Card contract and status semantics)
 
-**Starting commit:** `6bfafdc1bccf735b9cada83c8dd0eefa5754d867` (`repair-a` / `production`)  
-**Brief:** `RRepair.md` Phase B + Appendix A Phase B mixed-state labeling  
-**Status:** GATE READY — awaiting Tyler. **Do not tag `repair-b`. Do not fast-forward `main`.**
+**Starting commit (Phase B):** `6bfafdc` (`repair-a`)  
+**B gate attempt (audit Partial):** `d851d37`  
+**B.6 starting tip:** `d851d37`  
+**Ending commit (B.6):** _set on gate commit_  
+
+**Brief:** `RRepair.md` Phase B + Appendix A Phase B + **Phase B.6 audit residuals**  
+**Status:** B.6 complete — awaiting independent re-audit. **Do not tag `repair-b`. Do not FF `main`. Do not start Phase C.**
+
+**LOC delta B.6 vs `d851d37`:** +430 / −108 (7 files code/tests) + gate doc.
 
 ---
 
@@ -10,164 +16,145 @@
 
 | Step | Intent | Status |
 |------|--------|--------|
-| B1 | Failing tests first | DONE |
-| B2 | Card kinds safety/performance/informational | DONE |
-| B3 | Decisions 3–4 reactivity + electrical | DONE |
-| B4 | Threshold audit inventory | DONE (this file) |
-| B5 | Bases/formatting + Appendix A mixed-state labels | DONE |
-| B gate | Full suite + live checks; STOP | DONE — awaiting Tyler |
+| B1–B5 | Card contract (first pass) | DONE — audit **Partial** at `d851d37` |
+| B.6.1 | Failing rendered-HTML tests | DONE |
+| B.6.2 | Performance cards: no safety badge | DONE |
+| B.6.3 | Tokamak Gross/Net Electric informational | DONE |
+| B.6.4 | Doppler / MTC / Rod Worth contract | DONE |
+| B.6.5 | Complete every-card inventory | DONE (this file) |
+| B.6.6 | Reconcile TH DNBR status vs KPI | DONE |
+| B.6.7 | Mixed-state banner operating-snapshot only | DONE |
+| B.6.8 | 1271px badge/title/readout clipping | DONE |
+| B.6 gate | Suite + live @1271px + push; STOP | DONE — awaiting re-audit |
 
 ---
 
-## B1 — Failing-before (exact, against `6bfafdc`)
+## B.6 failing-before (exact, against `d851d37`)
 
-Suite command: `python -m pytest tests/test_repair_b.py -q --tb=line`
-
-| Test | Failure on Phase A (`6bfafdc`) |
-|------|--------------------------------|
-| `test_b1_msr_default_net_electric_must_not_trip_at_nameplate` | `AssertionError: MSR Net electric 3.52 MWe tripped against limit=3.52` (`StatusLevel.TRIP`) |
-| `test_b1_pwr_electrical_nameplate_must_not_use_safety_trip` | Missing `CardKind` / `make_electrical_power_card` |
-| `test_b1_deep_negative_reactivity_is_not_normal` | Missing Decision 3 API; `_criticality_status_from_rho(-23537)` → `NORMAL` |
-| `test_b1_hidden_status_threshold_must_match_printed_or_be_explained` | DNBR printed `SAFDL 1.30` while status trip stayed hidden at `1.0` |
-| `test_b1_boundary_equality_f_g_dnbr_q95_triple_ignition` | Triple/ignition used hidden floors → `WARNING` below target |
-| `test_b1_compare_pwr_eta_labels_rated_vs_operating_denominator` | η ÷ rated 3400 without “rated” label |
-| `test_b3_reactivity_boundaries_no_override` | No SUBCRITICAL/SHUTDOWN bands |
-| `test_b3_electrical_power_frac_and_eta_extremes` | MSR rated scaled with `power_frac` |
-| `test_b5_appendix_a_mixed_commanded_operating_labelled` | Missing `mixed_state_banner_text` |
-
-**Premise check:** all listed premises **reproduced** on Phase A code before fixes.
+| Test | Failure |
+|------|---------|
+| `test_b61_performance_card_html_has_no_safety_badge_even_at_200pct` | MSR Thermal @200% rendered `● NORMAL` |
+| `test_b62_tokamak_gross_net_electric_are_informational_not_trip` | Gross/Net were `PERFORMANCE`; terminated used TRIP |
+| `test_b63_pwr_doppler_mtc_rod_worth_contract_html` | Missing `pwr_coefficient_kpi_cards`; live cards printed `limit 0.00` |
+| `test_b65_thermal_hydraulics_dnbr_status_matches_kpi_bands` | TH warn@1.50 / LIMIT@1.30 ≠ KPI warn@1.30 / trip@1.0 |
+| `test_b66_mixed_state_banner_gated_to_operating_snapshot_only` | No `is_scenario_end_state` gate |
+| `test_b67_above_ref_badge_keeps_percent_and_1271_css` | Missing wrap CSS; above-ref lacked percent |
+| `test_b68_dnbr_na_is_informational_not_fake_warning` | Missing `make_dnbr_na_card` |
 
 ---
 
-## Passing-after (same tests)
+## B4 / B.6 — Every-card inventory (authoritative)
 
-All `tests/test_repair_b.py` tests pass on HEAD after B2–B5.
+**Badge column meaning (corrected):**  
+- **safety** → NORMAL/WARNING/TRIP/SUBCRITICAL/SHUTDOWN from thresholds  
+- **performance** → `% of target` / `ABOVE TARGET · N%` / `TERMINATED` / `UNREACHABLE` — **never** a safety badge  
+- **informational** → `% of ref` / `ABOVE NAMEPLATE · N%` / `INFO` / `N/A` / `TERMINATED` — **never** a safety badge  
 
-Key boundaries (Decision 3, no `status_override`):
-
-| ρ [pcm] | Status |
-|---------|--------|
-| > +497.5 | TRIP |
-| +200 < ρ ≤ +497.5 | WARNING |
-| −200 ≤ ρ ≤ +200 | NORMAL |
-| −1000 < ρ < −200 | SUBCRITICAL |
-| ≤ −1000 | SHUTDOWN |
-
-Electrical (Decision 4): informational — `% of ref` / `ABOVE NAMEPLATE`; never NORMAL/TRIP badge.
-
----
-
-## B4 — Threshold inventory (every visible card family)
-
-Legend: **kind** = safety / performance / informational; **badge** = whether a safety status badge remains.
+Direction inclusivity for safety: `lower_is_safer` uses `≥` warn/trip; `higher_is_safer` uses `≤` warn/trip.
 
 ### PWR Transient / snapshot
 
-| Card | Unit | Kind | Source / band | Warn / trip (or ref) | Badge |
-|------|------|------|---------------|----------------------|-------|
-| k-effective | — | safety | Decision 3 via ρ=(k−1)/k; trip `K_EFF_TRIP` | bands as Decision 3 | yes |
-| Net Reactivity | pcm | safety | Decision 3 project UI bands | +200 / +497.5; subcrit/shutdown floors | yes |
-| Electrical power | MWe | informational | nameplate `P_RATED_ELEC` (1060 MWe); rated 3400 MWth story | % of nameplate | **no** |
-| DNBR | — | safety | SAFDL `DNBR_LIMIT` 1.30 warn; DNB trip 1.0 (both printed) | ≤1.30 warn; ≤1.0 trip | yes |
-| Fuel centerline · APPROXIMATION | °C | safety | centerline limit config | 0.9× / limit | yes |
-| Fuel average temp | °C | performance | melt is **reference only** (not peak) | melt ref printed | no safety trip from melt-as-peak |
-| Coolant average temp | °C | performance | T_sat is **ref**; saturation belongs on outlet/hot channel | T_sat ref | no plant-sat trip on average |
-| Pressurizer pressure · passive | MPa | informational | rated 15.51 MPa; PORV/trip **not modelled** | % of rated | **no** |
-| Xenon worth | pcm | performance | project envelope `XENON_PEAK_POISON_PCM` | illustrative envelope | no invent trip |
+| Card | Unit | Kind | Direction | Warn | Trip / ref | Inclusivity | Source | Badge |
+|------|------|------|-----------|------|------------|-------------|--------|-------|
+| k-effective | — | safety | lower_is_safer | ~1.002 | `K_EFF_TRIP` (~1.005) | Decision 3 via ρ | Eq I.1.1c | safety |
+| Net Reactivity | pcm | safety | lower_is_safer | +200 | +497.5 | Decision 3 bands | Eq I.1.1c / project UI | safety |
+| Electrical power | MWe | informational | — | — | nameplate 1060 | % / ABOVE NAMEPLATE · N% | `P_RATED_ELEC` / 3400 MWth story | **no safety** |
+| DNBR | — | safety | higher_is_safer | SAFDL 1.30 | DNB 1.00 | ≤ inclusive | W-3 approx / `DNBR_LIMIT` | safety (both printed) |
+| DNBR N/A | — | informational | — | SAFDL printed | DNB printed | N/A face | validity / compute failure | **no safety** |
+| Fuel centerline · APPROXIMATION | °C | safety | lower_is_safer | 0.9× limit | centerline limit | ≥ | config centerline | safety |
+| Fuel average temp | °C | performance | — | — | melt ref | % of target | Eq I.1.4a avg node | **no safety** |
+| Coolant average temp | °C | performance | — | — | T_sat ref | % of target | bulk average (not hot-channel) | **no safety** |
+| Pressurizer pressure · passive | MPa | informational | — | — | rated 15.51 | % of ref | display-only; PORV not modelled | **no safety** |
+| Xenon worth | pcm | performance | — | — | project envelope | % of target | Eq I.1.5c / project band | **no safety** |
+| Doppler Feedback | pcm/°C | informational | — | — | none (no limit 0.00) | INFO | Eq I.1.2 | **no safety** |
+| MTC | pcm/°C | informational | — | — | none | INFO | Eq I.1.3 | **no safety** |
+| Rod Worth | pcm/1% | informational | — | — | none | INFO | rod S-curve differential | **no safety** |
 
 ### MSR
 
-| Card | Unit | Kind | Source / band | Notes | Badge |
-|------|------|------|---------------|-------|-------|
-| Thermal power | MW | performance | illustrative 110/120% of rated | not plant trip | no |
-| Net electric | MWe | informational | rated at η **independent of power_frac** (~3.52 @ 0.44) | Decision 4 | **no** |
-| Core heat rise | °C | performance | illustrative 45/60 °C band | not plant trip | no |
-| Delayed neutrons in core | pcm | performance | illustrative floor vs β_tot | project band | no |
-| Loop loss | pcm | performance | illustrative 300/400 pcm | project band | no |
-| Xenon worth | pcm | performance | illustrative −2000/−3000 | project band | no |
+| Card | Unit | Kind | Warn/trip or ref | Source | Badge |
+|------|------|------|------------------|--------|-------|
+| Thermal power | MW | performance | rated 8.0 (target %) | [M-8]; 110/120% illustrative only | **no safety** |
+| Net electric | MWe | informational | rated at η (indep. of power_frac) | [M-15] Decision 4 | **no safety** |
+| Core heat rise | °C | performance | design target 60 | [M-8] illustrative | **no safety** |
+| Delayed neutrons in core | pcm | performance | min floor vs β_tot | [M-4] project | **no safety** |
+| Loop loss | pcm | performance | design target 400 | [M-4] project | **no safety** |
+| Xenon worth | pcm | performance | project envelope −3000 | [M-9] project | **no safety** |
 
 ### Tokamak
 
-| Card | Unit | Kind | Source / band | Notes | Badge |
-|------|------|------|---------------|-------|-------|
-| Density limit f_G | — | safety | Greenwald ceiling 1.0; warn 0.85 inclusive | disruption | yes |
-| Pressure limit f_β | — | safety | Troyon ceiling 1.0; warn 0.8 | disruption | yes |
-| Safety factor q95 | — | safety | `Q95_MIN_TOK` inclusive floor; warn 2.5 | disruption | yes |
-| Fusion gain Q | — | performance | breakeven ref | not safety floor | disruption collapse may TRIP |
-| Fusion power | MW | performance | design target | | collapse may TRIP |
-| Plasma temperature | keV | performance | design target | | no |
-| Confinement time | s | performance | design target | | no |
-| Triple product | ×10²¹ keV·s·m⁻³ | performance | ignition ~3 | below target ≠ WARNING | collapse may TRIP |
-| Ignition margin | — | performance | breakeven 1 | below target ≠ WARNING | no |
-| Gross / Net electric | MWe | performance | ref / breakeven | | collapse may TRIP |
+| Card | Unit | Kind | Warn | Trip / ref | Direction | Source | Badge |
+|------|------|------|------|------------|-----------|--------|-------|
+| Density limit f_G | — | safety | 0.85 | ceiling 1.0 | lower_is_safer | Greenwald [T-3] | safety |
+| Pressure limit f_β | — | safety | 0.8 | ceiling 1.0 | lower_is_safer | Troyon | safety |
+| Safety factor q95 | — | safety | 2.5 | `Q95_MIN_TOK` | higher_is_safer | [T-5] | safety |
+| Fusion gain Q | — | performance | — | breakeven 1 | — | [T-12] | **no safety** |
+| Fusion power | MW | performance | — | design target | — | machine P_fus_ref | **no safety** |
+| Plasma temperature | keV | performance | — | design target | — | 0D | **no safety** |
+| Confinement time | s | performance | — | design target | — | τ_E ref | **no safety** |
+| Triple product | ×10²¹ keV·s·m⁻³ | performance | — | ignition ~3 | — | [T-14] | **no safety** |
+| Ignition margin | — | performance | — | breakeven 1 | — | f_ign | **no safety** |
+| Gross electric | MWe | informational | — | ref | — | Decision 4 | **no safety** |
+| Net electric | MWe | informational | — | ref | — | Decision 4; terminated → N/A | **no safety** |
 
-### Helion
+### Helion (per-metric — Streamlit metric tiles, not KPICard safety chrome)
 
-| Surface | Unit | Kind | Notes |
-|---------|------|------|-------|
-| Pulse KPIs (P_fus, …) | W/m³ etc. | informational / performance | `[H-13]` fusion power density labelled W/m³; no invented safety trips in Phase B |
-| Theoretical Limits panel | mixed | informational | °C units corrected; design refs only |
+| Metric key | Display | Unit | Kind | Warn/trip | Source | Badge |
+|------------|---------|------|------|-----------|--------|-------|
+| Q_eng | Q_eng | — | informational | none | [H-15] | none |
+| Q_sci | Q_sci | — | informational | none | [H-15] | none |
+| T_i | Ion Temp | keV | informational | none | [H-6]/[H-7] | none |
+| T_i / T_e | Ti/Te | — | informational | none | energy ODEs | none |
+| T_e | Electron Temp | keV | informational | none | [H-8] | none |
+| n_e | Electron Density | m⁻³ | informational | none | [H-1] | none |
+| ⟨β⟩ | Plasma Beta | — | informational | none | [H-2] | none |
+| x_s | Separatrix Ratio | — | informational | none | [H-3] | none |
+| ρ_i | Ion Gyroradius | m | informational | none | [H-16] related | none |
+| τ_E | Confinement Time | s | informational | none | [H-11] | none |
+| P_fus | Fusion Power | W/m³ | informational | none | [H-13] density | none |
+| P_brem | Radiation Loss | W/m³ | informational | none | [H-10] | none |
+| P_trans | Transport Loss | W/m³ | informational | none | [H-11] | none |
+| P_ei | Ion–Electron Heat Transfer | W/m³ | informational | none | [H-9] | none |
+| Neutron rate / Neutrons/pulse / Tritium/pulse / He³ rate / E_fus | accounting | mixed | informational | none | [H-14] | none |
+| s* / Elongation / Lawson Φ | stability / Lawson | mixed | informational | none | [H-16]/[H-17] | none |
 
-### Homepage / Compare / Limits
+### Compare (all families) — denominators
 
-| Surface | Notes |
-|---------|-------|
-| Homepage reactor cards | PWR nameplate/3400 story; MSR **8.0 MWth · ~3.52 MWe at η=0.44** (not “4”) |
-| Compare conversion η | PWR labelled **÷ rated 3400 MWth** via `eta_denominator_label` |
-| Theoretical Limits (PWR) | °C units on fuel limits; DNBR/k_eff/SDM/PORV rows retain units |
+| Family | Primary denominator | η label / disclosure |
+|--------|---------------------|----------------------|
+| PWR | **rated 3400 MWth** (`P_RATED_TH`) | `eta_denominator_label="rated 3400 MWth primary"`; η = gross/rated |
+| MSR | operating/rated MSRE thermal (profile `P_primary_MW`) | high-temperature cycle (hypothetical) |
+| Tokamak | thermal from plant output | thermal cycle (hypothetical) |
+| Helion | pulse input energy | direct conversion (η_circuit user / Faithful 0) |
 
----
+### Theoretical Limits panels
 
-## B5 — Bases, formatting, Appendix A
-
-- PWR power story: rated 3400 MWth, operating MWth, η, outlet correction, computed MWe, 1060 MWe nameplate (electrical card footer).
-- Compare rated vs operating denominators labelled.
-- MSR 3.52 (not “4”); k_eff five-decimal display; signed-zero collapsed; dimensionless units on tokamak margins; triple-product unit string; Theoretical Limits °C; Helion P_fus density label; removed “not a gauge half” debris.
-- Appendix A mixed-state: `mixed_state_banner_text` + visible `st.warning` on PWR snapshot when commanded/operating/ρ/rods/boron-cap disagree. Full validity domains remain Phase C.
-
----
-
-## Live checks (Phase B)
-
-| Check | Result |
-|-------|--------|
-| PWR default KPIs | k/ρ NORMAL near critical; electrical informational (% of nameplate); no nameplate TRIP |
-| PWR deep negative ρ | SHUTDOWN badge (not NORMAL) |
-| MSR default Net electric ~3.52 | informational; not TRIP; rated fixed vs power_frac |
-| Tokamak f_G=0.85 | WARNING; triple/ignition below target not WARNING |
-| Compare PWR η cell | contains “rated” / 3400 denominator label |
-| Mixed-state banner | API + snapshot warning path for P50/rods/boron-cap cases |
-
-Browser live QA: exercise defaults on PWR/MSR/Tokamak/Helion + Compare after suite green (record below at gate).
-
----
-
-## Suite count (gate)
-
-**1,061 passed, 0 failed, 3 xfailed, 8,193 warnings** (full suite after B4/B5 at `c748ff9`; subsequent gate commits are evidence/badge-epsilon only — `tests/test_repair_b.py` + R3 cards green).
-
-**Ending commit:** `5de00be` (this file; production branch tip)
-
-Live browser (localhost:8503): homepage MSR `8.0 MWth · ~3.52 MWe`; PWR electrical `ABOVE NAMEPLATE` at 1,114 MWe / nameplate 1060 (informational); DNBR prints `SAFDL 1.30 (warn) · DNB trip 1.00`; MSR Net electric `3.520` with `100% of ref` (not TRIP).
+| Surface | Units | Kind | Notes |
+|---------|-------|------|-------|
+| PWR limits | °C, —, pcm, psia | informational | Fuel limits use °C; DNBR/k_eff/SDM/PORV listed; not live badges |
+| Helion limits | keV, T, cm³/s, dpa | informational | Design refs only |
 
 ---
 
-## Decisions Cursor made (brief-specified)
+## Suite / live (B.6 gate)
 
-- Extended `StatusLevel` with SUBCRITICAL / SHUTDOWN (Decision 3).
-- `CardKind` + informational badge = `% of ref` / `ABOVE NAMEPLATE` (Decision 4).
-- DNBR keeps dual thresholds but **prints both** (SAFDL warn · DNB trip).
-- Tokamak electric stays performance (disruption collapse can still TRIP); PWR/MSR electric are informational.
-- Pressurizer made informational (PORV/trip setpoints not modelled in the twin).
+**Suite at final HEAD:** **1,069 passed, 0 failed, 3 xfailed, 8,193 warnings**
+
+**Live @ 1271×900 (browser CDP):**
+- `window.innerWidth === 1271`
+- Electrical badge: `ABOVE NAMEPLATE · 105%` (percent kept)
+- DNBR face: `SAFDL 1.30 (warn) · DNB trip 1.00`
+- k-eff / Net ρ faces print warn · trip
+- Fuel average: `26% of target` (no NORMAL)
+- Doppler / MTC / Rod Worth: `INFO` (no limit 0.00, no safety badge)
+- Pressurizer: `100% of ref`
 
 ---
 
-## Unresolved (Phase C–F / Appendix A) — do not start
+## Unresolved after B.6 (do not start)
 
-- Phase C: DNBR/zero-flow validity, efficiency correction approved-diff, deeper mixed-state validity domains.
-- Phase D: scenario truth/provenance; Sm provenance.
-- Phase E: MSR Δβ / Helion residual / chart residuals.
-- Phase F: dead surfaces, coverage, D5–D8, session reset, xfails.
-- Phase 8/9 out of scope.
-
-**No `repair-b` tag. No `main` fast-forward after Phase B until Tyler approves.**
+- Phase C: DNBR/zero-flow validity domains, efficiency correction approved-diff, deeper mixed-state physics
+- Phase D–F / remaining Appendix A
+- Phase 8/9 out of scope
+- **No `repair-b` tag until independent re-audit clean pass**
+- **No `main` fast-forward**
