@@ -3,7 +3,7 @@
 **Starting commit (Phase B):** `6bfafdc` (`repair-a`)  
 **B gate attempt (audit Partial):** `d851d37`  
 **B.6 starting tip:** `d851d37`  
-**Ending commit (B.6):** `f7fb724dc919351c98b5f7e5b09cda8b885dff32`
+**Ending commit (B.6):** `dad8ede93bbc4b9e9b07e80aa3628fa99e04f48b` (production tip; includes this pin)
 
 **Brief:** `RRepair.md` Phase B + Appendix A Phase B + **Phase B.6 audit residuals**  
 **Status:** B.6 complete — awaiting independent re-audit. **Do not tag `repair-b`. Do not FF `main`. Do not start Phase C.**
