@@ -65,6 +65,7 @@ from ui.kpi_card import (
     StatusLevel,
     electric_power_display_max_mwe,
     make_dnbr_card,
+    make_dnbr_na_card,
     make_electrical_power_card,
     make_fuel_temp_card,
     make_informational_card,
@@ -646,6 +647,58 @@ def _criticality_status_from_rho(rho_pcm: float) -> StatusLevel:
     return reactivity_status_from_rho_pcm(float(rho_pcm))
 
 
+def pwr_coefficient_kpi_cards(
+    *,
+    alpha_D_pcm_C: float,
+    mtc_pcm_C: float,
+    rod_diff_worth_pcm_per_pct: float,
+    rod_desc: str,
+) -> list[KPICard]:
+    """
+    Doppler / MTC / Rod Worth cards — informational (B.6).
+
+    No invented safety thresholds and no fake ``limit 0.00``. Values are
+    physics coefficients (Eq I.1.2 / I.1.3 / rod S-curve), not trip setpoints.
+    """
+    def _coef(label: str, value: float, unit: str, description: str, *,
+              help_key: str, dmin: float, dmax: float) -> KPICard:
+        return KPICard(
+            label=label,
+            value=float(value),
+            unit=unit,
+            limit=0.0,
+            warning_threshold=0.0,
+            direction="higher_is_safer",
+            description=description,
+            help_key=help_key,
+            display_min=dmin,
+            display_max=dmax,
+            kind=CardKind.INFORMATIONAL,
+            limit_display_label="",  # suppress fake limit 0.00
+            show_margin_bar=True,
+        )
+
+    return [
+        _coef(
+            "Doppler Feedback", float(alpha_D_pcm_C), "pcm/°C",
+            "Fuel temperature feedback coefficient (Eq I.1.2) — informational, not a trip",
+            help_key="alpha_doppler", dmin=-10.0, dmax=2.0,
+        ),
+        _coef(
+            "MTC", float(mtc_pcm_C), "pcm/°C",
+            "Moderator temperature coefficient (Eq I.1.3) — informational, not a trip",
+            help_key="mtc", dmin=-35.0, dmax=5.0,
+        ),
+        _coef(
+            "Rod Worth", abs(float(rod_diff_worth_pcm_per_pct)), "pcm / 1% ins",
+            f"{rod_desc} — differential worth readout (informational, not a trip)",
+            help_key="rod_diff_worth",
+            dmin=0.0,
+            dmax=max(abs(float(rod_diff_worth_pcm_per_pct)) * 1.25, 50.0),
+        ),
+    ]
+
+
 def mixed_state_banner_text(
     *,
     commanded_power_frac: float,
@@ -655,13 +708,19 @@ def mixed_state_banner_text(
     boron_ppm: float,
     crit_search_capped: bool,
     fuel_temp_implies_full_power: bool = False,
+    is_scenario_end_state: bool = False,
 ) -> str | None:
     """
     Appendix A / Phase B — label commanded-vs-operating mixed or invalid states.
 
+    B.6: gated to the operating snapshot only — scenario end states must not
+    raise this banner (scenario KPIs already describe a transient end-state).
+
     Returns a visible banner string when cards/temps/ρ/operating power do not
     describe one coherent state; otherwise None.
     """
+    if is_scenario_end_state:
+        return None
     reasons: list[str] = []
     # Supercritical at a commanded mid-power point (P50-like ~+1224 pcm).
     if commanded_power_frac < 0.95 and rho_pcm_at_command > 200.0:
@@ -1123,6 +1182,9 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         and _rod_frac >= 0.25
         and float(T_fuel_avg) >= 500.0
     )
+    _is_scenario_kpis = bool(
+        _use_sol_kpis or (_meta_ts or {}).get("is_scenario_end_state")
+    )
     _mixed = mixed_state_banner_text(
         commanded_power_frac=power_frac,
         operating_power_frac=operating_power_frac,
@@ -1131,6 +1193,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         boron_ppm=float(inputs.get("boron_ppm", 0.0)),
         crit_search_capped=_crit_search_capped,
         fuel_temp_implies_full_power=_fuel_full_power_like,
+        is_scenario_end_state=_is_scenario_kpis,
     )
     if _mixed:
         st.warning(_mixed)
@@ -1150,21 +1213,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     ]
     if dnbr_value is None:
         kpi_cards.append(
-            KPICard(
-                "DNBR",
-                2.0,
-                "—",
-                limit=1.0,
-                warning_threshold=float(DNBR_LIMIT),
-                direction="higher_is_safer",
-                description="Could not compute — check power and flow",
-                help_key="dnbr",
-                show_margin_bar=False,
-                value_override="N/A",
-                status_override=StatusLevel.WARNING,
-                limit_display=float(DNBR_LIMIT),
-                limit_display_label="SAFDL",
-            )
+            make_dnbr_na_card(reason="could not compute — check power and flow")
         )
     else:
         kpi_cards.append(make_dnbr_card(dnbr_value, display_max=4.0, description=_dnbr_desc))
@@ -1299,43 +1348,12 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         rod_diff_worth = rod_worth_pcm / rod_insertion_pct
         rod_desc = "Average worth per 1% insertion at this position"
 
-    coef_cards = [
-        KPICard(
-            "Doppler Feedback",
-            alpha_D_pcm_C,
-            "pcm/°C",
-            limit=0.0,
-            warning_threshold=-1.0,
-            direction="lower_is_safer",
-            description="Fuel temperature feedback (Eq I.1.2)",
-            help_key="alpha_doppler",
-            display_min=-10.0,
-            display_max=2.0,
-        ),
-        KPICard(
-            "MTC",
-            mtc_pcm_C,
-            "pcm/°C",
-            limit=0.0,
-            warning_threshold=-1.0,
-            direction="lower_is_safer",
-            description="Moderator temperature coefficient (Eq I.1.3)",
-            help_key="mtc",
-            display_min=-35.0,
-            display_max=5.0,
-        ),
-        KPICard(
-            "Rod Worth",
-            abs(rod_diff_worth),
-            "pcm / 1% ins",
-            limit=500.0,
-            warning_threshold=300.0,
-            direction="lower_is_safer",
-            description=rod_desc,
-            help_key="rod_diff_worth",
-            display_max=600.0,
-        ),
-    ]
+    coef_cards = pwr_coefficient_kpi_cards(
+        alpha_D_pcm_C=alpha_D_pcm_C,
+        mtc_pcm_C=mtc_pcm_C,
+        rod_diff_worth_pcm_per_pct=rod_diff_worth,
+        rod_desc=rod_desc,
+    )
     render_kpi_grid(coef_cards, cols_desktop=3)
 
     st.divider()
