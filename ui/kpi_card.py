@@ -750,10 +750,18 @@ def _build_card_html(card: KPICard) -> str:
         ref = card.reference_value if card.reference_value is not None else (
             float(card.limit_display) if card.limit_display is not None else float(card.limit)
         )
-        if ref > 0.0 and card.value > ref * 1.0000001:
-            badge_text = "ABOVE NAMEPLATE"
+        ref_name = (card.limit_display_label or "ref").lower()
+        if ref > 0.0 and card.value > ref * (1.0 + 1e-4):
+            badge_text = (
+                "ABOVE NAMEPLATE"
+                if "nameplate" in ref_name or "rated" in ref_name
+                else "ABOVE REF"
+            )
         elif ref > 0.0:
-            badge_text = f"{100.0 * card.value / ref:.0f}% of ref"
+            pct = 100.0 * card.value / ref
+            if abs(pct - 100.0) < 0.05:
+                pct = 100.0
+            badge_text = f"{pct:.0f}% of ref"
         else:
             badge_text = "INFO"
         guide_opacity = "0.28"

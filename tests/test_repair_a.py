@@ -182,7 +182,7 @@ def test_homepage_all_four_cards_render_required_fields():
 
     expected = {
         "Pressurized Water Reactor": ("1060", "ODE"),
-        "Molten Salt Reactor": ("8 MWth", "Circulating"),
+        "Molten Salt Reactor": ("8.0 MWth", "3.52", "Circulating"),
         "Tokamak (Magnetic Fusion)": ("ITER", "0D"),
         "Field-Reversed Configuration": ("D–He", "Bosch"),
     }
