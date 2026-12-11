@@ -21,14 +21,22 @@ from solvers.short_scale import build_steady_state, run_pwr_short
 
 _CACHE_DIR = Path(__file__).parent / "scenario_data"
 _MANIFEST_PATH = _CACHE_DIR / "manifest.json"
+_REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # Source files whose edits must invalidate scenario disk cache even if constants
-# are unchanged (RHS assembly, drivers, decay correlation implementation).
+# are unchanged. Includes config, this cache module, every PWR model used by the
+# short-scale RHS, solver assembly, and scenario drivers (repair-a / A.6).
 _FINGERPRINT_SOURCE_FILES: tuple[Path, ...] = (
-    Path(__file__).resolve().parents[1] / "physics" / "thermal_hydraulics.py",
-    Path(__file__).resolve().parents[1] / "models" / "pwr" / "thermal.py",
-    Path(__file__).resolve().parents[1] / "solvers" / "short_scale.py",
-    Path(__file__).resolve().parents[1] / "scenarios" / "library.py",
+    _REPO_ROOT / "config.py",
+    _REPO_ROOT / "cache" / "scenarios.py",
+    _REPO_ROOT / "physics" / "thermal_hydraulics.py",
+    _REPO_ROOT / "models" / "pwr" / "kinetics.py",
+    _REPO_ROOT / "models" / "pwr" / "xenon.py",
+    _REPO_ROOT / "models" / "pwr" / "samarium.py",
+    _REPO_ROOT / "models" / "pwr" / "rods.py",
+    _REPO_ROOT / "models" / "pwr" / "thermal.py",
+    _REPO_ROOT / "solvers" / "short_scale.py",
+    _REPO_ROOT / "scenarios" / "library.py",
 )
 
 
@@ -88,12 +96,19 @@ def _fingerprint() -> str:
         "B_BOC": float(cfg.B_BOC),
         "B_REF": float(cfg.B_REF),
         "BETA_TOTAL": float(cfg.BETA_TOTAL),
+        "BETA_GROUPS": _jsonable(cfg.BETA_GROUPS),
+        "LAMBDA_GROUPS": _jsonable(cfg.LAMBDA_GROUPS),
         "LAMBDA_PROMPT": float(cfg.LAMBDA_PROMPT),
         "ALPHA_DOPPLER": float(cfg.ALPHA_DOPPLER),
         "ALPHA_MOD": float(cfg.ALPHA_MOD),
         "MDOT_RATED": float(cfg.MDOT_RATED),
         "P_RATED_TH": float(cfg.P_RATED_TH),
         "T_INLET": float(cfg.T_INLET),
+        "CP_FUEL": float(cfg.CP_FUEL),
+        "CP_COOLANT": float(cfg.CP_COOLANT),
+        "M_FUEL": float(cfg.M_FUEL),
+        "M_COOLANT": float(cfg.M_COOLANT),
+        "R_FC": float(cfg.R_FC),
         "K_XE": float(cfg.K_XE),
         "SIGMA_XE": float(cfg.SIGMA_XE),
         "K_SM": float(cfg.K_SM),
