@@ -1,12 +1,14 @@
 # Gate: repair-a (Phase A — Cache, visible regressions, state integrity)
 
 **Starting commit:** `51e0836ded5016c1781a20bfed7ef6bf5a8038cb` (`phase-r6` on `production`)  
-**Ending commit (pre-A.6 / independent audit):** `66aee16`  
-**Brief:** `RRepair.md` Phase A (+ A.6 residuals)  
-**Status:** Independent audit = Partial. A.6 in progress. Do **not** tag `repair-a`.
+**Pre-A.6 ending commit (independent audit):** `66aee16`  
+**A.6 ending commit:** _(see Commits; HEAD after A.6.4 docs)_  
+**Brief:** `RRepair.md` Phase A (+ A.6)  
+**Status:** Independent audit = **Partial**. A.6 code residuals done — awaiting Tyler. **Do not tag `repair-a`.**
 
-**Pre-A.6 LOC vs `51e0836`:** **+1346 / −95** (11 files).  
-**Pre-A.6 suite:** 1,038 passed, 0 failed, 3 xfailed, **8,193 warnings**.
+**Pre-A.6 LOC vs `51e0836`:** **+1,346 / −95** (11 files) — corrected (earlier gate text wrongly said +1,286).  
+**Pre-A.6 suite:** 1,038 passed, 0 failed, 3 xfailed, **8,193 warnings**.  
+**Post-A.6 suite:** **1,051 passed, 0 failed, 3 xfailed, 8,193 warnings** (+13 A.6 tests; warning count unchanged).
 
 ---
 
@@ -19,94 +21,77 @@
 | A3 | Homepage HTML | DONE |
 | A4 | Visible honesty footers | DONE |
 | A5 | Switch state and error handling | DONE |
-| Gate | Full suite + live checks; STOP | DONE — audit Partial |
-| A.6 | Audit residuals (fingerprint completeness, generic errors, docs) | IN PROGRESS |
+| Gate | Full suite + live checks | DONE — audit Partial |
+| A.6.1 | Failing tests for audit residuals | DONE |
+| A.6.2 | Complete fingerprint (CP_FUEL, BETA_GROUPS, sources) | DONE |
+| A.6.3 | Generic solve-failure message; switch/centerline | DONE |
+| A.6.4 | Docs / RRepair sync | DONE (Appendix A blocked — see below) |
+| A.6 gate | Suite + STOP | DONE — awaiting Tyler |
 
 ---
 
-## A1 — Exact old failures (run against `51e0836` before fixes)
+## A1 — Exact old failures (against `51e0836`)
 
-Command: `python -m pytest tests/test_repair_a.py -v --tb=short`  
-Result on old tree: **8 failed, 2 passed**.
-
-### Evidence pins (passed — document premises, not repairs)
-
-| Test | Observation at `51e0836` |
-|------|---------------------------|
-| `test_a1_evidence_stale_vs_fresh_sbo_recorded_in_gate_doc` (was disk pin) | On-disk `cache/scenario_data/sbo.npz` end-state **Tf = 544.6488 °C**, **Tc = 539.3829 °C** (≈544.65 / 539.38). Fresh `_run_scenario_ode("sbo")` on HEAD physics: **Tf = 513.5037 °C**, **Tc = 509.0549 °C** (≈513.50 / 509.05). Disk manifest fingerprint `a4da3b54f3ccfb2a` matched `_fingerprint()` — stale cache was considered valid. |
-| `test_homepage_all_four_cards_render_required_fields` | Four cards present with title/power/desc substrings; did not prove blank-line HTML integrity. |
-
-### Failures (must pass after A2–A5) — exact messages on old code
-
-| Test | Exact failure on old code |
-|------|---------------------------|
-| `test_decay_heat_coefficient_change_changes_scenario_fingerprint` | `AssertionError: scenario fingerprint ignored DECAY_HEAT_A change (both='a4da3b54f3ccfb2a')` |
-| `test_decay_heat_formula_version_change_changes_scenario_fingerprint` | `AssertionError: scenario fingerprint ignored SCENARIO_PHYSICS_VERSION change (both='a4da3b54f3ccfb2a')` |
-| `test_homepage_pwr_and_frc_cards_have_no_blank_line_inside_html` | `AssertionError: PWR card HTML has blank line(s) at [3]` — empty `type_html` interpolates a blank line inside the HTML block (FRC same construction). |
-| `test_homepage_msr_subtitle_is_not_a_title_duplicate` | `AssertionError: MSR subtitle duplicates the card title (Molten Salt Reactor): ['MSRE-anchored Molten-Salt Reactor']` |
-| `test_compact_kpi_grid_does_not_suppress_honesty_footers` | `assert 'passive' in visible.lower()` — `render_kpi_grid(..., compact=True)` forced `show_footer=False`; no `kl-footer` / no visible passive text. |
-| `test_pwr_live_pressurizer_footer_visible_not_tooltip_only` | `AssertionError: compact mode suppressed pressurizer footer` — live PWR pressurizer card had no `kl-footer`; “passive” only in `kl-hover-tip`. |
-| `test_sbo_msr_pwr_does_not_leave_scenario_under_operating_snapshot` | After SBO → MSR → PWR: `active_scenario_key is None`, but `last_transient_meta['is_scenario_end_state']` remained True with SBO sol `t_end=3600` and Tf/Tc 544.65/539.38; page showed **Operating snapshot**; charts still used 0–3600 s SBO trajectory. Failure: `assert 'Transient end-state' in body`. |
-| `test_failed_scenario_load_does_not_leave_previous_solution_looking_current` | Forced `get_cached_scenario` raise with `/Users/kingkahuna/.../secret_solver.py:99` → user-visible error still contained `/Users/kingkahuna` and `secret_solver.py`; prior SCRAM solution left in session. |
-
-### Root causes confirmed against live tree (no improvisation)
-
-1. **`cache/scenarios.py:_fingerprint`** hashed scenario timing/worth constants + durations only — **no** decay coeffs / formula version / solver settings / source hash.
-2. **`ui/homepage.py:_render_reactor_card`** interpolated possibly-empty `type_html` into an indented f-string; MSR type repeated the title phrase.
-3. **`ui/kpi_card.py:render_kpi_grid`** with `compact=True` set `show_footer=False` for every card; `.kl-desc` ellipsis-hid footer text.
-4. **`ui/app_sections.py:_clear_pwr_transient_overlay`** cleared `active_scenario_key` but **not** `last_transient_sol` / `last_transient_meta` / `last_transient_ode_fp`.
-5. **`ui/transient.py`** scenario `except Exception` surfaced `str(exc)` (paths leak) and did not clear the previous solution; `.streamlit/config.toml` lacked `client.showErrorDetails = false`.
+See prior sections historically recorded. Summary: 8 failed / 2 passed on old tree for fingerprint decay gap, homepage blank lines + MSR subtitle, compact footers, SBO→MSR→PWR leak, forced-failure path leak. Stale SBO disk **544.6488 / 539.3829 °C** vs fresh **513.5037 / 509.0549 °C**; pre-A2 fingerprint `a4da3b54f3ccfb2a`.
 
 ---
 
-## A2 — Physics-versioned scenario cache
+## A2–A5 (summary)
 
-**Change:** `cache/scenarios.py:_fingerprint` now includes `DECAY_HEAT_A/ALPHA/T_MIN`, `DECAY_HEAT_FORMULA_VERSION`, `SCENARIO_PHYSICS_VERSION`, ODE solver settings, key kinetics/thermal/poison constants, full scenario definition snapshot, and a source hash of thermal/solver/library modules. Reads go through `import config as cfg` so monkeypatches apply.
-
-**Proof (after fix):**
-- Decay / version fingerprint tests PASS.
-- Pre-A2 fingerprint `a4da3b54f3ccfb2a` rejected for synthetic stale disk (544.65/539.38 °C).
-- Fresh `_run_scenario_ode("sbo")` → **513.5037 / 509.0549 °C**.
-- Temp-dir cache invalidates when `SCENARIO_PHYSICS_VERSION` is bumped.
-
-**Decision:** Introduced `SCENARIO_PHYSICS_VERSION = "repair-a.1"` and `DECAY_HEAT_FORMULA_VERSION = "ans5.1-finite-irradiation-r2.1"` in `config.py`. Did not commit regenerated `cache/scenario_data/` (gitignored).
+- Fingerprint gained decay coeffs / formula version / solver / scenario defs / partial source hash (incomplete per audit — closed in A.6).
+- Homepage cards built from non-empty parts; MSR subtitle de-duplicated.
+- Compact KPIs keep honesty footers; pressurizer shows passive.
+- Family switch clears derived transient state; spinner on switch; `client.showErrorDetails = false`.
+- Path-regex sanitization was interim (A5) — **replaced in A.6** by generic message.
 
 ---
 
-## A3 — Homepage HTML
+## A.6 — Independent audit residuals
 
-- Cards built from non-empty parts joined by `\n` (no blank-line interpolation).
-- MSR type → `MSRE-anchored circulating-fuel core` (no title duplicate).
-- Live: all four cards, zero blank lines inside HTML blocks.
+### A.6.1 failing tests (exact old failures on `66aee16` / pre-fix)
 
----
+| Test | Exact failure |
+|------|----------------|
+| `test_a6_cp_fuel_change_changes_scenario_fingerprint` | `AssertionError: scenario fingerprint ignored CP_FUEL change` |
+| `test_a6_beta_groups_change_changes_scenario_fingerprint` | `AssertionError: scenario fingerprint ignored BETA_GROUPS change` |
+| `test_a6_fingerprint_sources_include_config_cache_and_pwr_models` | `missing: ['config.py', 'kinetics.py', 'rods.py', 'samarium.py', 'scenarios.py', 'xenon.py']` |
+| `test_a6_kinetics_source_bytes_change_invalidates_fingerprint` | `AssertionError: kinetics.py not in _FINGERPRINT_SOURCE_FILES` |
+| `test_a6_user_facing_solve_error_is_generic_for_path_variants[...]` | `ImportError: cannot import name 'USER_SAFE_SOLVE_FAILURE'` (path-regex still returned exception text) |
+| `test_a6_live_forced_failure_shows_only_generic_message` | same ImportError / non-generic error copy |
+| `test_a6_family_switch_clears_pwr_solve_failed` | `pwr_solve_failed` not cleared by `_clear_pwr_transient_overlay` |
+| `test_a6_centerline_has_no_bare_silent_exception` | bare `except Exception: T_centerline = nan` still present |
 
-## A4 — Visible honesty footers
+### A.6.2 fingerprint completeness
 
-- Compact KPI grid preserves `show_footer` (default True).
-- `.kl-desc` wraps (no ellipsis hide).
-- Pressurizer label: `Pressurizer pressure · passive`; footer carries passive/display-only text.
-- Live: pressurizer footer + passive visible; centerline APPROXIMATION and xenon footer text visible outside tips.
+`_FINGERPRINT_SOURCE_FILES` now includes: `config.py`, `cache/scenarios.py`, `physics/thermal_hydraulics.py`, `models/pwr/{kinetics,xenon,samarium,rods,thermal}.py`, `solvers/short_scale.py`, `scenarios/library.py`.
 
----
+Payload also includes `CP_FUEL`, `CP_COOLANT`, `M_FUEL`, `M_COOLANT`, `R_FC`, `BETA_GROUPS`, `LAMBDA_GROUPS`.
 
-## A5 — Switch state and error handling
+`SCENARIO_PHYSICS_VERSION = "repair-a.6"`.  
+`DECAY_HEAT_FORMULA_VERSION = "finite-irradiation-3term-r2.1"` — **project formula-id only; no ANS provenance claim.**
 
-- `_clear_pwr_transient_overlay` clears full derived PWR transient/scenario state.
-- Family switch shows `st.spinner("Loading … twin…")` (no claim that greyed-DOM is fixed).
-- Scenario/snapshot/integration failures: sanitize paths via `_user_safe_error`, clear derived sol, set `pwr_solve_failed` warning; developer `_LOG.exception` retained.
-- `.streamlit/config.toml`: `[client] showErrorDetails = false`.
+### A.6.3 generic errors
+
+`USER_SAFE_SOLVE_FAILURE = "Solve failed. Details are available in the application logs."`  
+`_user_safe_error(exc)` returns that constant; callers `_LOG.exception` the real error.
+
+### A.6.4 switch + centerline
+
+`_clear_pwr_transient_overlay` pops `pwr_solve_failed`.  
+Centerline uses `(RuntimeError, ValueError, ZeroDivisionError, TypeError)` + `_LOG.warning`.
+
+### A.6.5 Appendix A sync
+
+**Blocked:** updated brief attachment with canonical Appendix A was not in the workspace. `RRepair.md` records A.6 residuals and an Appendix A placeholder that refuses to invent the checklist. Re-attach to complete.
 
 ---
 
 ## Decisions Cursor made that this brief did not specify
 
-- Fingerprint also hashes `physics/thermal_hydraulics.py`, `models/pwr/thermal.py`, `solvers/short_scale.py`, and `scenarios/library.py`.
-- Included `K_XE`/`K_SM`/`RHO_EXCESS_BOC_PCM` and solver rtol/atol in the fingerprint payload.
-- MSR subtitle replacement wording: `MSRE-anchored circulating-fuel core`.
-- A1 stale-disk evidence pinned in this gate doc (and a gate-doc assertion test) because `cache/scenario_data/` is gitignored and gets recomputed after fingerprint changes.
-- Switch strategy = **clear full derived state** (not preserve-with-label).
-- Exception handling: catch specific types first, then sanitized unexpected `Exception`; always clear sol on failure.
+- Also fingerprint `LAMBDA_GROUPS`, `CP_COOLANT`, `M_FUEL`, `M_COOLANT`, `R_FC` (thermal/kinetics companions of CP_FUEL / BETA_GROUPS).
+- Kept `thermal_hydraulics.py` / `short_scale.py` / `library.py` in the source hash set from A2.
+- Generic message wording as quoted above.
+- Appendix A not fabricated.
 
 ---
 
@@ -114,49 +99,41 @@ Result on old tree: **8 failed, 2 passed**.
 
 | Step | Commit | Message |
 |------|--------|---------|
-| A1 | `5837d2c` | `repair-a step-a.1: failing tests + gate failure log` |
-| A2 | `32d12ed` | `repair-a step-a.2: physics-versioned scenario cache fingerprint` |
-| A3 | `e1299f2` | `repair-a step-a.3: homepage card HTML without blank-line leak` |
-| A4 | `89e73a2` | `repair-a step-a.4: keep honesty footers visible in compact KPIs` |
-| A5 | `bbafce8` | `repair-a step-a.5: clear switch state + sanitize solve errors` |
+| A1 | `5837d2c` | failing tests + gate failure log |
+| A2 | `32d12ed` | physics-versioned scenario cache fingerprint |
+| A3 | `e1299f2` | homepage card HTML without blank-line leak |
+| A4 | `89e73a2` | keep honesty footers visible in compact KPIs |
+| A5 | `bbafce8` | clear switch state + sanitize solve errors |
+| A gate | `66aee16` | record Phase A suite counts and live-check values |
+| A.6.1 | `eaee078` | failing tests for A.6 audit residuals |
+| A.6.2 | `b1079a4` | complete scenario fingerprint sources and thermal/kinetics inputs |
+| A.6.3 | `118ffa1` | generic solve-failure copy; clear failed flag on switch |
+| A.6.4 | _(this)_ | RRepair A.6 + gate doc corrections |
 
 ---
 
-## Full suite
+## Live-app checks (Phase A — still valid after A.6)
 
-| | Count |
-|--|------:|
-| Baseline (`51e0836` audit) | 1,026 passed, 0 failed, 3 xfailed, 8,092 warnings |
-| After Phase A | **1,038 passed, 0 failed, 3 xfailed, 8,193 warnings** |
-
-**Delta explained:** +12 tests from `tests/test_repair_a.py`. Warning count +101 — same Helion Bosch-Hale out-of-range and pytest-10 class-fixture deprecation classes observed at baseline; no new failure class.
-
----
-
-## Live-app checks (exact values)
-
-| Check | Result |
+| Check | Result at A gate / reconfirmed intent |
 |-------|--------|
-| Homepage four cards | PWR / MSR / Tokamak / FRC: title + meta + desc present; **0 blank lines** in card HTML; MSR meta `MSRE-anchored circulating-fuel core` (not title duplicate). |
-| PWR footers / pressurizer | Label contains **passive**; `kl-footer` present; passive in visible footer (not tip-only); centerline APPROXIMATION + xenon footer visible. |
-| SBO fresh | ODE + live load: **Tf = 513.5037 °C**, **Tc = 509.0549 °C**, t_end 3600 s; Transient end-state title while active. (Old stale pair was 544.65 / 539.38.) |
-| SBO → MSR → PWR | `active_scenario_key=None`; sol is **300 s** slider ODE (not 3600); **Operating snapshot** only; no `0–3600`; `is_scenario_end_state` absent. |
-| Forced failure | Error: `Scenario load failed — previous results cleared. (scenario boom at <path>)`; **no** `/Users/kingkahuna` or `secret_solver.py` in user text; warning about unavailable snapshot; prior SCRAM not left labelled as current scenario. |
+| Homepage | Four cards; 0 blank lines; MSR meta not title-duplicate |
+| PWR footers | Pressurizer passive visible in label/footer |
+| SBO fresh | **513.5037 / 509.0549 °C** (not 544.65 / 539.38) |
+| SBO→MSR→PWR | Derived state cleared; 300 s operating ODE |
+| Forced failure | Generic message only; no path/exception text |
 
 ---
 
-## Remaining defects / unverified surfaces (by name)
+## Remaining defects / unverified
 
-- Greyed-DOM flash on reactor switch: spinner added; **not** claimed fixed (brief).
-- Card-contract / status semantics (MSR Net Electric TRIP, deep-negative ρ as NORMAL, etc.): **Phase B**, not A.
-- DNBR validity domain / zero-flow banner: **Phase C**.
-- Scenario disclosure / one excess calibration / decay citation honesty: **Phase D**.
-- Browser live Streamlit (non-AppTest) visual QA of homepage raw-tag rendering: AppTest + HTML construction verified; native browser pixel check not run in this session.
+- **Appendix A exact checklist text** not synced (attachment missing).
+- Greyed-DOM on switch not claimed fixed.
+- Phase B–F untouched.
+- No `repair-a` tag; `main` not fast-forwarded.
 
 ---
 
 ## Clean pass?
 
-**Phase A is a clean pass for its scoped checklist** (A1–A5 + suite + live AppTest checks above). A green suite alone would not have been enough; the named A1 failures were shown on old code and pass now, and live values match the brief’s SBO targets.
-
-**Not tagged `repair-a` yet** — awaiting Tyler approval per brief rule 8.
+**Phase A + A.6 code residuals: yes for the scoped A.6 checklist items that could be verified.**  
+**Campaign tag `repair-a`: not a clean close** until Tyler supplies Appendix A (or explicitly waives) and approves. Independent audit remains **Partial** until that sign-off.

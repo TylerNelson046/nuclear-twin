@@ -142,6 +142,18 @@ Record failures in `docs/gates/repair-a.md` before production fixes.
 - Live check: homepage all four cards, PWR footers/pressurizer, SBO fresh-cache values, SBO → MSR → PWR, forced failure state if safely reproducible.
 - STOP and report. Do not start Phase B.
 
+### A.6 — Independent audit residuals (before tag)
+
+Independent audit of Phase A: **Partial**. Do **not** tag `repair-a` until A.6 gates and Tyler approve.
+
+1. **Complete the scenario cache fingerprint.** Hash `config.py`, `cache/scenarios.py`, and every PWR model module used by scenarios, including kinetics, xenon, samarium, and rods. Tests must prove changes to `CP_FUEL`, `BETA_GROUPS`, and a kinetics source file invalidate the cache. The brief required every input that can change a scenario solution.
+2. **Replace path-regex error sanitization** with a generic user-facing solve-failure message. Full exception details stay in developer logs only. Test `/Users`, `/home`, `/tmp`, `/opt`, and Windows path variants.
+3. **Sync this brief** to the updated campaign brief, including **Appendix A** exact audit residual checklist.
+4. **Clear `pwr_solve_failed` on family switch** and remove or specifically handle the silent centerline `Exception`.
+5. **Correct `docs/gates/repair-a.md`:** final commit, final LOC **+1346/−95** before A.6, and warning count. Do not reassert unsupported ANS decay-heat provenance in the version string.
+
+**A.6 gate:** failing tests first; Phase A tests + full suite green; STOP; no tag; no `main` fast-forward; no Phase B.
+
 ---
 
 ## Phase B — Card contract and status semantics
@@ -421,3 +433,16 @@ Every phase report must state:
 10. Whether the phase is actually a clean pass. A green suite alone is not a clean pass.
 
 Do not bury partials. Do not call a phase complete because the code was written.
+
+---
+
+## Appendix A — Exact audit residual checklist
+
+**Sync status (A.6 step 3):** The updated campaign brief attachment that contains the
+canonical Appendix A checklist was **not present** in the workspace, Downloads,
+Cursor history, or agent store at A.6 start (only the prior `RRepair.md` without
+Appendix A). Per working rule 12, Appendix A is **not invented** here.
+
+Until Tyler re-attaches / pastes the exact Appendix A text, treat the A.6 numbered
+residuals under **Phase A → A.6** as the actionable residual set from the
+independent Phase A audit (Partial).
