@@ -541,6 +541,7 @@ def test_a6_fingerprint_sources_include_config_cache_and_pwr_models():
     required = {
         "config.py",
         "scenarios.py",  # cache/scenarios.py
+        "constants.py",  # physics/constants.py (A.6.5)
         "kinetics.py",
         "xenon.py",
         "samarium.py",
@@ -569,6 +570,42 @@ def test_a6_kinetics_source_bytes_change_invalidates_fingerprint(tmp_path, monke
     fp_before = cs._fingerprint()
     monkeypatch.setattr(cs, "_FINGERPRINT_SOURCE_FILES", new_files)
     assert cs._fingerprint() != fp_before
+
+
+def test_a65_physics_constants_fuel_temp_ref_bytes_invalidate_fingerprint(
+    tmp_path, monkeypatch,
+):
+    """
+    A.6.5: changing physics/constants.py bytes for fuel_temp_ref_C (T_FUEL_REF
+    source) must invalidate the scenario cache fingerprint.
+    """
+    import cache.scenarios as cs
+
+    const_paths = [
+        p for p in cs._FINGERPRINT_SOURCE_FILES
+        if p.name == "constants.py" and "physics" in p.parts
+    ]
+    assert const_paths, "physics/constants.py not in _FINGERPRINT_SOURCE_FILES"
+    src = const_paths[0]
+    text = src.read_text()
+    assert "fuel_temp_ref_C" in text
+    # Mutate only the cold Doppler reference literal (293.0 → 294.0).
+    assert "fuel_temp_ref_C: float = 293.0" in text
+    alt = tmp_path / "constants.py"
+    alt.write_text(text.replace(
+        "fuel_temp_ref_C: float = 293.0",
+        "fuel_temp_ref_C: float = 294.0",
+        1,
+    ))
+    new_files = tuple(
+        alt if (p.name == "constants.py" and "physics" in p.parts) else p
+        for p in cs._FINGERPRINT_SOURCE_FILES
+    )
+    fp_before = cs._fingerprint()
+    monkeypatch.setattr(cs, "_FINGERPRINT_SOURCE_FILES", new_files)
+    assert cs._fingerprint() != fp_before, (
+        "scenario fingerprint ignored physics/constants.py fuel_temp_ref_C change"
+    )
 
 
 @pytest.mark.parametrize(
