@@ -144,9 +144,9 @@ Browser live QA: exercise defaults on PWR/MSR/Tokamak/Helion + Compare after sui
 
 ## Suite count (gate)
 
-**1,061 passed, 0 failed, 3 xfailed, 8,193 warnings** (full suite after B4/B5 at `c748ff9`; gate HEAD `91b5720` adds badge epsilon + evidence only — `tests/test_repair_b.py` + R3 cards green).
+**1,061 passed, 0 failed, 3 xfailed, 8,193 warnings** (full suite after B4/B5 at `c748ff9`; subsequent gate commits are evidence/badge-epsilon only — `tests/test_repair_b.py` + R3 cards green).
 
-**Ending commit:** `91b5720`
+**Ending commit:** `7b1cfd6`
 
 Live browser (localhost:8503): homepage MSR `8.0 MWth · ~3.52 MWe`; PWR electrical `ABOVE NAMEPLATE` at 1,114 MWe / nameplate 1060 (informational); DNBR prints `SAFDL 1.30 (warn) · DNB trip 1.00`; MSR Net electric `3.520` with `100% of ref` (not TRIP).
 
