@@ -202,16 +202,16 @@ class KPICard:
         )
 
         # ── status ────────────────────────────────────────────────────────────
-        if self.kind is CardKind.INFORMATIONAL:
-            # No safety derivation — badge suppressed in render; keep NORMAL for CSS fallback.
-            self.status = StatusLevel.NORMAL
-        elif self.kind is CardKind.PERFORMANCE and self.status_override is None:
-            # Design targets are not safety trips (B2).
+        if self.kind in (CardKind.INFORMATIONAL, CardKind.PERFORMANCE):
+            # No safety derivation — badge suppressed / target% in render (B.6).
             self.status = StatusLevel.NORMAL
         else:
             self.status = self._status_from_bar(bar_value, bar_warning, bar_limit)
-        if self.status_override is not None:
+        if self.status_override is not None and self.kind is CardKind.SAFETY:
             self.status = self.status_override
+        elif self.status_override is not None and self.kind is not CardKind.SAFETY:
+            # Non-safety kinds ignore TRIP/WARNING overrides (Decision 4 / B.6).
+            self.status = StatusLevel.NORMAL
 
     def _resolve_bar_thresholds(self) -> tuple[float, float, float]:
         """Map display value + thresholds to the scalar tracked on the margin bar."""
@@ -352,11 +352,14 @@ _KPI_CSS = """
     white-space:    normal;
     overflow:       visible;
     text-overflow:  clip;
+    overflow-wrap:  anywhere;
+    word-break:     break-word;
     min-width:      0;
     flex:           1 1 auto;
     display:        inline-flex;
     align-items:    center;
     line-height:    1.25;
+    padding-right:  0.25rem;
 }
 
 /* ── Status badge ───────────────────────────────────────────────────────── */
@@ -366,8 +369,14 @@ _KPI_CSS = """
     letter-spacing: 0.07em;
     padding:        1px 5px;
     border-radius:  3px;
-    white-space:    nowrap;
+    /* B.6 — allow wrap so ABOVE NAMEPLATE · 110% does not collide with title at 1271px */
+    white-space:    normal;
+    text-align:     right;
+    max-width:      46%;
+    overflow-wrap:  anywhere;
+    word-break:     break-word;
     flex-shrink:    0;
+    line-height:    1.2;
 }
 .kl-badge-normal      { background: rgba(61,214,140,0.13); color: #3dd68c; }
 .kl-badge-warning     { background: rgba(243,160,51,0.15); color: #f3a033; }
@@ -384,9 +393,13 @@ _KPI_CSS = """
     color:       #7a8fa6;
     letter-spacing: 0.04em;
     margin-top:  -0.05rem;
-    white-space: nowrap;
-    overflow:    hidden;
-    text-overflow: ellipsis;
+    /* B.6 — wrap dual thresholds / ABOVE NAMEPLATE · N% at ~1271px; do not clip. */
+    white-space: normal;
+    overflow:    visible;
+    overflow-wrap: anywhere;
+    word-break:  break-word;
+    line-height: 1.25;
+    max-width:   100%;
 }
 .kl-limit-readout strong {
     color: #e8eef4;
@@ -744,26 +757,40 @@ def _build_card_html(card: KPICard) -> str:
         f'?<span class="kl-hover-tip">{tip_text}</span></span>'
     )
 
-    # Informational: no safety badge — show % of reference / above-nameplate (Decision 4).
-    if card.kind is CardKind.INFORMATIONAL:
+    # Informational / performance: no safety badge (B.6 / Decision 4).
+    if card.kind in (CardKind.INFORMATIONAL, CardKind.PERFORMANCE):
         sl = "info"
-        ref = card.reference_value if card.reference_value is not None else (
-            float(card.limit_display) if card.limit_display is not None else float(card.limit)
-        )
-        ref_name = (card.limit_display_label or "ref").lower()
-        if ref > 0.0 and card.value > ref * (1.0 + 1e-4):
-            badge_text = (
-                "ABOVE NAMEPLATE"
-                if "nameplate" in ref_name or "rated" in ref_name
-                else "ABOVE REF"
-            )
-        elif ref > 0.0:
-            pct = 100.0 * card.value / ref
+        ref = card.reference_value
+        if ref is None and card.limit_display is not None:
+            ref = float(card.limit_display)
+        if ref is None and abs(float(card.limit)) > 1e-12:
+            ref = float(card.limit)
+        ref_name = (card.limit_display_label or "target").lower()
+        term_note = (card.description or "").upper()
+        if card.value_override in ("N/A", "—") or (
+            card.value_override == "0" and "TERMINAT" in term_note
+        ):
+            badge_text = "TERMINATED" if "TERMINAT" in term_note else "N/A"
+        elif "TERMINAT" in term_note or "UNREACHABLE" in term_note:
+            badge_text = "TERMINATED" if "TERMINAT" in term_note else "UNREACHABLE"
+        elif ref is not None and ref > 0.0:
+            pct = 100.0 * float(card.value) / ref
             if abs(pct - 100.0) < 0.05:
                 pct = 100.0
-            badge_text = f"{pct:.0f}% of ref"
+            if float(card.value) > ref * (1.0 + 1e-4):
+                # "nameplate" / "rated at η" → electrical wording; plain "rated" → target.
+                electric_ref = (
+                    "nameplate" in ref_name
+                    or "rated at" in ref_name
+                    or ref_name.strip() in {"rated at η", "rated at eta"}
+                )
+                above = "ABOVE NAMEPLATE" if electric_ref else "ABOVE TARGET"
+                badge_text = f"{above} · {pct:.0f}%"
+            else:
+                label = "ref" if card.kind is CardKind.INFORMATIONAL else "target"
+                badge_text = f"{pct:.0f}% of {label}"
         else:
-            badge_text = "INFO"
+            badge_text = "INFO" if card.kind is CardKind.INFORMATIONAL else "TARGET"
         guide_opacity = "0.28"
     else:
         sl = card.status.value
@@ -792,6 +819,40 @@ def _build_card_html(card: KPICard) -> str:
         )
     elif card.value_override is not None or card.limit_display_label == "":
         limit_html = ""
+    elif card.kind is CardKind.SAFETY and card.limit_readout_override is None:
+        # B.6 — safety cards print warn and trip on the face.
+        warn_v = float(card.warning_threshold)
+        trip_v = float(card.limit) if card.limit_display is None else float(card.limit)
+        # Prefer explicit dual readout when warn ≠ trip role.
+        def _fmt_thr(v: float) -> str:
+            if 0.5 <= abs(v) < 2.0:
+                return f"{v:.3f}".rstrip("0").rstrip(".") if abs(v - round(v, 2)) > 1e-9 else f"{v:.2f}"
+            if abs(v) >= 100.0:
+                return f"{v:.0f}"
+            if abs(v) >= 10.0:
+                return f"{v:.1f}"
+            return f"{v:.2f}"
+        unit_bit = f" {card.unit}" if card.unit and card.unit != "—" else ""
+        printed_trip = (
+            float(card.limit_display) if card.limit_display is not None else trip_v
+        )
+        # If limit_display differs from status trip, both already handled via override (DNBR).
+        if card.limit_display is not None and abs(float(card.limit_display) - float(card.limit)) > 1e-9:
+            limit_html = (
+                f'<div class="kl-limit-readout">'
+                f'{html.escape(card.limit_display_label or "limit")} '
+                f'<strong>{_fmt_thr(float(card.limit_display))}</strong>'
+                f'{html.escape(unit_bit)} · warn {_fmt_thr(warn_v)} · trip {_fmt_thr(float(card.limit))}'
+                f'{html.escape(unit_bit)}</div>'
+            )
+        else:
+            trip_name = card.limit_display_label or "trip"
+            limit_html = (
+                f'<div class="kl-limit-readout">'
+                f'warn <strong>{_fmt_thr(warn_v)}</strong>{html.escape(unit_bit)} · '
+                f'{html.escape(trip_name)} <strong>{_fmt_thr(printed_trip)}</strong>'
+                f'{html.escape(unit_bit)}</div>'
+            )
     else:
         limit_val = card.limit if card.limit_display is None else float(card.limit_display)
         limit_name = card.limit_display_label or "limit"
@@ -1005,6 +1066,32 @@ def make_dnbr_card(
         limit_readout_override=f"SAFDL {safdl:.2f} (warn) · DNB trip 1.00",
         value_override="∞" if not math.isfinite(raw) else None,
         kind=CardKind.SAFETY,
+    )
+
+
+def make_dnbr_na_card(*, reason: str) -> KPICard:
+    """
+    DNBR not applicable — informational, not a WARNING/TRIP safety badge (B.6).
+
+    Args:
+        reason: short validity-domain reason shown on the card face
+    """
+    from config import DNBR_LIMIT
+    return KPICard(
+        label="DNBR",
+        value=0.0,
+        unit="—",
+        limit=1.0,
+        warning_threshold=float(DNBR_LIMIT),
+        direction="higher_is_safer",
+        description=f"N/A — {reason}",
+        help_key="dnbr",
+        show_margin_bar=False,
+        value_override="N/A",
+        kind=CardKind.INFORMATIONAL,
+        limit_display=float(DNBR_LIMIT),
+        limit_display_label="SAFDL",
+        limit_readout_override=f"SAFDL {float(DNBR_LIMIT):.2f} (warn) · DNB trip 1.00 · N/A",
     )
 
 
