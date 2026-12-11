@@ -1,9 +1,12 @@
 # Gate: repair-a (Phase A — Cache, visible regressions, state integrity)
 
 **Starting commit:** `51e0836ded5016c1781a20bfed7ef6bf5a8038cb` (`phase-r6` on `production`)  
-**Ending commit:** `bbafce8` (`repair-a step-a.5`)  
-**Brief:** `RRepair.md` Phase A  
-**Status:** Phase A implementation complete — awaiting Tyler gate approval (no `repair-a` tag until approved).
+**Ending commit (pre-A.6 / independent audit):** `66aee16`  
+**Brief:** `RRepair.md` Phase A (+ A.6 residuals)  
+**Status:** Independent audit = Partial. A.6 in progress. Do **not** tag `repair-a`.
+
+**Pre-A.6 LOC vs `51e0836`:** **+1346 / −95** (11 files).  
+**Pre-A.6 suite:** 1,038 passed, 0 failed, 3 xfailed, **8,193 warnings**.
 
 ---
 
@@ -16,7 +19,8 @@
 | A3 | Homepage HTML | DONE |
 | A4 | Visible honesty footers | DONE |
 | A5 | Switch state and error handling | DONE |
-| Gate | Full suite + live checks; STOP | DONE — awaiting Tyler |
+| Gate | Full suite + live checks; STOP | DONE — audit Partial |
+| A.6 | Audit residuals (fingerprint completeness, generic errors, docs) | IN PROGRESS |
 
 ---
 

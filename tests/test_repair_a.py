@@ -497,3 +497,173 @@ def test_a2_old_fingerprint_manifest_with_stale_sbo_is_rejected(tmp_path, monkey
     assert float(fresh.sol.y[7, -1]) == pytest.approx(513.50, abs=0.05)
     assert float(fresh.sol.y[8, -1]) == pytest.approx(509.05, abs=0.05)
     assert not fresh.from_cache
+
+
+# ── A.6 — independent audit residuals ─────────────────────────────────────────
+
+
+def test_a6_cp_fuel_change_changes_scenario_fingerprint(monkeypatch):
+    """CP_FUEL enters the thermal ODE — fingerprint must include it."""
+    import config
+    from cache.scenarios import _fingerprint
+
+    fp_before = _fingerprint()
+    monkeypatch.setattr(config, "CP_FUEL", float(config.CP_FUEL) * 1.07)
+    assert _fingerprint() != fp_before, (
+        "scenario fingerprint ignored CP_FUEL change"
+    )
+
+
+def test_a6_beta_groups_change_changes_scenario_fingerprint(monkeypatch):
+    """Keepin BETA_GROUPS shape kinetics — fingerprint must include them."""
+    import config
+    from cache.scenarios import _fingerprint
+
+    fp_before = _fingerprint()
+    monkeypatch.setattr(
+        config,
+        "BETA_GROUPS",
+        np.asarray(config.BETA_GROUPS, dtype=float) * 1.03,
+    )
+    assert _fingerprint() != fp_before, (
+        "scenario fingerprint ignored BETA_GROUPS change"
+    )
+
+
+def test_a6_fingerprint_sources_include_config_cache_and_pwr_models():
+    """Source hash must cover config, cache, and every PWR model used by scenarios."""
+    from cache.scenarios import _FINGERPRINT_SOURCE_FILES
+
+    names = {p.name for p in _FINGERPRINT_SOURCE_FILES}
+    required = {
+        "config.py",
+        "scenarios.py",  # cache/scenarios.py
+        "kinetics.py",
+        "xenon.py",
+        "samarium.py",
+        "rods.py",
+        "thermal.py",
+        "short_scale.py",
+        "library.py",
+        "thermal_hydraulics.py",
+    }
+    missing = sorted(required - names)
+    assert not missing, f"fingerprint source list missing: {missing}"
+
+
+def test_a6_kinetics_source_bytes_change_invalidates_fingerprint(tmp_path, monkeypatch):
+    """Altering models/pwr/kinetics.py bytes must change the scenario fingerprint."""
+    import cache.scenarios as cs
+
+    kin_paths = [p for p in cs._FINGERPRINT_SOURCE_FILES if p.name == "kinetics.py"]
+    assert kin_paths, "kinetics.py not in _FINGERPRINT_SOURCE_FILES"
+    kin = kin_paths[0]
+    alt = tmp_path / "kinetics.py"
+    alt.write_bytes(kin.read_bytes() + b"\n# repair-a.6 fingerprint bump\n")
+    new_files = tuple(
+        alt if p.name == "kinetics.py" else p for p in cs._FINGERPRINT_SOURCE_FILES
+    )
+    fp_before = cs._fingerprint()
+    monkeypatch.setattr(cs, "_FINGERPRINT_SOURCE_FILES", new_files)
+    assert cs._fingerprint() != fp_before
+
+
+@pytest.mark.parametrize(
+    "exc_text",
+    [
+        "scenario boom at /Users/kingkahuna/NUCLEARTWIN/secret_solver.py:99",
+        "fail reading /home/ubuntu/proj/models/pwr/kinetics.py",
+        "cannot open /tmp/agent-tools/xyz.npz",
+        "ImportError: /opt/miniconda3/lib/python3.13/site-packages/foo.so",
+        r"WindowsPath boom at C:\Users\tyler\NUCLEARTWIN\secret.py:12",
+        r"fail D:\build\cache\scenarios.py line 40",
+    ],
+)
+def test_a6_user_facing_solve_error_is_generic_for_path_variants(exc_text):
+    """
+    User-facing solve errors must be a generic message — no path fragments,
+    no exception text. Full details stay in developer logs only (A.6).
+    """
+    from ui.transient import USER_SAFE_SOLVE_FAILURE, _user_safe_error
+
+    out = _user_safe_error(RuntimeError(exc_text))
+    assert out == USER_SAFE_SOLVE_FAILURE
+    for leak in (
+        "/Users",
+        "/home",
+        "/tmp",
+        "/opt",
+        "C:\\",
+        "D:\\",
+        "secret_solver",
+        "secret.py",
+        "kinetics.py",
+        "xyz.npz",
+        "site-packages",
+        "kingkahuna",
+        "tyler",
+        "NUCLEARTWIN",
+    ):
+        assert leak.lower() not in out.lower(), f"leaked {leak!r} in {out!r}"
+
+
+def test_a6_live_forced_failure_shows_only_generic_message():
+    """AppTest path: forced scenario failure must not echo exception/path text."""
+    from ui.transient import USER_SAFE_SOLVE_FAILURE
+
+    at = make_app_test(default_timeout=600)
+    at.session_state["app_view"] = REACTOR_PWR
+    at.session_state["active_reactor"] = REACTOR_PWR
+    at.run()
+    assert not at.exception
+    at.button(key="btn_scenario_scram").click().run()
+
+    boom = RuntimeError(
+        "scenario boom at /Users/kingkahuna/NUCLEARTWIN/secret_solver.py:99"
+    )
+    with patch("ui.transient.get_cached_scenario", side_effect=boom):
+        at.session_state["pending_scenario"] = "sbo"
+        at.session_state["active_scenario_key"] = None
+        at.run()
+
+    err_text = " ".join(getattr(e, "value", "") or "" for e in at.error)
+    assert USER_SAFE_SOLVE_FAILURE in err_text
+    assert "secret_solver" not in err_text
+    assert "/Users" not in err_text
+    assert "scenario boom" not in err_text
+
+
+def test_a6_family_switch_clears_pwr_solve_failed():
+    """Leaving PWR must clear pwr_solve_failed so it cannot leak onto other pages."""
+    from streamlit.testing.v1 import AppTest
+
+    def _script() -> None:
+        import streamlit as st
+        from ui.app_sections import _clear_pwr_transient_overlay as clear
+
+        st.session_state["pwr_solve_failed"] = "scenario_load_failed"
+        st.session_state["last_transient_sol"] = object()
+        clear()
+        st.markdown(
+            "cleared"
+            if "pwr_solve_failed" not in st.session_state
+            else f"kept:{st.session_state['pwr_solve_failed']}"
+        )
+
+    at = AppTest.from_function(_script, default_timeout=60)
+    at.run()
+    assert not at.exception
+    joined = " ".join(getattr(e, "value", "") or "" for e in at.markdown)
+    assert "cleared" in joined
+    assert "kept:" not in joined
+
+
+def test_a6_centerline_has_no_bare_silent_exception():
+    """Centerline path must not use a bare `except Exception:` swallow."""
+    import inspect
+    import ui.transient as tr
+
+    src = inspect.getsource(tr.render_transient_tab)
+    # The silent swallow was: except Exception: T_centerline = nan
+    assert "except Exception:\n        T_centerline" not in src.replace("\r\n", "\n")
+    assert "except Exception:\n            T_centerline" not in src.replace("\r\n", "\n")
