@@ -2,7 +2,8 @@
 
 **Starting commit:** `51e0836ded5016c1781a20bfed7ef6bf5a8038cb` (`phase-r6` on `production`)  
 **Pre-A.6 ending commit (independent audit):** `66aee16`  
-**A.6 ending commit:** _(see Commits; HEAD after A.6.4 docs)_  
+**A.6 ending commit:** `eb5c55f`  
+
 **Brief:** `RRepair.md` Phase A (+ A.6)  
 **Status:** Independent audit = **Partial**. A.6 code residuals done — awaiting Tyler. **Do not tag `repair-a`.**
 
@@ -108,7 +109,7 @@ Centerline uses `(RuntimeError, ValueError, ZeroDivisionError, TypeError)` + `_L
 | A.6.1 | `eaee078` | failing tests for A.6 audit residuals |
 | A.6.2 | `b1079a4` | complete scenario fingerprint sources and thermal/kinetics inputs |
 | A.6.3 | `118ffa1` | generic solve-failure copy; clear failed flag on switch |
-| A.6.4 | _(this)_ | RRepair A.6 + gate doc corrections |
+| A.6.4 | `eb5c55f` | RRepair A.6 + gate doc corrections |
 
 ---
 
