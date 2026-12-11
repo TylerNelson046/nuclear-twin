@@ -251,6 +251,10 @@ def _msr_profile() -> ReactorProfile:
         P_recirc_MWe=0.0,
         P_net_MWe=P_net,
         eta_label="high-temperature cycle (hypothetical)",
+        # B.6.5 — η = P_net / operating primary (MSRE-rated × power_frac); not a plant nameplate.
+        eta_denominator_label=(
+            f"operating {P_th_MW:.1f} MWth primary (MSRE-rated × power_frac)"
+        ),
         capacity_factor=float(cfg.CF_TARGET_MSR),
         peak_temp_C=float(run.T_fuel[-1]),
         peak_temp_where="fuel salt at the core outlet",
@@ -296,6 +300,10 @@ def _tokamak_profile() -> ReactorProfile:
         P_recirc_MWe=out.P_recirc / 1e6,
         P_net_MWe=(out.P_electric - out.P_recirc) / 1e6,
         eta_label="thermal cycle (hypothetical)",
+        # B.6.5 — η divides plant thermal (fusion + recovered aux heat), not a turbine nameplate.
+        eta_denominator_label=(
+            f"operating thermal {out.P_thermal / 1e6:.1f} MWth (fusion+aux heat)"
+        ),
         capacity_factor=float(cfg.CF_TARGET_TOK),
         peak_temp_C=float(op.T_keV) * cfg.KEV_TO_KELVIN - 273.15,
         peak_temp_where="volume-averaged plasma",
@@ -336,6 +344,11 @@ def _helion_profile() -> ReactorProfile:
         P_recirc_MWe=P_in_MW,
         P_net_MWe=P_out_MW - P_in_MW,
         eta_label="pulse energy recovered (direct conversion)",
+        # B.6.5 — no Rankine η; Faithful η_direct is proprietary / user-supplied only.
+        eta_denominator_label=(
+            "N/A — η_direct proprietary (not modelled); Compare ratio uses pulse "
+            f"capacitor input {P_in_MW:.3f} MW·avg, not a thermal primary"
+        ),
         capacity_factor=None,
         peak_temp_C=float(diag.T_i_keV) * cfg.KEV_TO_KELVIN - 273.15,
         peak_temp_where="peak ion temperature at burn",
