@@ -113,6 +113,8 @@ class ReactorProfile:
 
     delivers_net_electricity: bool
     electricity_basis: str  # provenance: measured design, or hypothetical overlay
+    # Phase B — disclose whether η divides by rated or operating primary power
+    eta_denominator_label: str = ""
 
     @property
     def eta_conversion(self) -> float:
@@ -205,7 +207,8 @@ def _pwr_profile() -> ReactorProfile:
         P_gross_MWe=P_net,
         P_recirc_MWe=0.0,
         P_net_MWe=P_net,
-        eta_label="Rankine steam cycle",
+        eta_label="Rankine steam cycle (÷ rated 3400 MWth)",
+        eta_denominator_label="rated 3400 MWth primary",
         capacity_factor=capacity_factor,
         peak_temp_C=float(snap.T_fuel_C),
         peak_temp_where="average fuel pellet",
@@ -491,7 +494,12 @@ def design_point_rows(profiles: tuple[ReactorProfile, ...]) -> list[tuple[str, l
             for p in profiles
         ]),
         ("Conversion efficiency", [
-            f"{_fmt_pct(p.eta_conversion)}<span class='cmp-sub'>{html.escape(p.eta_label)}</span>"
+            (
+                f"{_fmt_pct(p.eta_conversion)}"
+                f"<span class='cmp-sub'>{html.escape(p.eta_label)}"
+                f"{(' · ' + html.escape(p.eta_denominator_label)) if p.eta_denominator_label else ''}"
+                f"</span>"
+            )
             for p in profiles
         ]),
         ("Capacity factor", [_fmt_pct(p.capacity_factor) for p in profiles]),

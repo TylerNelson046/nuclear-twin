@@ -40,6 +40,7 @@ def test_deeply_supercritical_boron_zero_flags_search_cap() -> None:
 
 
 def test_electrical_meta_supercritical_at_zero_boron() -> None:
+    """Decision 4 — electrical footer carries context; no safety badge/status."""
     desc, status = tr._electrical_snapshot_meta(
         power_frac=1.0,
         power_pct=100,
@@ -51,9 +52,10 @@ def test_electrical_meta_supercritical_at_zero_boron() -> None:
         supercritical=True,
     )
     assert "Supercritical" in desc
-    assert ">300%" in desc
+    assert "300%" in desc
     assert "+10332" in desc
-    assert status == StatusLevel.TRIP
+    assert "informational" in desc.lower()
+    assert status is None
 
 
 def test_kpi_criticality_aligned_at_operating_power() -> None:
@@ -96,33 +98,23 @@ def test_mwe_rises_with_boron_before_rated_cap() -> None:
     assert _mwe_at(1100.0) > _mwe_at(1200.0) + 100.0
 
 
-def test_trip_electrical_card_keeps_numeric_mwe_with_trip_badge() -> None:
-    """R3.2: trip is the status badge — value stays a number (never 'Trip' override)."""
-    card = KPICard(
-        "Electrical power",
-        0.0,
-        "MWe",
-        limit=1060.0,
-        warning_threshold=901.0,
-        direction="higher_is_safer",
-        description="Supercritical trip",
-        status_override=StatusLevel.TRIP,
-        limit_display=1060.0,
-        limit_display_label="nameplate",
-    )
+def test_informational_electrical_card_keeps_numeric_mwe_without_safety_badge() -> None:
+    """Decision 4: electrical value stays numeric; no TRIP/NORMAL safety badge."""
+    from ui.kpi_card import make_electrical_power_card
+
+    card = make_electrical_power_card(0.0, nameplate_mwe=1060.0, eta_thermal=0.33)
     html = _build_card_html(card)
-    # Status badge may say TRIP; the *value* must remain numeric (not value_override="Trip").
-    assert 'value_override' not in html
     assert "MWe" in html
-    assert "kl-trip" in html
-    assert "nameplate" in html
-    assert ">0<" in html or ">0.<" in html or "0.0" in html
+    assert "nameplate" in html.lower() or "ref" in html.lower()
+    assert "TRIP" not in html
+    assert "NORMAL" not in html
+    assert ">0<" in html or "0%" in html or ">0.<" in html or ">0</" in html
 
 
 def test_coastdown_kpis_reflect_commanded_subcriticality() -> None:
-    """High boron at 100 % command: ρ and k_eff show subcriticality at commanded power."""
-    from config import P_RATED_TH
-    from ui.kpi_card import electric_power_display_max_mwe, make_keff_card, make_reactivity_card
+    """High boron at 100 % command: ρ/k show Decision 3 subcritical/shutdown; elec informational."""
+    from config import P_RATED_ELEC, P_RATED_TH
+    from ui.kpi_card import make_electrical_power_card, make_keff_card, make_reactivity_card
 
     boron = 1200.0
     crit, _ = tr._find_critical_power_fraction(
@@ -139,26 +131,22 @@ def test_coastdown_kpis_reflect_commanded_subcriticality() -> None:
     assert k < 1.0
     assert k == pytest.approx(1.0 / (1.0 - rho / 1e5), rel=1e-9)
     stat = tr._criticality_status_from_rho(rho)
+    assert stat in (StatusLevel.SUBCRITICAL, StatusLevel.SHUTDOWN)
     _, elec_stat = tr._electrical_snapshot_meta(
         power_frac=1.0, power_pct=100, operating_power_frac=op,
         crit_power_frac=crit, crit_search_capped=False,
         rho_pcm=rho, eta_thermal=0.33, supercritical=sup,
     )
+    assert elec_stat is None
     mwe = tr._electric_mwe(op, 1.0, tr._outlet_temp_from_power(op * P_RATED_TH, 1.0), 0.33)
-    from config import P_RATED_ELEC
     nameplate = float(P_RATED_ELEC) / 1e6
-    elec = KPICard(
-        "Electrical power", mwe, "MWe",
-        limit=nameplate, warning_threshold=nameplate * 0.85,
-        direction="higher_is_safer", description="coastdown",
-        display_max=electric_power_display_max_mwe(P_RATED_TH),
-        status_override=elec_stat,
-        limit_display=nameplate,
-        limit_display_label="nameplate",
-    )
-    assert make_keff_card(k, status_override=stat).status == StatusLevel.NORMAL
-    assert make_reactivity_card(rho, status_override=stat).status == StatusLevel.NORMAL
-    assert elec.status == StatusLevel.NORMAL
+    elec = make_electrical_power_card(mwe, nameplate_mwe=nameplate, eta_thermal=0.33)
+    assert make_keff_card(k).status == stat
+    assert make_reactivity_card(rho).status == stat
+    from ui.kpi_card import CardKind
+    assert elec.kind is CardKind.INFORMATIONAL
+    html = _build_card_html(elec)
+    assert "TRIP" not in html and "NORMAL" not in html
 
 
 def test_operating_power_respects_command_not_rated_cap() -> None:

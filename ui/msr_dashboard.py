@@ -117,9 +117,12 @@ def _shared_transient_kpi_cards(
     eta_thermal: float,
 ) -> list[KPICard]:
     """KPI cards identical for both fuel cycles at the same operating point."""
+    from ui.kpi_card import CardKind, make_electrical_power_card
+
     p_th = cfg.P_RATED_MSR_TH * power_frac
     p_e_mwe = msr_eff.net_electric_power(p_th, eta_thermal) / 1e6
-    p_e_rated_mwe = (cfg.P_RATED_MSR_TH / 1e6) * eta_thermal * max(power_frac, 1e-6)
+    # Decision 4 — rated electric at η is independent of current power_frac.
+    p_e_rated_mwe = (cfg.P_RATED_MSR_TH / 1e6) * eta_thermal
     dT_core = power_frac * cfg.P_RATED_MSR_TH / (cfg.MDOT_SALT_MSR * cfg.CP_SALT_MSR)
     return [
         KPICard(
@@ -127,27 +130,38 @@ def _shared_transient_kpi_cards(
             limit=cfg.P_RATED_MSR_TH / 1e6 * 1.2,
             warning_threshold=cfg.P_RATED_MSR_TH / 1e6 * 1.1,
             direction="lower_is_safer",
-            description="Fission power in the salt [M-8]",
+            description=(
+                "Fission power in the salt [M-8] · illustrative project envelope "
+                "110/120% of rated (not a plant trip setpoint)"
+            ),
             display_max=cfg.P_RATED_MSR_TH / 1e6 * 1.3,
+            kind=CardKind.PERFORMANCE,
+            limit_display=cfg.P_RATED_MSR_TH / 1e6,
+            limit_display_label="rated",
         ),
-        KPICard(
-            "Net electric", p_e_mwe, "MWe",
-            limit=p_e_rated_mwe,
-            warning_threshold=p_e_rated_mwe * 0.85,
-            direction="higher_is_safer",
+        make_electrical_power_card(
+            p_e_mwe,
+            nameplate_mwe=p_e_rated_mwe,
+            eta_thermal=eta_thermal,
+            label="Net electric",
+            rated_label="rated at η",
             description=(
                 "Thermal power × your power-cycle efficiency (hypothetical) [M-15] · "
-                f"threshold is rated electric at this η ({p_e_rated_mwe:.0f} MWe), not a gauge half"
+                f"rated electric at this η is {p_e_rated_mwe:.3f} MWe (independent of power_frac)"
             ),
             display_max=electric_power_display_max_mwe(cfg.P_RATED_MSR_TH),
-            limit_display=p_e_rated_mwe,
-            limit_display_label="rated at η",
+            help_key=None,
         ),
         KPICard(
             "Core heat rise", dT_core, "°C", limit=60.0, warning_threshold=45.0,
             direction="lower_is_safer",
-            description="Salt temperature rise across the core (outlet − inlet) [M-8]",
+            description=(
+                "Salt temperature rise across the core (outlet − inlet) [M-8] · "
+                "illustrative project band (not a plant trip)"
+            ),
             display_max=70.0,
+            kind=CardKind.PERFORMANCE,
+            limit_display_label="design target",
         ),
     ]
 
@@ -161,6 +175,8 @@ def _circulating_fuel_cards(run: _MsrTransientRun, *, compare: bool) -> list[KPI
         "Delayed neutrons that decay in the external salt loop [M-4]" if compare
         else "Delayed neutrons that leave the core and decay in the loop [M-4]"
     )
+    from ui.kpi_card import CardKind
+
     cards = [
         KPICard(
             beta_label, run.beta_pcm, "pcm",
@@ -169,18 +185,23 @@ def _circulating_fuel_cards(run: _MsrTransientRun, *, compare: bool) -> list[KPI
             direction="higher_is_safer",
             description=(
                 f"In-core delayed-neutron worth [M-4] · no-flow baseline "
-                f"{run.beta_tot_pcm:.0f} pcm — threshold is a floor (min), not a ceiling"
+                f"{run.beta_tot_pcm:.0f} pcm — illustrative floor (project band), not a plant trip"
             ),
             display_max=run.beta_tot_pcm * 1.05,
             limit_display=0.20 * run.beta_tot_pcm,
             limit_display_label="min",
+            kind=CardKind.PERFORMANCE,
         ),
         KPICard(
             circ_label, run.circ_loss, "pcm",
             limit=400.0, warning_threshold=300.0,
             direction="lower_is_safer",
-            description=circ_desc,
+            description=(
+                f"{circ_desc} · illustrative project band 300/400 pcm (not a plant trip)"
+            ),
             display_max=450.0,
+            kind=CardKind.PERFORMANCE,
+            limit_display_label="design target",
         ),
     ]
     sol = getattr(run, "sol", None)

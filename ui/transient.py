@@ -60,13 +60,17 @@ from solvers.short_scale import (
 )
 from ui.info_blurbs import blurb, render_chart_title
 from ui.kpi_card import (
+    CardKind,
     KPICard,
     StatusLevel,
     electric_power_display_max_mwe,
     make_dnbr_card,
+    make_electrical_power_card,
     make_fuel_temp_card,
+    make_informational_card,
     make_keff_card,
     make_reactivity_card,
+    reactivity_status_from_rho_pcm,
     render_kpi_grid,
 )
 from ui.theme import COLORS, add_event_marker, apply_plotly_theme, render_plotly_chart
@@ -634,17 +638,66 @@ def _supercritical_warning_pcm() -> float:
 
 def _criticality_status_from_rho(rho_pcm: float) -> StatusLevel:
     """
-    Two-sided criticality badge from net reactivity [pcm] (R3 card contract).
+    Decision 3 criticality badge from net reactivity [pcm].
 
-    Supercritical: WARNING / TRIP above stated pcm thresholds.
-    Near-critical and deep subcritical (shutdown): NORMAL — large negative ρ
-    is not a ±band breach against the +trip threshold.
+    Delegates to ``reactivity_status_from_rho_pcm`` (TRIP / WARNING / NORMAL /
+    SUBCRITICAL / SHUTDOWN). Kept as a thin alias for existing callers.
     """
-    if rho_pcm > _supercritical_trip_pcm():
-        return StatusLevel.TRIP
-    if rho_pcm > _supercritical_warning_pcm():
-        return StatusLevel.WARNING
-    return StatusLevel.NORMAL
+    return reactivity_status_from_rho_pcm(float(rho_pcm))
+
+
+def mixed_state_banner_text(
+    *,
+    commanded_power_frac: float,
+    operating_power_frac: float,
+    rho_pcm_at_command: float,
+    rod_frac: float,
+    boron_ppm: float,
+    crit_search_capped: bool,
+    fuel_temp_implies_full_power: bool = False,
+) -> str | None:
+    """
+    Appendix A / Phase B — label commanded-vs-operating mixed or invalid states.
+
+    Returns a visible banner string when cards/temps/ρ/operating power do not
+    describe one coherent state; otherwise None.
+    """
+    reasons: list[str] = []
+    # Supercritical at a commanded mid-power point (P50-like ~+1224 pcm).
+    if commanded_power_frac < 0.95 and rho_pcm_at_command > 200.0:
+        reasons.append(
+            f"commanded power {commanded_power_frac * 100:.0f}% with "
+            f"ρ ≈ {rho_pcm_at_command:+.0f} pcm (supercritical at the commanded point)"
+        )
+    if (
+        fuel_temp_implies_full_power
+        and operating_power_frac < 0.05
+        and rod_frac >= 0.25
+    ):
+        reasons.append(
+            f"rods at {rod_frac * 100:.0f}% with full-power-like temperatures while "
+            f"operating power is {operating_power_frac * 100:.0f}%"
+        )
+    if boron_ppm <= 0.0 and crit_search_capped:
+        reasons.append(
+            "boron at 0 ppm with critical-search capped — reactivity/power story is mixed"
+        )
+    if (
+        abs(commanded_power_frac - operating_power_frac) > 0.02
+        and abs(rho_pcm_at_command) > 200.0
+        and operating_power_frac < commanded_power_frac * 0.98
+    ):
+        reasons.append(
+            f"operating power {operating_power_frac * 100:.0f}% ≠ commanded "
+            f"{commanded_power_frac * 100:.0f}% while ρ ≈ {rho_pcm_at_command:+.0f} pcm"
+        )
+    if not reasons:
+        return None
+    return (
+        "**Mixed / invalid commanded-versus-operating state.** "
+        + "; ".join(reasons)
+        + ". Cards below describe this mixed state — not a single steady operating point."
+    )
 
 
 def _sustainable_power_fraction(commanded: float, crit_power_frac: float) -> float:
@@ -727,26 +780,24 @@ def _electrical_snapshot_meta(
     supercritical: bool,
 ) -> tuple[str, StatusLevel | None]:
     """
-    Footer text and badge status for the electrical-power KPI.
+    Footer text for the electrical-power KPI (Decision 4 — informational).
 
-    Operating power tracks critical power (boron/rods) until command is exceeded.
+    Status is always None: electrical has no safety badge. Criticality lives on
+    the ρ / k_eff cards.
     """
+    _ = crit_search_capped  # retained for call-site compatibility
     if supercritical:
-        crit_label = (
-            f">{crit_power_frac * 100:.0f}%"
-            if crit_search_capped
-            else f"{crit_power_frac * 100:.0f}%"
-        )
         return (
             f"Supercritical at {power_pct}% command — critical power "
-            f"{crit_label} rated (+{rho_pcm:.0f} pcm excess)",
-            _criticality_status_from_rho(rho_pcm),
+            f"{crit_power_frac * 100:.0f}% rated (+{rho_pcm:.0f} pcm excess); "
+            f"electrical is informational (not a safety limit)",
+            None,
         )
     if operating_power_frac < power_frac * 0.98:
         return (
             f"Critical power {crit_power_frac * 100:.0f}% — limited by boron/rods "
-            f"({power_pct}% commanded)",
-            _criticality_status_from_rho(rho_pcm),
+            f"({power_pct}% commanded); electrical is informational",
+            None,
         )
     if abs(rho_pcm) < 50.0:
         return (
@@ -1058,31 +1109,43 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         eta_thermal=eta_thermal,
         supercritical=_supercritical,
     )
+    _ = _elec_status  # Decision 4: electrical has no safety badge
     _elec_desc = (
         f"{_elec_desc} · operating at η={eta_thermal:.0%} "
-        f"(nameplate {_nameplate_mwe:.0f} MWe / {float(P_RATED_TH)/1e6:.0f} MWth)"
+        f"(nameplate {_nameplate_mwe:.0f} MWe / rated {float(P_RATED_TH)/1e6:.0f} MWth)"
     )
     rho_xe_pcm = float(comps.get("xenon", 0.0))
     P_mpa = primary_pressure_mpa(T_cool_avg)
 
+    _rod_frac = float(inputs.get("rod_insertion_pct", 0.0)) / 100.0
+    _fuel_full_power_like = (
+        operating_power_frac < 0.05
+        and _rod_frac >= 0.25
+        and float(T_fuel_avg) >= 500.0
+    )
+    _mixed = mixed_state_banner_text(
+        commanded_power_frac=power_frac,
+        operating_power_frac=operating_power_frac,
+        rho_pcm_at_command=rho_pcm,
+        rod_frac=_rod_frac,
+        boron_ppm=float(inputs.get("boron_ppm", 0.0)),
+        crit_search_capped=_crit_search_capped,
+        fuel_temp_implies_full_power=_fuel_full_power_like,
+    )
+    if _mixed:
+        st.warning(_mixed)
+
     kpi_cards: list[KPICard] = [
         make_keff_card(k_eff, status_override=_crit_kpi_status),
         make_reactivity_card(rho_pcm, status_override=_crit_kpi_status),
-        KPICard(
-            "Electrical power",
+        make_electrical_power_card(
             max(0.0, float(mwe)),
-            "MWe",
-            limit=_nameplate_mwe,
-            warning_threshold=_nameplate_mwe * 0.85,
-            direction="higher_is_safer",
+            nameplate_mwe=_nameplate_mwe,
+            eta_thermal=eta_thermal,
             description=_elec_desc,
-            help_key="electrical_power",
             display_max=electric_power_display_max_mwe(P_RATED_TH),
             compact=False,
             show_footer=True,
-            status_override=_elec_status,
-            limit_display=_nameplate_mwe,
-            limit_display_label="nameplate",
         ),
     ]
     if dnbr_value is None:
@@ -1124,8 +1187,14 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             limit=FUEL_MELT_TEMP_C,
             warning_threshold=FUEL_MELT_TEMP_C * 0.9,
             direction="lower_is_safer",
-            description="Pellet-average ODE thermal node (Eq I.1.4a)",
+            description=(
+                "Pellet-average ODE thermal node (Eq I.1.4a) — not peak/centerline; "
+                "melt figure is a reference only (not a safety badge for average fuel)"
+            ),
             help_key="t_fuel_average",
+            kind=CardKind.PERFORMANCE,
+            limit_display=FUEL_MELT_TEMP_C,
+            limit_display_label="melt ref",
         ),
         KPICard(
             "Coolant average temp",
@@ -1134,28 +1203,27 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             limit=SAT_TEMP_PRIMARY_C,
             warning_threshold=SAT_TEMP_PRIMARY_C - 15.0,
             direction="lower_is_safer",
-            description=f"Mean of inlet {T_INLET:.0f} °C and outlet {T_outlet:.0f} °C",
+            description=(
+                f"Bulk average of inlet {T_INLET:.0f} °C and outlet {T_outlet:.0f} °C — "
+                f"saturation compare belongs on outlet/hot channel, not this average"
+            ),
             help_key="t_coolant_outlet",
+            kind=CardKind.PERFORMANCE,
+            limit_display=SAT_TEMP_PRIMARY_C,
+            limit_display_label="T_sat ref",
         ),
-        KPICard(
+        make_informational_card(
             "Pressurizer pressure · passive",
             P_mpa,
             "MPa",
-            limit=17.2,
-            warning_threshold=16.5,
-            direction="lower_is_safer",
-            description=(
+            (
                 "Passive / display-only readout — follows coolant average; "
-                "anchored 15.51 MPa at rated T. Not a hydraulics solve."
+                "anchored 15.51 MPa at rated T. Not a hydraulics solve; "
+                "PORV/trip setpoints not modelled here."
             ),
-            help_key="primary_pressure",
-            limit_display=15.51,
-            limit_display_label="rated",
-            show_margin_bar=True,
-            display_min=14.0,
             display_max=17.5,
-            show_footer=True,
-            compact=False,
+            help_key="primary_pressure",
+            reference_value=15.51,
         ),
         KPICard(
             "Xenon worth",
@@ -1166,12 +1234,15 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             direction="higher_is_safer",
             description=(
                 "Xe-135 reactivity from the ODE ledger (Eq I.1.5c). "
-                "Post-shutdown peak ≈ −4754 pcm; envelope to "
-                f"−{XENON_PEAK_POISON_PCM:.0f} pcm (Lamarsh & Baratta Ch. 7)."
+                "Post-shutdown peak ≈ −4754 pcm; project envelope to "
+                f"−{XENON_PEAK_POISON_PCM:.0f} pcm (illustrative band)."
             ),
             help_key="xenon_worth",
             display_min=-float(XENON_PEAK_POISON_PCM),
             display_max=0.0,
+            kind=CardKind.PERFORMANCE,
+            limit_display=-float(XENON_PEAK_POISON_PCM),
+            limit_display_label="project envelope",
         ),
     ])
 

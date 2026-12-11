@@ -52,33 +52,54 @@ from ui.info_blurbs import blurb
 # ─────────────────────────────────────────────────────────────────────────────
 
 class StatusLevel(str, Enum):
-    """Four-tier operational status derived from value vs. thresholds."""
-    NORMAL  = "normal"
-    WARNING = "warning"
-    LIMIT   = "limit"
-    TRIP    = "trip"
+    """Operational status derived from value vs. thresholds (Decision 3 bands for ρ/k)."""
+    NORMAL      = "normal"
+    WARNING     = "warning"
+    LIMIT       = "limit"
+    TRIP        = "trip"
+    SUBCRITICAL = "subcritical"
+    SHUTDOWN    = "shutdown"
+
+
+class CardKind(str, Enum):
+    """
+    Card contract kinds (RRepair Phase B / Decision 4).
+
+    safety         — value, unit, printed warn/trip, direction, inclusive boundaries
+    performance    — design/target reference; must not masquerade as safety trip
+    informational  — value + reference/% ; no safety badge
+    """
+    SAFETY = "safety"
+    PERFORMANCE = "performance"
+    INFORMATIONAL = "informational"
 
 
 _STATUS_ICON: dict[StatusLevel, str] = {
-    StatusLevel.NORMAL:  "●",
-    StatusLevel.WARNING: "▲",
-    StatusLevel.LIMIT:   "■",
-    StatusLevel.TRIP:    "✕",
+    StatusLevel.NORMAL:      "●",
+    StatusLevel.WARNING:     "▲",
+    StatusLevel.LIMIT:       "■",
+    StatusLevel.TRIP:        "✕",
+    StatusLevel.SUBCRITICAL: "▽",
+    StatusLevel.SHUTDOWN:    "■",
 }
 
 _STATUS_LABEL: dict[StatusLevel, str] = {
-    StatusLevel.NORMAL:  "NORMAL",
-    StatusLevel.WARNING: "WARNING",
-    StatusLevel.LIMIT:   "LIMIT",
-    StatusLevel.TRIP:    "TRIP",
+    StatusLevel.NORMAL:      "NORMAL",
+    StatusLevel.WARNING:     "WARNING",
+    StatusLevel.LIMIT:       "LIMIT",
+    StatusLevel.TRIP:        "TRIP",
+    StatusLevel.SUBCRITICAL: "SUBCRITICAL",
+    StatusLevel.SHUTDOWN:    "SHUTDOWN",
 }
 
 # Colors aligned with dark-theme palette (theme.py)
 _STATUS_COLOR: dict[StatusLevel, str] = {
-    StatusLevel.NORMAL:  "#3dd68c",
-    StatusLevel.WARNING: "#f3a033",
-    StatusLevel.LIMIT:   "#e74c3c",
-    StatusLevel.TRIP:    "#e74c3c",
+    StatusLevel.NORMAL:      "#3dd68c",
+    StatusLevel.WARNING:     "#f3a033",
+    StatusLevel.LIMIT:       "#e74c3c",
+    StatusLevel.TRIP:        "#e74c3c",
+    StatusLevel.SUBCRITICAL: "#5b9fd4",
+    StatusLevel.SHUTDOWN:    "#8a9bb0",
 }
 
 
@@ -131,6 +152,11 @@ class KPICard:
     # Phase 5.1 — optional override for the printed "limit" line (e.g. DNBR SAFDL 1.30)
     limit_display:      float | None = None
     limit_display_label: str | None = None
+    # Phase B — card contract
+    kind:               CardKind = CardKind.SAFETY
+    reference_value:    float | None = None  # nameplate / rated for informational %
+    # Full visible threshold line when dual roles must both print (B2 hidden-threshold rule)
+    limit_readout_override: str | None = None
 
     # Derived (set in __post_init__, not user-supplied)
     status:       StatusLevel = field(init=False, repr=False)
@@ -175,8 +201,15 @@ class KPICard:
             0.0, min(100.0, (bar_limit - self._dmin) / span * 100.0),
         )
 
-        # ── status (3-tier — matches margin-bar zone colors) ───────────────────
-        self.status = self._status_from_bar(bar_value, bar_warning, bar_limit)
+        # ── status ────────────────────────────────────────────────────────────
+        if self.kind is CardKind.INFORMATIONAL:
+            # No safety derivation — badge suppressed in render; keep NORMAL for CSS fallback.
+            self.status = StatusLevel.NORMAL
+        elif self.kind is CardKind.PERFORMANCE and self.status_override is None:
+            # Design targets are not safety trips (B2).
+            self.status = StatusLevel.NORMAL
+        else:
+            self.status = self._status_from_bar(bar_value, bar_warning, bar_limit)
         if self.status_override is not None:
             self.status = self.status_override
 
@@ -291,6 +324,16 @@ _KPI_CSS = """
     box-shadow:   0 0 16px rgba(231,76,60,0.55);
 }
 
+.kl-subcritical {
+    border-color: rgba(91,159,212,0.55);
+}
+.kl-shutdown {
+    border-color: rgba(138,155,176,0.55);
+}
+.kl-info {
+    border-color: rgba(122,143,166,0.40);
+}
+
 /* ── Header row ─────────────────────────────────────────────────────────── */
 .kl-header {
     display:         flex;
@@ -326,10 +369,13 @@ _KPI_CSS = """
     white-space:    nowrap;
     flex-shrink:    0;
 }
-.kl-badge-normal  { background: rgba(61,214,140,0.13); color: #3dd68c; }
-.kl-badge-warning { background: rgba(243,160,51,0.15); color: #f3a033; }
-.kl-badge-limit   { background: rgba(231,76,60,0.18);  color: #e74c3c; }
-.kl-badge-trip    { background: #e74c3c; color: #fff; }
+.kl-badge-normal      { background: rgba(61,214,140,0.13); color: #3dd68c; }
+.kl-badge-warning     { background: rgba(243,160,51,0.15); color: #f3a033; }
+.kl-badge-limit       { background: rgba(231,76,60,0.18);  color: #e74c3c; }
+.kl-badge-trip        { background: #e74c3c; color: #fff; }
+.kl-badge-subcritical { background: rgba(91,159,212,0.18); color: #5b9fd4; }
+.kl-badge-shutdown    { background: rgba(138,155,176,0.20); color: #8a9bb0; }
+.kl-badge-info        { background: rgba(122,143,166,0.15); color: #9eb0c2; }
 
 /* ── Value row ──────────────────────────────────────────────────────────── */
 /* Phase 5.1 — explicit limit readout under the value */
@@ -359,9 +405,12 @@ _KPI_CSS = """
     font-family: 'Rajdhani', 'Courier New', monospace;
     transition:  color 0.25s ease;
 }
-.kl-number-normal  { color: #4fd1ed; }
-.kl-number-warning { color: #f3a033; }
-.kl-number-limit   { color: #e74c3c; }
+.kl-number-normal      { color: #4fd1ed; }
+.kl-number-warning     { color: #f3a033; }
+.kl-number-limit       { color: #e74c3c; }
+.kl-number-subcritical { color: #5b9fd4; }
+.kl-number-shutdown    { color: #8a9bb0; }
+.kl-number-info        { color: #4fd1ed; }
 .kl-number-trip {
     color:     #ff4444;
     animation: kl-flash 0.85s ease-in-out infinite;
@@ -528,9 +577,10 @@ def _inject_kpi_css() -> None:
 
 def _smart_format(v: float) -> str:
     """Format a float with appropriate precision based on magnitude."""
-    a = abs(v)
-    if a == 0.0:
+    # B5 — collapse signed zero; k_eff-scale values keep extra precision via callers.
+    if v == 0.0 or abs(v) < 1e-12:
         return "0"
+    a = abs(v)
     if a >= 10_000:
         return f"{v:,.0f}"
     if a >= 1_000:
@@ -681,18 +731,33 @@ def _card_tooltip(card: KPICard) -> str:
 
 def _build_card_html(card: KPICard) -> str:
     """Return the full HTML string for one KPI card."""
-    sl  = card.status.value          # "normal" | "warning" | "limit" | "trip"
-    icon = _STATUS_ICON[card.status]
-    badge_text = f"{icon} {_STATUS_LABEL[card.status]}"
     display_val = _format_display_value(card)
     fill_width, fill_col, gradient = _bar_display(card)
-    guide_opacity = "0.55" if card.status == StatusLevel.TRIP else "0.28"
     tip_text = html.escape(_card_tooltip(card))
     compact_cls = " kl-card-compact" if card.compact else ""
     info_btn = (
         f'<span class="kl-info-btn" tabindex="0" aria-label="Info">'
         f'?<span class="kl-hover-tip">{tip_text}</span></span>'
     )
+
+    # Informational: no safety badge — show % of reference / above-nameplate (Decision 4).
+    if card.kind is CardKind.INFORMATIONAL:
+        sl = "info"
+        ref = card.reference_value if card.reference_value is not None else (
+            float(card.limit_display) if card.limit_display is not None else float(card.limit)
+        )
+        if ref > 0.0 and card.value > ref * 1.0000001:
+            badge_text = "ABOVE NAMEPLATE"
+        elif ref > 0.0:
+            badge_text = f"{100.0 * card.value / ref:.0f}% of ref"
+        else:
+            badge_text = "INFO"
+        guide_opacity = "0.28"
+    else:
+        sl = card.status.value
+        icon = _STATUS_ICON[card.status]
+        badge_text = f"{icon} {_STATUS_LABEL[card.status]}"
+        guide_opacity = "0.55" if card.status == StatusLevel.TRIP else "0.28"
 
     # Unit label — special overrides for display modes
     unit_label = card.unit
@@ -706,9 +771,14 @@ def _build_card_html(card: KPICard) -> str:
     )
     unit_html = f'<span class="kl-unit">{unit_label}</span>' if show_unit else ""
 
-    # Phase 5.1 / R3 grammar: value / named-threshold / status.
-    # Suppress when value overridden, or when limit_display_label is "" (informational).
-    if card.value_override is not None or card.limit_display_label == "":
+    # Phase 5.1 / R3 / B2 grammar: value / named-threshold / status.
+    # Suppress when value overridden, or when limit_display_label is "" (informational empty).
+    if card.limit_readout_override:
+        limit_html = (
+            f'<div class="kl-limit-readout">'
+            f'{html.escape(card.limit_readout_override)}</div>'
+        )
+    elif card.value_override is not None or card.limit_display_label == "":
         limit_html = ""
     else:
         limit_val = card.limit if card.limit_display is None else float(card.limit_display)
@@ -833,6 +903,9 @@ def render_kpi_grid(
                 status_override=card.status_override,
                 limit_display=card.limit_display,
                 limit_display_label=card.limit_display_label,
+                kind=card.kind,
+                reference_value=card.reference_value,
+                limit_readout_override=card.limit_readout_override,
             )
         parts.append(_build_card_html(card))
     parts.append("</div>")
@@ -884,10 +957,12 @@ def make_dnbr_card(
     description: str | None = None,
 ) -> KPICard:
     """
-    KPICard for DNBR (W-3 correlation).  Trip below 1.0 (physical DNB); warn below SAFDL (1.30).
+    KPICard for DNBR (W-3 correlation).  Trip at/below 1.0 (physical DNB); warn at/below SAFDL (1.30).
 
     direction: higher_is_safer. Display value is clamped at ``_DNBR_DISPLAY_CAP``
     (R3.2) so post-SCRAM ratios do not read as five-digit nonsense.
+
+    Both status thresholds are printed (B2 — no hidden trip vs printed SAFDL).
 
     Args:
         value:       current DNBR [dimensionless]
@@ -901,21 +976,23 @@ def make_dnbr_card(
     desc = description or "Departure from Nucleate Boiling Ratio (W-3 approx)"
     if math.isfinite(raw) and raw > _DNBR_DISPLAY_CAP:
         desc = f"{desc} · display capped at {_DNBR_DISPLAY_CAP:g} (raw {raw:.0f})"
+    safdl = float(DNBR_LIMIT)
     return KPICard(
         label="DNBR",
         value=capped if math.isfinite(capped) else 0.0,
         unit="—",
         limit=1.0,  # physical DNB trip
-        warning_threshold=float(DNBR_LIMIT),  # SAFDL acceptance
+        warning_threshold=safdl,  # SAFDL acceptance
         direction="higher_is_safer",
         description=desc,
         help_key="dnbr",
         delta=delta,
         display_max=display_max or 4.0,
-        # Phase 5.2 — show the 1.30 acceptance limit as the status grammar limit
-        limit_display=float(DNBR_LIMIT),
+        limit_display=safdl,
         limit_display_label="SAFDL",
+        limit_readout_override=f"SAFDL {safdl:.2f} (warn) · DNB trip 1.00",
         value_override="∞" if not math.isfinite(raw) else None,
+        kind=CardKind.SAFETY,
     )
 
 
@@ -948,44 +1025,82 @@ def make_fuel_temp_card(
 
 
 
+# Decision 3 — illustrative project UI bands [pcm], not plant setpoints.
+REACTIVITY_TRIP_PCM = 497.5
+REACTIVITY_WARN_PCM = 200.0
+REACTIVITY_SUBCRITICAL_PCM = -200.0
+REACTIVITY_SHUTDOWN_PCM = -1000.0
+
+
+def reactivity_status_from_rho_pcm(rho_pcm: float) -> StatusLevel:
+    """
+    Decision 3 reactivity status bands (project UI bands, not plant setpoints).
+
+    - rho > +497.5 pcm → TRIP
+    - +200 < rho ≤ +497.5 → WARNING
+    - −200 ≤ rho ≤ +200 → NORMAL
+    - −1000 < rho < −200 → SUBCRITICAL
+    - rho ≤ −1000 → SHUTDOWN
+    """
+    if rho_pcm > REACTIVITY_TRIP_PCM:
+        return StatusLevel.TRIP
+    if rho_pcm > REACTIVITY_WARN_PCM:
+        return StatusLevel.WARNING
+    if rho_pcm >= REACTIVITY_SUBCRITICAL_PCM:
+        return StatusLevel.NORMAL
+    if rho_pcm > REACTIVITY_SHUTDOWN_PCM:
+        return StatusLevel.SUBCRITICAL
+    return StatusLevel.SHUTDOWN
+
+
+def rho_pcm_from_k_eff(k_eff: float) -> float:
+    """Convert k_eff → reactivity [pcm] via ρ = (k−1)/k."""
+    k = float(k_eff)
+    if k <= 0.0:
+        return -1.0e9
+    return (k - 1.0) / k * 1e5
+
+
 def make_reactivity_card(
     rho_pcm: float,
     delta: float | None = None,
     status_override: StatusLevel | None = None,
 ) -> KPICard:
     """
-    KPICard for core reactivity (R3 contract — two-sided criticality story).
+    KPICard for core reactivity (Decision 3 — explicit criticality states).
 
-    Threshold is the **supercritical trip** (+pcm), not a ±band. Deep subcritical
-    values are NORMAL (shutdown). Callers should pass ``status_override`` from
-    ``_criticality_status_from_rho`` so large negative ρ is never left to the
-    one-sided auto-status alone.
+    Status comes from ``reactivity_status_from_rho_pcm`` unless overridden.
+    Deep negative ρ is SHUTDOWN / SUBCRITICAL — never NORMAL.
 
     Args:
         rho_pcm: total reactivity [pcm]
         delta:   rate of change [pcm/step] (optional)
-        status_override: badge/bar status (required for two-sided honesty)
+        status_override: optional badge override (prefer the Decision 3 function)
     """
-    from config import K_EFF_TRIP
-    trip_pcm = (K_EFF_TRIP - 1.0) / K_EFF_TRIP * 1e5
+    status = (
+        status_override
+        if status_override is not None
+        else reactivity_status_from_rho_pcm(float(rho_pcm))
+    )
     return KPICard(
         label="Net Reactivity",
         value=rho_pcm,
         unit="pcm",
-        limit=trip_pcm,
-        warning_threshold=200.0,
+        limit=REACTIVITY_TRIP_PCM,
+        warning_threshold=REACTIVITY_WARN_PCM,
         direction="lower_is_safer",
         description=(
-            "Total core reactivity (Eq I.1.1c). Threshold is supercritical trip only — "
-            "large negative ρ is shutdown, not a ±band breach."
+            "Total core reactivity (Eq I.1.1c). Project UI bands (Decision 3): "
+            "TRIP > +497.5 pcm; SHUTDOWN ≤ −1000 pcm — not a ±band around trip."
         ),
         help_key="net_reactivity",
         delta=delta,
-        display_max=max(600.0, trip_pcm * 1.25),
+        display_max=max(600.0, REACTIVITY_TRIP_PCM * 1.25),
         display_min=min(-600.0, float(rho_pcm) * 1.05) if rho_pcm < -50.0 else 0.0,
-        status_override=status_override,
-        limit_display=trip_pcm,
+        status_override=status,
+        limit_display=REACTIVITY_TRIP_PCM,
         limit_display_label="supercritical trip",
+        kind=CardKind.SAFETY,
     )
 
 
@@ -995,16 +1110,19 @@ def make_keff_card(
     status_override: StatusLevel | None = None,
 ) -> KPICard:
     """
-    KPICard for k-effective showing absolute k (R3 — not Δk mislabelled).
-
-    direction: lower_is_safer  (k_eff > trip = supercritical)
+    KPICard for k-effective showing absolute k (Decision 3 same states as ρ).
 
     Args:
         k_eff: effective multiplication factor [dimensionless]
         delta: rate of change [Δk/step] (optional)
-        status_override: optional badge/bar status aligned with operating snapshot
+        status_override: optional badge override
     """
     from config import K_EFF_TRIP
+    status = (
+        status_override
+        if status_override is not None
+        else reactivity_status_from_rho_pcm(rho_pcm_from_k_eff(float(k_eff)))
+    )
     return KPICard(
         label="k-effective",
         value=k_eff,
@@ -1012,15 +1130,64 @@ def make_keff_card(
         limit=float(K_EFF_TRIP),
         warning_threshold=1.002,  # ~+200 pcm
         direction="lower_is_safer",
-        description="Absolute k_eff; 1.000 = critical (Eq I.1.1c)",
+        description=(
+            "Absolute k_eff; 1.000 = critical (Eq I.1.1c). "
+            "Status uses Decision 3 bands via ρ = (k−1)/k."
+        ),
         help_key="k_effective",
         delta=delta,
         display_min=0.90,
         display_max=max(1.02, float(K_EFF_TRIP) * 1.01),
         display_mode="default",
-        status_override=status_override,
+        status_override=status,
         limit_display=float(K_EFF_TRIP),
         limit_display_label="trip",
+        kind=CardKind.SAFETY,
+    )
+
+
+def make_electrical_power_card(
+    mwe: float,
+    *,
+    nameplate_mwe: float,
+    eta_thermal: float | None = None,
+    description: str = "",
+    help_key: str | None = "electrical_power",
+    display_max: float | None = None,
+    compact: bool = False,
+    show_footer: bool = True,
+    label: str = "Electrical power",
+    rated_label: str = "nameplate",
+) -> KPICard:
+    """
+    Informational electrical-output card (Decision 4).
+
+    No safety badge. Shows value, unit, nameplate/rated reference, and % of reference.
+    Above nameplate is labelled — never NORMAL/TRIP.
+    """
+    ref = float(nameplate_mwe)
+    val = max(0.0, float(mwe))
+    eta_bit = f" · η={eta_thermal:.0%}" if eta_thermal is not None else ""
+    desc = description or (
+        f"Electrical output{eta_bit} · {rated_label} {ref:.0f} MWe (informational — not a safety limit)"
+    )
+    dmax = display_max if display_max is not None else max(ref * 1.35, val * 1.15, 1.0)
+    return KPICard(
+        label=label,
+        value=val,
+        unit="MWe",
+        limit=ref,
+        warning_threshold=ref,
+        direction="higher_is_safer",
+        description=desc,
+        help_key=help_key,
+        display_max=dmax,
+        compact=compact,
+        show_footer=show_footer,
+        kind=CardKind.INFORMATIONAL,
+        reference_value=ref,
+        limit_display=ref,
+        limit_display_label=rated_label,
     )
 
 
@@ -1035,28 +1202,31 @@ def make_informational_card(
     display_max: float | None = None,
     help_key: str | None = None,
     show_margin_bar: bool = True,
+    reference_value: float | None = None,
 ) -> KPICard:
     """
-    KPI card for progress/counter metrics that must not trip on low values.
+    Informational KPI card — no safety badge (Decision 4 / CardKind.INFORMATIONAL).
 
-    Always renders green (NORMAL); margin bar is optional. R3 contract: does not
-    print a fake ``limit 0.00`` — the threshold readout is omitted via override.
+    Does not print a fake ``limit 0.00``. Optional ``reference_value`` drives % of ref.
     """
     dmax = display_max if display_max is not None else max(abs(value), 1.0) * 1.15
+    ref = reference_value
     return KPICard(
         label=label,
         value=value,
         unit=unit,
-        limit=0.0,
-        warning_threshold=0.0,
+        limit=float(ref) if ref is not None else 0.0,
+        warning_threshold=float(ref) if ref is not None else 0.0,
         direction="higher_is_safer",
         description=description,
         display_max=dmax,
         help_key=help_key,
         show_margin_bar=show_margin_bar,
-        status_override=StatusLevel.NORMAL,
-        # Empty label → suppress threshold readout (R3: no fake limit 0.00).
-        limit_display_label="",
+        kind=CardKind.INFORMATIONAL,
+        reference_value=ref,
+        # Empty label → suppress threshold readout when no reference.
+        limit_display=float(ref) if ref is not None else None,
+        limit_display_label="ref" if ref is not None else "",
     )
 
 

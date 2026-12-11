@@ -23,7 +23,13 @@ from solvers.tokamak_short import (
     solve_operating_point,
 )
 from ui.info_blurbs import render_chart_title
-from ui.kpi_card import KPICard, StatusLevel, make_informational_card, render_kpi_grid
+from ui.kpi_card import (
+    CardKind,
+    KPICard,
+    StatusLevel,
+    make_informational_card,
+    render_kpi_grid,
+)
 from ui.theme import COLORS, apply_plotly_theme, render_plotly_chart
 
 _C = COLORS
@@ -209,6 +215,7 @@ def _collapse_performance(card: KPICard, *, terminated: bool, crossed: list[str]
         card.value_override = "0"
         card.description = "TERMINATED — discharge ended (" + "; ".join(crossed) + ")"
         card.status_override = StatusLevel.TRIP
+        card.status = StatusLevel.TRIP
     return card
 
 
@@ -263,7 +270,10 @@ def _fusion_gain_card(d: power_balance.TokamakDiagnostics) -> KPICard:
         help_key="tok_kpi_q",
         value_override=override,
         display_max=10.0 if ignited else max(15.0, float(value) * 1.2, 1.0),
-        status_override=status,
+        status_override=status if status is not None else StatusLevel.NORMAL,
+        kind=CardKind.PERFORMANCE,
+        limit_display=1.0,
+        limit_display_label="breakeven",
     )
 
 
@@ -271,37 +281,40 @@ def _margin_kpi_cards(d: power_balance.TokamakDiagnostics) -> list[KPICard]:
     """How close to the walls — Greenwald / Troyon / q95 (Phase 6.2 KPI grammar)."""
     return [
         KPICard(
-            "Density limit", d.f_G, "", limit=1.0, warning_threshold=0.85,
+            "Density limit", d.f_G, "—", limit=1.0, warning_threshold=0.85,
             direction="lower_is_safer",
             description=(
-                "Greenwald fraction f_G — WARNING above 0.85 of the disruption ceiling; "
-                "TRIP at 1.0"
+                "Greenwald fraction f_G — WARNING at/above 0.85 of the disruption ceiling; "
+                "TRIP at/above 1.0 (inclusive project UI bands)"
             ),
             help_key="tok_kpi_greenwald",
             display_max=1.2,
             limit_display=1.0,
             limit_display_label="ceiling",
+            kind=CardKind.SAFETY,
         ),
         KPICard(
-            "Pressure limit", d.f_beta, "", limit=1.0, warning_threshold=0.8,
+            "Pressure limit", d.f_beta, "—", limit=1.0, warning_threshold=0.8,
             direction="lower_is_safer",
-            description="Troyon fraction — WARNING above 0.8; TRIP at 1.0",
+            description="Troyon fraction — WARNING at/above 0.8; TRIP at/above 1.0",
             help_key="tok_kpi_troyon",
             display_max=1.2,
             limit_display=1.0,
             limit_display_label="ceiling",
+            kind=CardKind.SAFETY,
         ),
         KPICard(
-            "Safety factor", d.q95, "", limit=cfg.Q95_MIN_TOK, warning_threshold=2.5,
+            "Safety factor", d.q95, "—", limit=cfg.Q95_MIN_TOK, warning_threshold=2.5,
             direction="higher_is_safer",
             description=(
-                "Magnetic twist q95 — higher is safer; TRIP below min safe "
-                f"({cfg.Q95_MIN_TOK:g})"
+                "Magnetic twist q95 — higher is safer; TRIP at/below min safe "
+                f"({cfg.Q95_MIN_TOK:g}) inclusive"
             ),
             help_key="tok_kpi_q95",
             display_max=5.0,
             limit_display=cfg.Q95_MIN_TOK,
             limit_display_label="min safe",
+            kind=CardKind.SAFETY,
         ),
     ]
 
@@ -323,7 +336,6 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
         _fusion_gain_card(d),
         _collapse_performance(KPICard(
             "Fusion power", p_fus_mw if terminated else d.P_fus / 1e6, "MW",
-            # Status floor (collapse / near-zero); printed threshold is the design target.
             limit=0.1 * m.P_fus_ref, warning_threshold=0.5 * m.P_fus_ref,
             direction="higher_is_safer",
             description=f"Heat from D–T fusion · design target {m.P_fus_ref:.0f} MW",
@@ -331,6 +343,7 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             display_max=max(1.3 * m.P_fus_ref, (d.P_fus / 1e6) * 1.2),
             limit_display=m.P_fus_ref,
             limit_display_label="design target",
+            kind=CardKind.PERFORMANCE,
         ), terminated=terminated, crossed=crossed),
         KPICard(
             "Plasma temperature", d.T_keV, "keV",
@@ -341,7 +354,7 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             display_max=max(30.0, d.T_keV * 1.2),
             limit_display=10.0,
             limit_display_label="design target",
-            status_override=StatusLevel.NORMAL,
+            kind=CardKind.PERFORMANCE,
         ),
         KPICard(
             "Confinement time", d.tau_E, "s",
@@ -352,25 +365,27 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             display_max=max(1.5 * m.tauE_ref, d.tau_E * 1.2),
             limit_display=m.tauE_ref,
             limit_display_label="design target",
+            kind=CardKind.PERFORMANCE,
         ),
         _collapse_performance(KPICard(
-            "Triple product", 0.0 if terminated else d.triple / 1e21, "×10²¹",
-            # higher_is_safer: status floor near 0; printed line is the ignition target.
+            "Triple product", 0.0 if terminated else d.triple / 1e21, "×10²¹ keV·s·m⁻³",
             limit=0.0, warning_threshold=3.0, direction="higher_is_safer",
             description="Density × temperature × confinement — ignition needs ≈ 3×10²¹",
             help_key="tok_kpi_triple",
             display_max=max(5.0, d.triple / 1e21 * 1.2),
             limit_display=3.0,
             limit_display_label="ignition ~",
+            kind=CardKind.PERFORMANCE,
         ), terminated=terminated, crossed=crossed),
         KPICard(
-            "Ignition margin", d.f_ign, "",
+            "Ignition margin", d.f_ign, "—",
             limit=0.0, warning_threshold=1.0, direction="higher_is_safer",
             description="Self-heating vs heat loss — ≥ 1 means the burn sustains itself",
             help_key="tok_kpi_ignition",
             display_max=1.2,
             limit_display=1.0,
             limit_display_label="breakeven",
+            kind=CardKind.PERFORMANCE,
         ),
         _collapse_performance(KPICard(
             "Gross electric", _p_gross, "MWe",
@@ -383,6 +398,7 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             display_max=max(1.3 * p_e_ref_MW, abs(_p_gross) * 1.2, 1.0),
             limit_display_label="ref",
             limit_display=p_e_ref_MW,
+            kind=CardKind.PERFORMANCE,
         ), terminated=terminated, crossed=crossed),
         _collapse_performance(KPICard(
             "Net electric", _p_net, "MWe",
@@ -396,6 +412,7 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             display_max=max(1.3 * p_e_ref_MW, abs(_p_net) * 1.2, 50.0),
             limit_display=0.0,
             limit_display_label="breakeven",
+            kind=CardKind.PERFORMANCE,
         ), terminated=terminated, crossed=crossed),
     ]
     return _margin_kpi_cards(d) + performance

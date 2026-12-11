@@ -31,12 +31,14 @@ def test_keff_card_shows_absolute_k_not_delta() -> None:
     assert f"{float(K_EFF_TRIP):.3f}" in html
 
 
-def test_reactivity_deep_subcritical_is_normal_not_band_breach() -> None:
-    card = make_reactivity_card(-23537.0, status_override=StatusLevel.NORMAL)
-    assert card.status is StatusLevel.NORMAL
+def test_reactivity_deep_subcritical_is_shutdown_not_normal() -> None:
+    """Decision 3 — deep negative ρ is SHUTDOWN, not NORMAL (no status_override)."""
+    card = make_reactivity_card(-23537.0)
+    assert card.status is StatusLevel.SHUTDOWN
     html = _build_card_html(card)
     assert "supercritical trip" in html
-    assert "NORMAL" in html
+    assert "SHUTDOWN" in html
+    assert "NORMAL" not in html
 
 
 def test_dnbr_display_capped() -> None:

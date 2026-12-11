@@ -48,15 +48,17 @@ def test_b1_pwr_electrical_nameplate_must_not_use_safety_trip() -> None:
     below = make_electrical_power_card(nameplate * 0.5, nameplate_mwe=nameplate, eta_thermal=0.33)
     high = make_electrical_power_card(1688.5, nameplate_mwe=nameplate, eta_thermal=0.50)
 
-    assert at_plate.status is not StatusLevel.TRIP
-    assert below.status is not StatusLevel.TRIP
-    assert high.status is not StatusLevel.NORMAL
+    # Informational cards may keep an internal non-safety status; badges must not say TRIP/NORMAL.
     assert at_plate.kind is CardKind.INFORMATIONAL
+    assert below.kind is CardKind.INFORMATIONAL
+    assert high.kind is CardKind.INFORMATIONAL
+    for card in (at_plate, below, high):
+        html = _build_card_html(card)
+        assert "TRIP" not in html
+        assert "NORMAL" not in html
     assert "nameplate" in _build_card_html(at_plate).lower()
     html_high = _build_card_html(high)
     assert "above nameplate" in html_high.lower()
-    assert "NORMAL" not in html_high
-    assert "TRIP" not in html_high
 
 
 def test_b1_deep_negative_reactivity_is_not_normal() -> None:
