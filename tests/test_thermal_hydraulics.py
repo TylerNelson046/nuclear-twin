@@ -95,19 +95,18 @@ def test_k_fuel_decreases_with_temperature():
 # ────────────────────────────────────────────────────────────────────
 
 def test_dnbr_low_power_is_normal():
-    """At 50% average linear heat rate, DNBR > 1.5 → NORMAL."""
+    """At 50% average linear heat rate, DNBR > SAFDL → NORMAL (B.6 KPI-aligned bands)."""
+    from config import DNBR_LIMIT
     result = dnbr(
         q_linear_kW_m=9.0,      # half of core-average 18 kW/m
         P_psia=PRIMARY_PRESSURE_PSIA,
         G_kg_m2s=3500.0,
         h_local_kJ_kg=_H_SUBCOOLED_KJ_KG,
     )
-    assert result.value > _DNBR_WARNING_EXPECTED(), f"DNBR = {result.value:.3f} < 1.5 at 9 kW/m"
+    assert result.value > float(DNBR_LIMIT), (
+        f"DNBR = {result.value:.3f} ≤ SAFDL {float(DNBR_LIMIT):.2f} at 9 kW/m"
+    )
     assert result.status == SafetyStatus.NORMAL
-
-
-def _DNBR_WARNING_EXPECTED() -> float:
-    return 1.5
 
 
 def test_dnbr_full_power_is_at_limit():

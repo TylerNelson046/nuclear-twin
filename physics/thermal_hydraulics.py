@@ -8,7 +8,8 @@
 #   5. Subchannel void fraction
 #
 # All public functions return a ThermalResult(value, status) named pair.
-# Status levels: NORMAL > 1.5 DNBR (or < threshold), WARNING, LIMIT, TRIP
+# Status levels (DNBR aligned with KPI card B.6): NORMAL > SAFDL; WARNING ≤ SAFDL;
+# TRIP ≤ 1.0 (physical DNB).
 #
 # ⚠ SAFETY-CRITICAL — decay_heat_* functions model post-SCRAM heat source.
 #   Do not alter the ANS-5.1 formula coefficients without engineering review.
@@ -48,9 +49,12 @@ from config import (
     T_INLET,
 )
 
-# DNBR thresholds
-_DNBR_WARNING: float = 1.50   # below this → WARNING
-_DNBR_LIMIT: float = DNBR_LIMIT  # 1.30 — below this → LIMIT (trip-preclusion boundary)
+# DNBR thresholds — aligned with ui.kpi_card.make_dnbr_card (B.6 reconciliation).
+# SAFDL acceptance (config DNBR_LIMIT, typically 1.30) → WARNING
+# Physical DNB (1.0) → TRIP
+_DNBR_WARNING: float = float(DNBR_LIMIT)  # SAFDL — below this → WARNING
+_DNBR_TRIP: float = 1.0                   # physical DNB — at/below → TRIP
+_DNBR_LIMIT: float = _DNBR_WARNING        # alias retained for older callers
 
 # Core ΔT threshold [°C] for WARNING
 _DELTA_T_WARNING_C: float = 50.0
@@ -83,9 +87,25 @@ class ThermalResult:
 # ──────────────────────────────────────────────────────────────────────────────
 
 def _dnbr_status(dnbr: float) -> SafetyStatus:
-    if dnbr < _DNBR_LIMIT:
-        return SafetyStatus.LIMIT
-    if dnbr < _DNBR_WARNING:
+    """Map DNBR to SafetyStatus using the same bands as the KPI card (B.6)."""
+    return dnbr_status_for_value(dnbr)
+
+
+def dnbr_status_for_value(dnbr: float) -> SafetyStatus:
+    """
+    Public DNBR status bands — must match ``ui.kpi_card.make_dnbr_card``.
+
+    - dnbr ≤ 1.0 → TRIP (physical DNB)
+    - dnbr ≤ SAFDL (DNBR_LIMIT, typically 1.30) → WARNING
+    - else → NORMAL
+
+    Inclusive at both boundaries (higher_is_safer equality = breach).
+    """
+    if not math.isfinite(dnbr):
+        return SafetyStatus.NORMAL
+    if dnbr <= _DNBR_TRIP:
+        return SafetyStatus.TRIP
+    if dnbr <= _DNBR_WARNING:
         return SafetyStatus.WARNING
     return SafetyStatus.NORMAL
 
@@ -145,7 +165,7 @@ def dnbr(
     DNBR = q_DNB_surface / q_actual_surface, where surface heat flux is derived from
     the input linear heat rate: q_surface = q_linear / (π · D_rod_outer).
 
-    Flags: DNBR < 1.30 → LIMIT  |  DNBR < 1.50 → WARNING
+    Flags (B.6 / KPI card): DNBR ≤ 1.0 → TRIP  |  DNBR ≤ SAFDL (1.30) → WARNING
 
     Args:
         q_linear_kW_m:   rod linear heat rate [kW/m]
