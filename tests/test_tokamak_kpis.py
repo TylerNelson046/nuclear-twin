@@ -132,12 +132,16 @@ def test_unreachable_operating_point_never_reports_green_performance():
     m = replace(get_machine(cfg.TOK_MACHINE_ITER), Ip=21.0, B0=6.9)
     run.drv = TokamakDrivers(machine=m, f_G=1.15, Z_eff=1.0, P_aux_MW=1.0, H98=1.5)
 
+    from ui.kpi_card import _build_card_html
     cards = _transient_kpi_cards(run, eta_electric=0.40)
     for label in ("Fusion gain", "Fusion power", "Net electric", "Triple product"):
         card = _card(cards, label)
-        assert card.status is StatusLevel.TRIP, f"{label} reads green on a disrupting plasma"
-        assert "TERMINATED" in card.description
-        assert card.value == pytest.approx(0.0)
+        html = _build_card_html(card)
+        # B.6 — performance/informational: no safety NORMAL/TRIP badge; terminated label.
+        assert "NORMAL" not in html, f"{label} reads green on a disrupting plasma"
+        assert "TRIP" not in html, f"{label} must not show a safety TRIP badge"
+        assert "TERMINATED" in card.description or "TERMINATED" in html
+        assert card.value == pytest.approx(0.0) or card.value_override in ("0", "N/A")
 
 
 @pytest.mark.parametrize("machine_key", MACHINES)
@@ -346,11 +350,15 @@ def test_greenwald_overdrive_terminates_and_collapses_power():
         machine_key=cfg.TOK_MACHINE_ITER, drv=drv, op=op, sol=None,
         t=None, T_keV=None, P_fus_MW=None, Q=None,
     )
+    from ui.kpi_card import CardKind, _build_card_html
     cards = {c.label: c for c in _transient_kpi_cards(run, eta_electric=0.40)}
     assert cards["Fusion power"].value == pytest.approx(0.0)
-    assert cards["Gross electric"].value == pytest.approx(0.0)
+    assert cards["Gross electric"].value == pytest.approx(0.0) or cards["Gross electric"].value_override == "N/A"
     assert cards["Fusion gain"].value == pytest.approx(0.0)
-    assert cards["Fusion power"].status == StatusLevel.TRIP
+    assert cards["Gross electric"].kind is CardKind.INFORMATIONAL
+    html_pf = _build_card_html(cards["Fusion power"])
+    assert "NORMAL" not in html_pf and "TRIP" not in html_pf
+    assert "TERMINATED" in cards["Fusion power"].description
 
 
 def test_margins_lead_the_kpi_strip():

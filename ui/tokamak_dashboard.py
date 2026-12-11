@@ -208,14 +208,31 @@ def _unreachable(card: KPICard, crossed: list[str]) -> KPICard:
 
 
 def _collapse_performance(card: KPICard, *, terminated: bool, crossed: list[str]) -> KPICard:
-    """Zero displayed fusion/electric performance when the discharge is terminated."""
+    """Zero displayed fusion performance when the discharge is terminated."""
     card = _unreachable(card, crossed)
     if terminated:
         card.value = 0.0
         card.value_override = "0"
         card.description = "TERMINATED — discharge ended (" + "; ".join(crossed) + ")"
-        card.status_override = StatusLevel.TRIP
-        card.status = StatusLevel.TRIP
+        # B.6 — performance cards never carry a safety TRIP badge; label only.
+        card.status_override = None
+        card.status = StatusLevel.NORMAL
+    return card
+
+
+def _collapse_informational_electric(
+    card: KPICard, *, terminated: bool, crossed: list[str],
+) -> KPICard:
+    """Decision 4 / B.6 — electric KPIs are informational; terminated → 0/N/A + label."""
+    if crossed and not terminated:
+        card.description = "UNREACHABLE — plasma disrupts (" + "; ".join(crossed) + ")"
+    if terminated:
+        card.value = 0.0
+        card.value_override = "N/A"
+        card.description = "TERMINATED — discharge ended (" + "; ".join(crossed) + ")"
+    card.kind = CardKind.INFORMATIONAL
+    card.status_override = None
+    card.status = StatusLevel.NORMAL
     return card
 
 
@@ -387,9 +404,9 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             limit_display_label="breakeven",
             kind=CardKind.PERFORMANCE,
         ),
-        _collapse_performance(KPICard(
+        _collapse_informational_electric(KPICard(
             "Gross electric", _p_gross, "MWe",
-            limit=0.1 * p_e_ref_MW, warning_threshold=0.5 * p_e_ref_MW,
+            limit=max(p_e_ref_MW, 1e-9), warning_threshold=max(p_e_ref_MW, 1e-9),
             direction="higher_is_safer",
             description=(
                 f"Thermal→electric at your cycle efficiency · Q_eng {0.0 if terminated else bop.Q_eng:.2f}"
@@ -398,11 +415,12 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             display_max=max(1.3 * p_e_ref_MW, abs(_p_gross) * 1.2, 1.0),
             limit_display_label="ref",
             limit_display=p_e_ref_MW,
-            kind=CardKind.PERFORMANCE,
+            kind=CardKind.INFORMATIONAL,
+            reference_value=p_e_ref_MW if p_e_ref_MW > 0 else None,
         ), terminated=terminated, crossed=crossed),
-        _collapse_performance(KPICard(
+        _collapse_informational_electric(KPICard(
             "Net electric", _p_net, "MWe",
-            limit=0.0, warning_threshold=0.1 * p_e_ref_MW,
+            limit=max(p_e_ref_MW, 1e-9), warning_threshold=max(p_e_ref_MW, 1e-9),
             direction="higher_is_safer",
             description=(
                 f"Gross − house load ({_p_recirc:.0f} MWe heating wall-plug)"
@@ -410,9 +428,10 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             help_key="tok_kpi_electric",
             display_min=min(-50.0, _p_net * 1.1 if _p_net else -50.0),
             display_max=max(1.3 * p_e_ref_MW, abs(_p_net) * 1.2, 50.0),
-            limit_display=0.0,
-            limit_display_label="breakeven",
-            kind=CardKind.PERFORMANCE,
+            limit_display=p_e_ref_MW,
+            limit_display_label="ref",
+            kind=CardKind.INFORMATIONAL,
+            reference_value=p_e_ref_MW if p_e_ref_MW > 0 else None,
         ), terminated=terminated, crossed=crossed),
     ]
     return _margin_kpi_cards(d) + performance
