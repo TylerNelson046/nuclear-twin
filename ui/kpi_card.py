@@ -264,7 +264,7 @@ _KPI_CSS = """
     transition:    border-color 0.25s ease, box-shadow 0.25s ease;
 }
 .kl-card-compact {
-    min-height:    96px;
+    min-height:    110px;
     padding:       0.42rem 0.55rem 0.38rem;
 }
 
@@ -423,13 +423,13 @@ _KPI_CSS = """
     margin-top:      0.05rem;
 }
 .kl-desc {
+    /* Honesty footers must remain readable — do not ellipsis-hide them. */
     font-size:     0.57rem;
     color:         #4e6070;
-    white-space:   nowrap;
-    overflow:      hidden;
-    text-overflow: ellipsis;
-    max-width:     72%;
-    line-height:   1.2;
+    white-space:   normal;
+    overflow:      visible;
+    max-width:     100%;
+    line-height:   1.25;
 }
 
 /* ── Hover info tooltip (title= is unreliable inside Streamlit) ─────────── */
@@ -807,7 +807,8 @@ def render_kpi_grid(
     Args:
         cards:        list of KPICard instances to display.
         cols_desktop: number of columns on desktop (1–6).
-        compact:      shorter cards without footer descriptions (operating snapshot).
+        compact:      denser card chrome for operating snapshot; honesty footers stay
+                      visible (repair-a / A4 — compact must not suppress kl-footer).
     """
     _inject_kpi_css()
     n = max(1, min(6, cols_desktop))
@@ -826,7 +827,9 @@ def render_kpi_grid(
                 show_margin_bar=card.show_margin_bar,
                 compact=True,
                 value_override=card.value_override,
-                show_footer=False,
+                # Preserve the card's footer flag (default True). Never force-hide
+                # honesty-critical descriptions in compact operating-snapshot grids.
+                show_footer=card.show_footer,
                 status_override=card.status_override,
                 limit_display=card.limit_display,
                 limit_display_label=card.limit_display_label,

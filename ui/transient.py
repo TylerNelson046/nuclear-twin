@@ -1071,14 +1071,14 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             help_key="t_coolant_outlet",
         ),
         KPICard(
-            "Pressurizer pressure",
+            "Pressurizer pressure · passive",
             P_mpa,
             "MPa",
             limit=17.2,
             warning_threshold=16.5,
             direction="lower_is_safer",
             description=(
-                "Pressurizer readout (passive / display-only) — follows coolant average; "
+                "Passive / display-only readout — follows coolant average; "
                 "anchored 15.51 MPa at rated T. Not a hydraulics solve."
             ),
             help_key="primary_pressure",
@@ -1087,6 +1087,8 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             show_margin_bar=True,
             display_min=14.0,
             display_max=17.5,
+            show_footer=True,
+            compact=False,
         ),
         KPICard(
             "Xenon worth",
