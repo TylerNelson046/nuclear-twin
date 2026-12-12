@@ -835,10 +835,11 @@ def _build_card_html(card: KPICard) -> str:
         trip_v = float(card.limit) if card.limit_display is None else float(card.limit)
         # Prefer explicit dual readout when warn ≠ trip role.
         def _fmt_thr(v: float) -> str:
-            # Near-unity (k_eff): always 3 decimals so pcm→k float noise
-            # (1.002004008… from +200 pcm) never prints as 1.002004.
+            # Near-unity (k_eff): enough digits for Decision 3 warn 1.002004
+            # (exact +200 pcm → k) vs trip 1.005 — do not round warn to 1.002.
             if 0.5 <= abs(v) < 2.0:
-                return f"{round(float(v), 3):.3f}"
+                txt = f"{round(float(v), 6):.6f}".rstrip("0").rstrip(".")
+                return txt
             if abs(v) >= 100.0:
                 return f"{v:.0f}"
             if abs(v) >= 10.0:
@@ -1030,10 +1031,6 @@ def electric_power_display_max_mwe(
 # Factory helpers — common nuclear KPIs
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Display clamp for DNBR — post-SCRAM / near-zero power can produce huge ratios.
-_DNBR_DISPLAY_CAP: float = 10.0
-
-
 def make_dnbr_card(
     value: float,
     delta: float | None = None,
@@ -1042,29 +1039,31 @@ def make_dnbr_card(
     description: str | None = None,
 ) -> KPICard:
     """
-    KPICard for DNBR (W-3 correlation).  Trip at/below 1.0 (physical DNB); warn at/below SAFDL (1.30).
+    KPICard for DNBR (W-3 correlation) **inside the project validity envelope**.
 
-    direction: higher_is_safer. Display value is clamped at ``_DNBR_DISPLAY_CAP``
-    (R3.2) so post-SCRAM ratios do not read as five-digit nonsense.
-
-    Both status thresholds are printed (B2 — no hidden trip vs printed SAFDL).
+    Trip at/below 1.0 (physical DNB); warn at/below SAFDL (1.30).
+    Phase C: no display cap — out-of-domain / non-finite states must use
+    ``make_dnbr_na_card`` instead of printing capped 10.00 as NORMAL.
 
     Args:
-        value:       current DNBR [dimensionless]
+        value:       current DNBR [dimensionless] (finite, in-domain)
         delta:       rate of change per timestep (optional)
         display_max: right edge of bar; default = 4.0
         description: optional footer override (thermal-power context)
     """
     from config import DNBR_LIMIT
     raw = float(value)
-    capped = min(raw, _DNBR_DISPLAY_CAP) if math.isfinite(raw) else raw
-    desc = description or "Departure from Nucleate Boiling Ratio (W-3 approx)"
-    if math.isfinite(raw) and raw > _DNBR_DISPLAY_CAP:
-        desc = f"{desc} · display capped at {_DNBR_DISPLAY_CAP:g} (raw {raw:.0f})"
+    if not math.isfinite(raw):
+        # Non-finite must never present as SAFETY NORMAL — callers should N/A.
+        return make_dnbr_na_card(reason="non-finite DNBR")
+    desc = description or (
+        "Departure from Nucleate Boiling Ratio (W-3 approx) · "
+        "project envelope only (flow 50–100%, outlet < T_sat, heat > 0)"
+    )
     safdl = float(DNBR_LIMIT)
     return KPICard(
         label="DNBR",
-        value=capped if math.isfinite(capped) else 0.0,
+        value=raw,
         unit="—",
         limit=1.0,  # physical DNB trip
         warning_threshold=safdl,  # SAFDL acceptance
@@ -1076,7 +1075,6 @@ def make_dnbr_card(
         limit_display=safdl,
         limit_display_label="SAFDL",
         limit_readout_override=f"SAFDL {safdl:.2f} (warn) · DNB trip 1.00",
-        value_override="∞" if not math.isfinite(raw) else None,
         kind=CardKind.SAFETY,
     )
 
@@ -1229,6 +1227,8 @@ def make_keff_card(
         status_override: optional badge override
     """
     from config import K_EFF_TRIP
+    from physics.pwr_domain import K_EFF_WARN_EXACT
+
     status = (
         status_override
         if status_override is not None
@@ -1239,13 +1239,13 @@ def make_keff_card(
         value=k_eff,
         unit="",
         limit=float(K_EFF_TRIP),
-        # Decision 3 +200 pcm ↔ k = 1/(1−0.002) ≈ 1.002004…; face prints 1.002.
-        warning_threshold=1.002,
+        # Decision 3 +200 pcm ↔ exact k = 1/(1−0.002) ≈ 1.002004 (print exact, not 1.002).
+        warning_threshold=float(K_EFF_WARN_EXACT),
         direction="lower_is_safer",
         description=(
             "Absolute k_eff; 1.000 = critical (Eq I.1.1c). "
             "Status uses Decision 3 bands via ρ = (k−1)/k. "
-            "Printed warn 1.002 is Decision 3 +200 pcm (3-decimal face)."
+            "Printed warn 1.002004 = Decision 3 +200 pcm."
         ),
         help_key="k_effective",
         delta=delta,
@@ -1316,11 +1316,13 @@ def make_informational_card(
     help_key: str | None = None,
     show_margin_bar: bool = True,
     reference_value: float | None = None,
+    value_override: str | None = None,
 ) -> KPICard:
     """
     Informational KPI card — no safety badge (Decision 4 / CardKind.INFORMATIONAL).
 
     Does not print a fake ``limit 0.00``. Optional ``reference_value`` drives % of ref.
+    ``value_override`` is for non-numeric faces (``N/A``, ``—``) only.
     """
     dmax = display_max if display_max is not None else max(abs(value), 1.0) * 1.15
     ref = reference_value
@@ -1334,9 +1336,10 @@ def make_informational_card(
         description=description,
         display_max=dmax,
         help_key=help_key,
-        show_margin_bar=show_margin_bar,
+        show_margin_bar=False if value_override is not None else show_margin_bar,
         kind=CardKind.INFORMATIONAL,
         reference_value=ref,
+        value_override=value_override,
         # Empty label → suppress threshold readout when no reference.
         limit_display=float(ref) if ref is not None else None,
         limit_display_label="ref" if ref is not None else "",

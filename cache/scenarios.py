@@ -372,13 +372,28 @@ def scenario_run_meta(entry: ScenarioCacheEntry, sc: Scenario) -> dict[str, Any]
     else:
         rho_ext_combined = (lambda r: lambda t: r)(entry.rod_worth_dk_k)
 
+    flow_f = sc.build_flow_frac() if sc.build_flow_frac is not None else None
+    t_end = float(sc.duration_s)
+    # Phase C — actual end-of-scenario flow (not the HFP start mdot).
+    if flow_f is not None:
+        end_flow_frac = float(flow_f(t_end))
+    else:
+        end_flow_frac = float(entry.mdot) / float(cfg.MDOT_RATED)
+    end_mdot = end_flow_frac * float(cfg.MDOT_RATED)
+    decay_f = sc.build_decay_heat() if sc.build_decay_heat is not None else None
+
     return {
         "rho_bias": entry.rho_bias,
-        "mdot": entry.mdot,
+        "mdot": end_mdot,
+        "mdot_start": entry.mdot,
+        "end_flow_frac": end_flow_frac,
         "B_ppm": entry.B_ppm,
         "rod_worth_dk_k": entry.rod_worth_dk_k,
         "rho_ext_func": rho_ext_combined,
         "boron_func": sc.build_boron() if sc.build_boron is not None else None,
-        "decay_heat_func": sc.build_decay_heat() if sc.build_decay_heat is not None else None,
+        "decay_heat_func": decay_f,
+        "flow_frac_func": flow_f,
         "from_cache": entry.from_cache,
+        "scenario_key": sc.name,
+        "is_scenario_end_state": True,
     }

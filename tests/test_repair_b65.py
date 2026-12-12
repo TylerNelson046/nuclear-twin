@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from dataclasses import replace
 
 import pytest
 
@@ -15,30 +14,18 @@ from ui.reactor_comparison import build_comparison, design_point_rows
 from ui.transient import _k_eff_from_rho_pcm
 
 
-def test_b65_keff_warn_trip_print_not_float_noise() -> None:
-    """k warn/trip face must not print pcm→k float noise like 1.002004."""
-    # Exact Decision 3 +200 pcm ↔ k = 1/(1−0.002) ≈ 1.002004008…
+def test_b65_keff_warn_prints_exact_1_002004() -> None:
+    """Phase C amendment: k warn prints 1.002004 (exact +200 pcm), not rounded 1.002."""
     k_warn_exact = _k_eff_from_rho_pcm(200.0)
     assert abs(k_warn_exact - 1.002004) < 5e-7
 
-    card = replace(make_keff_card(1.0), warning_threshold=k_warn_exact)
-    html = _build_card_html(card)
+    html = _build_card_html(make_keff_card(1.0))
     readout = re.search(r'kl-limit-readout">(.*?)</div>', html, re.S)
     assert readout, html
     text = re.sub(r"<[^>]+>", "", readout.group(1))
-    assert "1.002004" not in text, text
-    assert re.search(r"warn\s+1\.002\b", text), text
+    assert "1.002004" in text, text
     assert re.search(r"trip\s+1\.005\b", text), text
-
-    # Canonical factory must also print the rounded face, not the raw float.
-    html2 = _build_card_html(make_keff_card(1.0))
-    text2 = re.sub(
-        r"<[^>]+>",
-        "",
-        re.search(r'kl-limit-readout">(.*?)</div>', html2, re.S).group(1),
-    )
-    assert "1.002004" not in text2
-    assert re.search(r"warn\s+1\.002\b", text2), text2
+    assert not re.search(r"warn\s+1\.002(?!\d)", text), text
 
 
 def test_b65_compare_all_families_label_eta_denominator_or_na() -> None:
@@ -65,7 +52,6 @@ def test_b65_kpi_css_no_overflow_wrap_anywhere_on_titles() -> None:
     """1271px: titles must not use overflow-wrap:anywhere (hyphenates mid-word)."""
     assert "overflow-wrap: anywhere" not in _KPI_CSS
     assert "overflow-wrap:  anywhere" not in _KPI_CSS
-    # Soft wrap at word boundaries is OK; mid-word break-all is not.
     for sel in (".kl-label", ".kl-badge"):
         chunk = _KPI_CSS.split(sel, 1)
         assert len(chunk) > 1, sel
@@ -82,7 +68,6 @@ def test_b65_inventory_surfaces_exportable() -> None:
 
     assert "P_fus" in HELION_KPI_DISPLAY_BY_KEY and "Q_eng" in HELION_KPI_DISPLAY_BY_KEY
     assert len(HELION_KPI_DISPLAY_BY_KEY) >= 20
-    # Every Helion display key is individually named (no bundled “accounting” rows).
     for key, (disp, help_key) in HELION_KPI_DISPLAY_BY_KEY.items():
         assert key and disp and help_key
     assert callable(_kpi_values_by_key)
@@ -95,26 +80,12 @@ def test_b65_inventory_surfaces_exportable() -> None:
     assert "DNBR Limit" in pwr_labels
     assert "k_eff Trip Setpoint" in pwr_labels
     assert "Fuel Melt" in pwr_labels
-    # Every Theoretical Limits value string must carry a unit or explicit dimensionless mark
     for lab, val in pwr_rows + hel_rows:
         assert val.strip(), lab
         assert any(
             tok in val
             for tok in (
-                "°C",
-                "%",
-                "pcm",
-                "psia",
-                "keV",
-                " T",
-                "T)",
-                "cm³",
-                "dpa",
-                "—",
-                "[-]",
-                "model",
-                "Not",
-                "50/50",
-                "Point",
+                "°C", "%", "pcm", "psia", "keV", " T", "T)", "cm³", "dpa",
+                "—", "[-]", "model", "Not", "50/50", "Point",
             )
         ) or "Trip" in lab, f"{lab}: {val!r} missing unit/source token"

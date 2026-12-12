@@ -211,7 +211,9 @@ def _pwr_profile() -> ReactorProfile:
         eta_denominator_label="rated 3400 MWth primary",
         capacity_factor=capacity_factor,
         peak_temp_C=float(snap.T_fuel_C),
-        peak_temp_where="average fuel pellet",
+        # Phase C — Compare "hottest" for PWR is the pellet-average ODE node
+        # (centerline is steady-only approx; not used as Compare peak here).
+        peak_temp_where="pellet-average ODE node (not hot-channel centerline)",
         gain_metric="k_eff",
         gain_value=_k_eff_from_rho_pcm(rho_pcm),
         gain_note="chain reaction sustains itself; boron trims it to exactly 1",
@@ -516,9 +518,9 @@ def design_point_rows(profiles: tuple[ReactorProfile, ...]) -> list[tuple[str, l
             for p in profiles
         ]),
         ("Capacity factor", [_fmt_pct(p.capacity_factor) for p in profiles]),
-        ("Hottest place in the plant", [
+        ("Peak temperature (stated basis)", [
             f"{_fmt_temp(p.peak_temp_C)}<span class='cmp-sub'>{html.escape(p.peak_temp_where)}</span>"
-            for p in profiles
+        for p in profiles
         ]),
         ("Energy gain", [
             f"{_fmt_gain(p)}<span class='cmp-sub'>{html.escape(p.gain_note)}</span>"
@@ -728,10 +730,8 @@ def efficiency_availability_figure(profiles: tuple[ReactorProfile, ...]) -> go.F
 
 def operating_temperature_figure(profiles: tuple[ReactorProfile, ...]) -> go.Figure:
     """
-    The hottest place in each plant, log scale — the physical gulf between fission and fusion.
-
-    Five orders of magnitude separate a molten-salt loop from a burning plasma, which is why
-    one reactor family is a plumbing problem and the other is a confinement problem.
+    Peak temperature by family on a log scale — each bar uses that family's stated basis
+    (not a common hot-channel definition). Physical gulf between fission and fusion.
     """
     ordered = sorted(profiles, key=lambda p: p.peak_temp_C)
     fig = go.Figure()

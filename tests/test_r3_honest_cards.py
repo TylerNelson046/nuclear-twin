@@ -41,10 +41,23 @@ def test_reactivity_deep_subcritical_is_shutdown_not_normal() -> None:
     assert "NORMAL" not in html
 
 
-def test_dnbr_display_capped() -> None:
-    card = make_dnbr_card(22794.0)
-    assert card.value == pytest.approx(10.0)
-    assert "capped" in card.description.lower()
+def test_dnbr_out_of_domain_is_n_a_not_capped() -> None:
+    """Phase C: huge/out-of-envelope DNBR must not print capped 10.00 as NORMAL."""
+    from ui.transient import dnbr_card_for_state
+    from ui.kpi_card import _build_card_html
+
+    # Post-SCRAM-like tiny heat at low flow → outside project envelope → N/A
+    card = dnbr_card_for_state(
+        flow_frac=0.05,
+        T_outlet_C=348.0,
+        total_heat_W=1e3,
+        q_linear_kW_m=1e-6,
+        G_rated=1.0,
+    )
+    html = _build_card_html(card)
+    assert "N/A" in html
+    assert "NORMAL" not in html
+    assert "10.00" not in html
 
 
 def test_centerline_radial_profile_is_finite() -> None:

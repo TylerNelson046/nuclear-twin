@@ -41,12 +41,17 @@ from config import (
     TRANSIENT_PLOT_WINDOW_S,
     XENON_PEAK_POISON_PCM,
 )
-from models.pwr.efficiency import plant_electrical_mwe, primary_pressure_mpa
+from models.pwr.efficiency import carnot_efficiency, plant_electrical_mwe, primary_pressure_mpa
 from models.pwr.flux_shape import axial_flux_shape
 from models.pwr.kinetics import alpha_doppler_pcm_C, alpha_mod_pcm_C
 from models.pwr.rods import invert_rod_worth_pcm
 from models.pwr.rods import rod_worth_pcm as rod_s_curve_worth_pcm
 from models.pwr.thermal import fuel_radial_profile
+from physics.pwr_domain import (
+    boron_prompt_excursion,
+    dnbr_project_validity,
+    pwr_steady_domain_status,
+)
 from physics.thermal_hydraulics import clad_outer_surface_temp, dnbr
 from solvers.short_scale import (
     build_steady_state,
@@ -89,6 +94,173 @@ _Q_LINEAR_RATED_KW_M: float = (P_RATED_TH / 1e3) / (N_FUEL_RODS * ACTIVE_FUEL_HE
 _DNBR_SAFDL: float = float(DNBR_LIMIT)            # 1.30 — W-3 SAFDL (TRIP-preclusion limit)
 _DNBR_PHYSICAL_LIMIT: float = 1.0                  # < 1.0 → physical DNB occurring
 _T_FUEL_WARN_FRAC: float = 0.90                    # 90 % of centerline limit → WARNING
+
+
+def invalid_domain_banner_markdown(domain) -> str:
+    """Visible invalid-domain banner (reason, predicted outlet, recovery, power basis)."""
+    return (
+        f"**Invalid steady operating domain.** {domain.reason}\n\n"
+        f"- Predicted bulk outlet: **{domain.predicted_outlet_C:.1f} °C** "
+        f"(T_sat = {float(SAT_TEMP_PRIMARY_C):.0f} °C)\n"
+        f"- Power basis: {domain.power_basis}\n"
+        f"- Recovery: {domain.recovery or 'Adjust Power / Coolant flow.'}"
+    )
+
+
+def should_suppress_slider_ode(domain, *, boron_validity: bool) -> bool:
+    """Hide slider 300 s ODE when domain invalid or boron/ρ excursion demands it."""
+    return (not domain.valid) or bool(boron_validity)
+
+
+def zero_power_explainer_text(
+    *,
+    rho_pcm: float,
+    k_eff: float,
+    boron_ppm: float,
+    rod_frac: float,
+    T_fuel_C: float,
+) -> str:
+    """Zero-power explainer conditioned on actual ρ sign / boron / rods / temperature."""
+    rho = float(rho_pcm)
+    if rho > 200.0:
+        return (
+            f"**Zero-power cold snapshot (not clamped).** At 0% power the ODE twin "
+            f"shows ρ ≈ {rho:+.0f} pcm (k ≈ {float(k_eff):.3f}) with boron "
+            f"{float(boron_ppm):.0f} ppm, rods {float(rod_frac) * 100:.0f}%, "
+            f"T_fuel ≈ {float(T_fuel_C):.0f} °C — a cold, relatively dilute-boron "
+            f"BOC core judged with HFP-calibrated excess. That **large positive** "
+            f"worth is why shutdown margin (soluble boron + control rods) exists."
+        )
+    if rho < -200.0:
+        return (
+            f"**Zero-power snapshot (not clamped).** At 0% power ρ ≈ {rho:+.0f} pcm "
+            f"(k ≈ {float(k_eff):.3f}) with boron {float(boron_ppm):.0f} ppm and rods "
+            f"{float(rod_frac) * 100:.0f}% — **negative / subcritical**, not a "
+            f"cold-clean-core excess. Status follows Decision 3 bands."
+        )
+    return (
+        f"**Zero-power snapshot.** ρ ≈ {rho:+.0f} pcm (k ≈ {float(k_eff):.3f}) at "
+        f"boron {float(boron_ppm):.0f} ppm, rods {float(rod_frac) * 100:.0f}%."
+    )
+
+
+def dnbr_card_for_state(
+    *,
+    flow_frac: float,
+    T_outlet_C: float,
+    total_heat_W: float,
+    q_linear_kW_m: float,
+    G_rated: float,
+    description: str | None = None,
+) -> KPICard:
+    """
+    Production DNBR card path — project envelope gate, then W-3.
+
+    Uses actual flow and total heat (fission + decay) supplied by the caller.
+    """
+    v = dnbr_project_validity(
+        flow_frac=flow_frac,
+        T_outlet_C=T_outlet_C,
+        total_heat_W=total_heat_W,
+    )
+    if not v.in_domain:
+        return make_dnbr_na_card(reason=v.reason)
+    try:
+        h_local = SAT_LIQUID_ENTHALPY_KJ_KG - (CP_COOLANT / 1000.0) * (
+            SAT_TEMP_PRIMARY_C - float(T_outlet_C)
+        )
+        res = dnbr(
+            q_linear_kW_m=float(q_linear_kW_m),
+            P_psia=PRIMARY_PRESSURE_PSIA,
+            G_kg_m2s=float(G_rated),
+            h_local_kJ_kg=h_local,
+            flow_frac=float(flow_frac),
+        )
+        raw = float(res.value)
+    except (NotImplementedError, ZeroDivisionError, ValueError):
+        return make_dnbr_na_card(reason="could not compute DNBR")
+    if not math.isfinite(raw):
+        return make_dnbr_na_card(reason="non-finite DNBR")
+    desc = description or (
+        "W-3 approx inside project envelope "
+        f"(flow {float(flow_frac) * 100:.0f}%, outlet {float(T_outlet_C):.1f} °C)"
+    )
+    return make_dnbr_card(raw, display_max=4.0, description=desc)
+
+
+def centerline_card_for_state(
+    *,
+    is_scenario_end_state: bool,
+    scenario_key: str | None,
+    power_frac: float,
+    T_cool_C: float,
+    domain_valid: bool,
+) -> KPICard:
+    """
+    Centerline KPI — steady valid states only (average-rod approximation).
+
+    Transient / SCRAM / SBO / LOFA → N/A with reason (no new radial model).
+    """
+    if is_scenario_end_state:
+        label = scenario_key or "scenario"
+        return make_informational_card(
+            "Fuel centerline (approx)",
+            0.0,
+            "°C",
+            (
+                f"N/A — transient/scenario end-state ({label}). "
+                "Average-rod radial profile is for valid steady snapshots only; "
+                "no stored-energy centerline model in this campaign."
+            ),
+            display_max=float(FUEL_CENTERLINE_TEMP_LIMIT_C),
+            help_key="t_fuel_centerline",
+            value_override="N/A",
+        )
+    if not domain_valid:
+        return make_informational_card(
+            "Fuel centerline (approx)",
+            0.0,
+            "°C",
+            "N/A — outside valid steady operating domain.",
+            display_max=float(FUEL_CENTERLINE_TEMP_LIMIT_C),
+            help_key="t_fuel_centerline",
+            value_override="N/A",
+        )
+    try:
+        Tcl, _, _ = fuel_radial_profile(
+            float(power_frac) * float(P_RATED_TH),
+            float(T_cool_C),
+        )
+    except (RuntimeError, ValueError, ZeroDivisionError, TypeError):
+        return make_informational_card(
+            "Fuel centerline (approx)",
+            0.0,
+            "°C",
+            "N/A — average-rod profile unavailable.",
+            display_max=float(FUEL_CENTERLINE_TEMP_LIMIT_C),
+            help_key="t_fuel_centerline",
+            value_override="N/A",
+        )
+    card = make_fuel_temp_card(float(Tcl))
+    card.label = "Fuel centerline (approx)"
+    card.description = (
+        "Average-rod radial-profile APPROXIMATION of Eq I.1.4a "
+        "(not hot-channel peaking; not an ODE state; pellet-average is the twin node)"
+    )
+    return card
+
+
+def eta_above_carnot_banner(eta_thermal: float) -> str | None:
+    """Banner when dialed η exceeds the Carnot bound."""
+    carnot = float(carnot_efficiency())
+    if float(eta_thermal) > carnot + 1e-12:
+        return (
+            f"**η above Carnot.** Dialed efficiency {float(eta_thermal):.1%} exceeds "
+            f"the Carnot bound {carnot:.1%} at nominal T_hot/T_cold (Eq I.2.5a). "
+            "Electrical output is informational (Decision 4) — this is not a physical plant."
+        )
+    return None
+
 
 def _minspan_range(arr: "np.ndarray", floor: float, pad: float = 0.05) -> list:
     """Y-axis [lo, hi] with at least `floor` span; prevents autoscale into FP noise."""
@@ -900,6 +1072,9 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     eta_thermal: float = float(inputs.get("eta_thermal", 0.33))
     mdot = flow_frac * MDOT_RATED
 
+    # Phase C — domain check uses commanded power / flow (before algebraic KPIs).
+    _domain = pwr_steady_domain_status(power_frac, flow_frac)
+
     # Load pending scenario before KPIs so tiles share the ODE trajectory.
     # Scenarios run on their own preset copy — operating sliders are untouched (R1.3).
     _pending = st.session_state.get("pending_scenario")
@@ -982,6 +1157,35 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         and not _meta_ts.get("solve_failed")
     )
 
+    # Phase C — invalid domain (no scenario): hide KPI faces + slider ODE.
+    if (not _use_sol_kpis) and (not _domain.valid):
+        render_chart_title("Operating snapshot", "kpi_strip")
+        st.warning(invalid_domain_banner_markdown(_domain))
+        _eta_ban = eta_above_carnot_banner(eta_thermal)
+        if _eta_ban:
+            st.warning(_eta_ban)
+        st.info(
+            "Sidebar inputs and Restore remain available. "
+            "Algebraic KPIs and the 300 s slider ODE are suppressed until the "
+            "commanded power/flow point is back inside the single-phase domain."
+        )
+        _clear_derived_transient_solution(reason="invalid_steady_domain")
+        # Still offer safety scenarios (fixed HFP presets).
+        st.divider()
+        render_chart_title("Safety scenarios", "safety_scenarios")
+        _sc_cols = st.columns(5)
+        for _col, (_sc_key, _sc_btn) in zip(_sc_cols, SCENARIOS.items()):
+            with _col:
+                st.button(
+                    _scenario_label(_sc_btn),
+                    key=f"btn_scenario_{_sc_key}",
+                    on_click=_apply_scenario,
+                    args=(_sc_key,),
+                    help=_sc_btn.description,
+                    use_container_width=True,
+                )
+        return
+
     try:
         if _use_sol_kpis:
             comps_dk = snapshot_from_ode_result(
@@ -999,7 +1203,9 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             T_cool_avg = T_outlet - delta_T / 2.0
             # R1.4: Radau can undershoot n by ~1e-15 after deep SCRAM/SBO — floor at 0.
             operating_power_frac = max(0.0, float(_sol_ts.y[IDX_N, -1]))
-            flow_frac_kpi = float(_meta_ts.get("mdot", mdot)) / float(MDOT_RATED)
+            flow_frac_kpi = float(
+                _meta_ts.get("end_flow_frac", float(_meta_ts.get("mdot", mdot)) / float(MDOT_RATED))
+            )
             _supercritical = False
             crit_power_frac = operating_power_frac
             _crit_search_capped = False
@@ -1051,6 +1257,11 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     rho_pcm: float = float(comps["total"])
     k_eff: float = _k_eff_from_rho_pcm(rho_pcm)
     _crit_kpi_status: StatusLevel = _criticality_status_from_rho(rho_pcm)
+    _boron_flag, _boron_reason = boron_prompt_excursion(
+        rho_pcm=rho_pcm,
+        crit_search_capped=bool(_crit_search_capped),
+        supercritical=bool(_supercritical),
+    )
 
     # Ledger invariant (ODE key set — same as waterfall): bars sum to total within 1 pcm.
     _ledger_keys = (
@@ -1074,60 +1285,49 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         operating_power_frac, flow_frac_kpi, T_outlet_kpi, eta_thermal,
     )
 
-    # R3.3 / Ruling 5: radial-profile centerline (APPROXIMATION — not an ODE state).
-    T_centerline: float
-    try:
-        T_centerline, _, _ = fuel_radial_profile(
-            float(operating_power_frac) * float(P_RATED_TH),
-            float(T_outlet),
-        )
-    except (RuntimeError, ValueError, ZeroDivisionError, TypeError) as _cl_exc:
-        # A.6: no bare silent Exception — log and render N/A via non-finite guard.
-        _LOG.warning("Fuel centerline approximation unavailable: %s", _cl_exc)
-        T_centerline = float("nan")
-
+    # Phase C — DNBR uses actual flow + total fission (+ decay at scenario end).
+    _decay_W = 0.0
     if _use_sol_kpis:
+        _decay_f = (_meta_ts or {}).get("decay_heat_func")
+        if _decay_f is not None and _sol_ts is not None:
+            _decay_W = float(_decay_f(float(_sol_ts.t[-1])))
         _dnbr_T_outlet = T_outlet
-        _dnbr_q_linear = operating_power_frac * _Q_LINEAR_RATED_KW_M
+        _total_heat_W = _thermal_W_kpi + _decay_W
+        _dnbr_q_linear = (_total_heat_W / float(P_RATED_TH)) * _Q_LINEAR_RATED_KW_M
         _dnbr_desc = (
-            f"At scenario end-state "
-            f"({operating_power_frac * 100:.0f}% thermal power, W-3 approx)"
+            f"Scenario end-state · actual flow {flow_frac_kpi * 100:.0f}% · "
+            f"total heat (fission+decay) {_total_heat_W / 1e6:.2f} MWth"
         )
     else:
-        _dnbr_T_outlet = _outlet_temp_from_power(
-            crit_power_frac * float(P_RATED_TH), flow_frac_kpi,
+        # Operating snapshot: heat = operating (criticality-limited) fission power.
+        # Do NOT substitute crit_power when commanded power is zero.
+        _dnbr_T_outlet = T_outlet_kpi
+        _total_heat_W = _thermal_W_kpi
+        _dnbr_q_linear = operating_power_frac * _Q_LINEAR_RATED_KW_M
+        _dnbr_desc = (
+            f"Operating · flow {flow_frac_kpi * 100:.0f}% · "
+            f"heat {_total_heat_W / 1e6:.2f} MWth (project envelope)"
         )
-        _dnbr_q_linear = crit_power_frac * _Q_LINEAR_RATED_KW_M
-        if _supercritical:
-            _dnbr_desc = (
-                f"At {crit_power_frac * 100:.0f}% critical power — "
-                f"{power_frac * 100:.0f}% commanded (+{rho_pcm:.0f} pcm)"
-            )
-        elif operating_power_frac < power_frac * 0.98:
-            _dnbr_desc = (
-                f"At {crit_power_frac * 100:.0f}% critical power "
-                f"({power_frac * 100:.0f}% commanded)"
-            )
-        else:
-            _dnbr_desc = (
-                f"At {crit_power_frac * 100:.0f}% critical thermal power (W-3 approx)"
-            )
-    dnbr_value: float | None = None
-    try:
-        h_local_kJ_kg = SAT_LIQUID_ENTHALPY_KJ_KG - (CP_COOLANT / 1000.0) * (
-            SAT_TEMP_PRIMARY_C - _dnbr_T_outlet
+    _dnbr_card = dnbr_card_for_state(
+        flow_frac=flow_frac_kpi,
+        T_outlet_C=_dnbr_T_outlet,
+        total_heat_W=_total_heat_W,
+        q_linear_kW_m=_dnbr_q_linear,
+        G_rated=_G_RATED_KG_M2S,
+        description=_dnbr_desc,
+    )
+    _sc_key_for_cl = None
+    if _use_sol_kpis:
+        _sc_key_for_cl = (_meta_ts or {}).get("scenario_key") or (
+            _active_scenario()
         )
-        dnbr_res = dnbr(
-            q_linear_kW_m=_dnbr_q_linear,
-            P_psia=PRIMARY_PRESSURE_PSIA,
-            G_kg_m2s=_G_RATED_KG_M2S,
-            h_local_kJ_kg=h_local_kJ_kg,
-            flow_frac=flow_frac_kpi,
-        )
-        raw = dnbr_res.value
-        dnbr_value = raw if math.isfinite(raw) else None
-    except (NotImplementedError, ZeroDivisionError, ValueError):
-        dnbr_value = None
+    _cl_card = centerline_card_for_state(
+        is_scenario_end_state=bool(_use_sol_kpis),
+        scenario_key=str(_sc_key_for_cl) if _sc_key_for_cl else None,
+        power_frac=operating_power_frac,
+        T_cool_C=float(T_outlet),
+        domain_valid=_domain.valid,
+    )
 
     # ─────────────────────────────────────────────────────────────────────────
     # SECTION 1 — Phase 5.2 KPI set (value / limit / status)
@@ -1147,16 +1347,24 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     else:
         render_chart_title("Operating snapshot", "kpi_strip")
 
-    # R2.6 / Ruling 3: zero-power cold snapshot is presented as-is — no clamp.
+    # Phase C — zero-power explainer conditioned on actual ρ sign / state.
     if (not _use_sol_kpis) and power_frac <= 0.0:
         st.info(
-            "**Zero-power cold snapshot (not clamped).** At 0% power the ODE twin "
-            f"shows ρ ≈ {rho_pcm:+.0f} pcm (k ≈ {k_eff:.3f}) because this is a cold, "
-            "dilute-boron BOC core judged with HFP-calibrated excess reactivity. "
-            "That large positive worth is physically arguable for a cold clean core — "
-            "and it is exactly why shutdown margin (soluble boron + control rods) exists. "
-            "Status badges follow the R3 two-sided criticality contract."
+            zero_power_explainer_text(
+                rho_pcm=rho_pcm,
+                k_eff=k_eff,
+                boron_ppm=boron_ppm,
+                rod_frac=rod_frac,
+                T_fuel_C=float(T_fuel_avg),
+            )
         )
+
+    _eta_ban = eta_above_carnot_banner(eta_thermal)
+    if _eta_ban:
+        st.warning(_eta_ban)
+
+    if (not _use_sol_kpis) and _boron_flag:
+        st.warning(f"**Reactivity / boron validity.** {_boron_reason}")
     _nameplate_mwe = float(P_RATED_ELEC) / 1e6
     _elec_desc, _elec_status = _electrical_snapshot_meta(
         power_frac=power_frac,
@@ -1210,23 +1418,9 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             compact=False,
             show_footer=True,
         ),
+        _dnbr_card,
+        _cl_card,
     ]
-    if dnbr_value is None:
-        kpi_cards.append(
-            make_dnbr_na_card(reason="could not compute — check power and flow")
-        )
-    else:
-        kpi_cards.append(make_dnbr_card(dnbr_value, display_max=4.0, description=_dnbr_desc))
-
-    if math.isfinite(T_centerline):
-        _cl_card = make_fuel_temp_card(T_centerline)
-        # Visible label carries APPROXIMATION (Ruling 5) — not tooltip-only.
-        _cl_card.label = "Fuel centerline (approx)"
-        _cl_card.description = (
-            "Radial-profile extension of Eq I.1.4a "
-            "(not an ODE state; pellet-average is the twin node)"
-        )
-        kpi_cards.append(_cl_card)
 
     kpi_cards.extend([
         KPICard(
@@ -1380,7 +1574,15 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     # Scenarios are loaded at the top of this tab (before KPIs). Here: re-solve
     # the 300 s ODE when slider inputs change and no scenario is active.
     # ─────────────────────────────────────────────────────────────────────────
-    if _active_scenario() is None:
+    _suppress_ode = should_suppress_slider_ode(_domain, boron_validity=_boron_flag)
+    if _active_scenario() is None and _suppress_ode:
+        st.info(
+            "300 s slider ODE suppressed — operating point is outside the valid "
+            "steady domain and/or a boron/reactivity excursion. Adjust inputs or "
+            "run a safety scenario (fixed HFP preset)."
+        )
+        _clear_derived_transient_solution(reason="ode_suppressed_validity")
+    elif _active_scenario() is None:
         _fp = _ode_input_fingerprint(inputs)
         _need_run = (
             st.session_state.get("last_transient_sol") is None

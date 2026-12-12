@@ -111,20 +111,56 @@ def _step_blurb(control_pcm: float, stepped: str, steady: str) -> str:
     return stepped if abs(control_pcm) >= _CONTROL_STEP_EPS_PCM else steady
 
 
+def msr_core_heat_rise_C(*, power_frac: float, flow_frac: float) -> float | None:
+    """
+    Core salt ΔT [°C] using actual flow [M-8].
+
+    Project envelope: flow ≥ ``MSR_HEAT_RISE_FLOW_MIN`` (20%) and power > 0.
+    Outside envelope → ``None`` (caller shows N/A / banner). Zero power → 0.0.
+    """
+    from physics.pwr_domain import MSR_HEAT_RISE_FLOW_MIN
+
+    pf = float(power_frac)
+    ff = float(flow_frac)
+    if pf <= 0.0:
+        return 0.0
+    if ff < float(MSR_HEAT_RISE_FLOW_MIN):
+        return None
+    mdot = ff * float(cfg.MDOT_SALT_MSR)
+    return pf * float(cfg.P_RATED_MSR_TH) / (mdot * float(cfg.CP_SALT_MSR))
+
+
+def msr_heat_rise_banner(*, power_frac: float, flow_frac: float) -> str | None:
+    """Banner when heat-rise is outside the MSR low-flow project envelope."""
+    from physics.pwr_domain import MSR_HEAT_RISE_FLOW_MIN
+
+    if float(power_frac) <= 0.0:
+        return None
+    if float(flow_frac) < float(MSR_HEAT_RISE_FLOW_MIN):
+        return (
+            f"**MSR heat rise outside project envelope.** Flow "
+            f"{float(flow_frac) * 100:.1f}% < {MSR_HEAT_RISE_FLOW_MIN * 100:.0f}% — "
+            "ΔT is not shown as an ordinary KPI (would be thousands of °C at "
+            "near-zero flow). Raise salt flow or set power to 0%."
+        )
+    return None
+
+
 def _shared_transient_kpi_cards(
     *,
     power_frac: float,
     eta_thermal: float,
+    flow_frac: float = 1.0,
 ) -> list[KPICard]:
     """KPI cards identical for both fuel cycles at the same operating point."""
-    from ui.kpi_card import CardKind, make_electrical_power_card
+    from ui.kpi_card import CardKind, make_electrical_power_card, make_informational_card
 
     p_th = cfg.P_RATED_MSR_TH * power_frac
     p_e_mwe = msr_eff.net_electric_power(p_th, eta_thermal) / 1e6
     # Decision 4 — rated electric at η is independent of current power_frac.
     p_e_rated_mwe = (cfg.P_RATED_MSR_TH / 1e6) * eta_thermal
-    dT_core = power_frac * cfg.P_RATED_MSR_TH / (cfg.MDOT_SALT_MSR * cfg.CP_SALT_MSR)
-    return [
+    dT_core = msr_core_heat_rise_C(power_frac=power_frac, flow_frac=flow_frac)
+    cards: list[KPICard] = [
         KPICard(
             "Thermal power", p_th / 1e6, "MW",
             limit=cfg.P_RATED_MSR_TH / 1e6 * 1.2,
@@ -152,18 +188,38 @@ def _shared_transient_kpi_cards(
             display_max=electric_power_display_max_mwe(cfg.P_RATED_MSR_TH),
             help_key=None,
         ),
-        KPICard(
-            "Core heat rise", dT_core, "°C", limit=60.0, warning_threshold=45.0,
-            direction="lower_is_safer",
-            description=(
-                "Salt temperature rise across the core (outlet − inlet) [M-8] · "
-                "illustrative project band (not a plant trip)"
-            ),
-            display_max=70.0,
-            kind=CardKind.PERFORMANCE,
-            limit_display_label="design target",
-        ),
     ]
+    if dT_core is None:
+        cards.append(
+            make_informational_card(
+                "Core heat rise",
+                0.0,
+                "°C",
+                (
+                    "N/A — salt flow outside project envelope (≥20% of rated) "
+                    "[M-8]. ODE time base is the short-scale MSR solve; "
+                    "samarium is frozen in this twin."
+                ),
+                display_max=70.0,
+                show_margin_bar=False,
+                value_override="N/A",
+            )
+        )
+    else:
+        cards.append(
+            KPICard(
+                "Core heat rise", dT_core, "°C", limit=60.0, warning_threshold=45.0,
+                direction="lower_is_safer",
+                description=(
+                    f"Salt ΔT = P / (ṁ·cp) at {float(flow_frac) * 100:.0f}% flow [M-8] · "
+                    "illustrative project band · short-scale ODE; Sm frozen"
+                ),
+                display_max=70.0,
+                kind=CardKind.PERFORMANCE,
+                limit_display_label="design target",
+            )
+        )
+    return cards
 
 
 def _circulating_fuel_cards(run: _MsrTransientRun, *, compare: bool) -> list[KPICard]:
@@ -236,10 +292,16 @@ def _cycle_transient_kpi_cards(run: _MsrTransientRun) -> list[KPICard]:
 
 
 def _single_transient_kpi_cards(
-    run: _MsrTransientRun, *, eta_thermal: float, power_frac: float,
+    run: _MsrTransientRun,
+    *,
+    eta_thermal: float,
+    power_frac: float,
+    flow_frac: float = 1.0,
 ) -> list[KPICard]:
     """Full transient KPI strip for a single selected fuel cycle."""
-    shared = _shared_transient_kpi_cards(power_frac=power_frac, eta_thermal=eta_thermal)
+    shared = _shared_transient_kpi_cards(
+        power_frac=power_frac, eta_thermal=eta_thermal, flow_frac=flow_frac,
+    )
     return shared + _circulating_fuel_cards(run, compare=False)
 
 
@@ -496,11 +558,21 @@ def render_msr_transient(inputs: dict[str, Any]) -> None:
     off-gas, both fuel cycles, and the self-limiting transient. Spec [M-1]..[M-9].
     """
     power_frac = inputs["power_pct"] / 100.0
-    flow_frac = max(cfg.FLOW_FRACTION_MIN, inputs["flow_pct"] / 100.0)
+    flow_frac_cmd = float(inputs["flow_pct"]) / 100.0
+    # ODE keeps a tiny floor so τ does not diverge; heat-rise KPI uses commanded flow.
+    flow_frac = max(cfg.FLOW_FRACTION_MIN, flow_frac_cmd)
     control_pcm = float(inputs["control_pcm"])
     eps_strip = 1.0 if inputs["offgas_on"] else 0.0
     eta_thermal = inputs["eta_thermal"]
     compare = bool(inputs.get("compare_cycles", False))
+
+    _hr_banner = msr_heat_rise_banner(power_frac=power_frac, flow_frac=flow_frac_cmd)
+    if _hr_banner:
+        st.warning(_hr_banner)
+    st.caption(
+        "MSR short-scale ODE time base · samarium frozen in this twin · "
+        "core heat-rise uses actual commanded flow (project envelope ≥20%)."
+    )
 
     if inputs.get("demo_flash") and abs(control_pcm) >= _CONTROL_STEP_EPS_PCM:
         st.success(
@@ -527,7 +599,9 @@ def render_msr_transient(inputs: dict[str, Any]) -> None:
         }
         render_chart_title("Operating snapshot", "msr_transient_kpi_strip")
         render_kpi_grid(
-            _shared_transient_kpi_cards(power_frac=power_frac, eta_thermal=eta_thermal),
+            _shared_transient_kpi_cards(
+                power_frac=power_frac, eta_thermal=eta_thermal, flow_frac=flow_frac_cmd,
+            ),
             cols_desktop=3,
         )
         compare_cards: list[KPICard] = []
@@ -590,7 +664,12 @@ def render_msr_transient(inputs: dict[str, Any]) -> None:
     # 1) KPI trio — power + β_eff / circulation loss
     render_chart_title("Operating snapshot", "msr_transient_kpi_strip")
     render_kpi_grid(
-        _single_transient_kpi_cards(run, eta_thermal=eta_thermal, power_frac=power_frac),
+        _single_transient_kpi_cards(
+            run,
+            eta_thermal=eta_thermal,
+            power_frac=power_frac,
+            flow_frac=flow_frac_cmd,
+        ),
         cols_desktop=5,
     )
 

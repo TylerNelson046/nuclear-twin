@@ -86,10 +86,11 @@ def plant_electrical_mwe(
     """
     Net electrical output [MWe] for dashboard / Compare surfaces. Eqs I.2.5a–c
 
-    η_elec = η_thermal_BOL × (η_SG(t)/η_SG,0) × (ṁ/ṁ_rated)^0.3 × outlet_correction
+    η_elec = η_thermal_dialed × (η_SG(t)/η_SG,0) × (ṁ/ṁ_rated)^0.3
 
-    outlet_correction is an APPROXIMATION (empirical 0.001/°C about 325.5 °C,
-    clamped at 0.85) — not a SPEC equation (R2.4).
+    Phase C: the unsourced outlet-temperature correction was deleted — dialed
+    η is η. The flow factor is Eq I.2.5c (SPEC). ``outlet_temp_C`` is retained
+    for call-site compatibility and is unused.
 
     This is the single MWe definition shared by PWR Transient and Compare
     (Refinement Phase 5.5). Transient operates at BOL (eta_sg_factor=1.0).
@@ -97,26 +98,23 @@ def plant_electrical_mwe(
     Args:
         power_frac:     sustainable thermal power fraction [0–1]
         flow_frac:      coolant flow fraction [0–1]
-        outlet_temp_C:  core outlet temperature [°C]
-        eta_thermal:    BOL overall cycle efficiency [dimensionless]
+        outlet_temp_C:  unused (API compat; formerly fed an unsourced correction)
+        eta_thermal:    dialed overall cycle efficiency [dimensionless]
         eta_sg_factor:  η_SG(t)/η_SG,0 aging factor [dimensionless]; 1.0 at BOL
         p_rated_th_W:   rated thermal power [W]
 
     Returns:
         P_elec: net electrical power [MWe]
     """
+    _ = outlet_temp_C  # Phase C — outlet correction removed
     thermal_mw = float(power_frac) * (float(p_rated_th_W) / 1e6)
+    # Eq I.2.5c — flow correction on η_SG
     flow_sg_factor = float(flow_frac) ** 0.3
-    # APPROXIMATION: empirical SG outlet-temperature correction — 0.001/°C
-    # slope about a 325.5 °C anchor, floored at 0.85. Teaching factor only;
-    # not a SPEC equation (same honesty standard as primary_pressure_mpa).
-    outlet_correction = max(0.85, 1.0 - 0.001 * (float(outlet_temp_C) - 325.5))
     return (
         thermal_mw
         * float(eta_thermal)
         * float(eta_sg_factor)
         * flow_sg_factor
-        * outlet_correction
     )
 
 
