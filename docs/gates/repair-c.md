@@ -1,9 +1,9 @@
 # Gate: repair-c (Phase C — Validity domains, DNBR, centerline)
 
-**Base tip:** `5cead81` (B.6 complete) + B.6.5 commits on `production`  
-**Brief:** `RRepair.md` Phase C + Appendix A (PWR mixed-state / efficiency correction)  
-**Status:** **C1 failing tests recorded. C2–C5 APPROVED-DIFF ONLY — no production physics applied.**  
-**STOP for Tyler approval before any C2–C5 code.**
+**Base tip:** `a00d97a` (B.6.5 / C prep)  
+**Brief:** `RRepair.md` Phase C + Tyler amendments (this run)  
+**Status:** C2–C5 **implemented** on `production`. Awaiting independent audit.  
+**Do not tag. Do not FF `main`. Do not start Phase D.**
 
 Pinning rule: do not embed this file’s own commit SHA as “ending commit.”
 
@@ -13,173 +13,103 @@ Pinning rule: do not embed this file’s own commit SHA as “ending commit.”
 
 | Step | Intent | Status |
 |------|--------|--------|
-| C1 | Failing tests against current code | DONE — 10 failed (see below) |
-| C2 | PWR steady-state domain (Decision 2) | **PENDING APPROVAL** — diff below |
-| C3 | DNBR validity (Decision 1) | **PENDING APPROVAL** — diff below |
-| C4 | Centerline coherence | **PENDING APPROVAL** — diff below |
-| C5 | Other validity (zero-power explainer, B=0, η>Carnot, MSR flow, Tokamak) | **PENDING APPROVAL** — diff below |
-| C gate | Approved diff + live checks | **WAITING** |
+| C1 | Failing production-path tests (rewritten) | DONE — then green after C2–C5 |
+| C2 | PWR invalid domain: hide KPIs + slider ODE | DONE |
+| C3 | DNBR project envelope + scenario end flow/heat | DONE |
+| C4 | Centerline steady-only; Compare bases | DONE |
+| C5 | η correction deleted; explainer; MSR; B validity; k 1.002004 | DONE |
+| Tokamak validity | Deferred to Phase E | DEFERRED |
+| B inventory paperwork | Deferred to Phase F (k print fixed now) | DEFERRED |
+| C gate | Suite green + live checks + push; STOP | DONE — awaiting audit |
 
 ---
 
-## C1 — Exact failures (current production)
+## Tyler rulings (binding)
 
-Suite command: `pytest tests/test_repair_c1.py` → **10 failed, 0 passed**.  
-Full suite at prep tip: **1073 passed, 10 failed (C1 only), 3 xfailed**.
-
-| Test | Exact failure |
-|------|---------------|
-| `test_c1_invalid_domain_api_exists_for_zero_flow_at_power` | `AssertionError: missing pwr_steady_domain_status — 100%/0% flow still presents ordinary KPIs` |
-| `test_c1_100pct_power_1pct_flow_not_ordinary_normal_snapshot` | `AssertionError: assert False` (`hasattr(..., 'pwr_steady_domain_status')`); snap measured `T_fuel≈4247 °C`, `ρ≈−189377 pcm` |
-| `test_c1_dnbr_does_not_rise_when_flow_drops_into_saturation` | `ImportError: cannot import name 'dnbr_validity'`; measured DNBR **1.662 → 2.459** at P100% F100%→10% with `T_out≈648 °C ≥ T_sat` |
-| `test_c1_lofa_end_dnbr_not_normal_above_saturation` | `ImportError: dnbr_validity`; LOFA end measured `T_cool≈348 °C` (sat), raw DNBR ≫10, card **value=10.0 · NORMAL** |
-| `test_c1_zero_power_dnbr_not_default_hfp_normal` | `ImportError: dnbr_validity`; zero-cmd UI path uses **crit power** → DNBR **≈1.670 NORMAL** |
-| `test_c1_scram_sbo_centerline_not_below_fuel_average[scram]` | `centerline 293.79 °C < fuel average 302.21 °C` |
-| `test_c1_scram_sbo_centerline_not_below_fuel_average[sbo]` | `centerline 509.05 °C < fuel average 513.50 °C` |
-| `test_c1_zero_power_explainer_not_large_positive_when_rho_negative` | missing `zero_power_explainer_text`; live `st.info` always says “large positive” whenever `power_frac≤0` |
-| `test_c1_boron_zero_and_eta_above_carnot_get_validity_treatment` | missing `pwr_snapshot_validity` |
-| `test_c1_msr_zero_flow_heat_rise_not_unchanged_without_banner` | missing `msr_core_heat_rise_C`; live `dT_core = P/(mdot_rated·cp)` **ignores flow**; slider floored at `FLOW_FRACTION_MIN` |
-
-### Measured baselines (current code)
-
-| Case | Observation |
-|------|-------------|
-| Defaults (P100/F100) | DNBR ≈ **1.662** NORMAL; fuel avg ≈ 730 °C; centerline approx ≈ 826 °C |
-| P100 / F0 | ODE snap `T_fuel≈695 °C`, `T_cool≈293 °C`, `ρ≈+842 pcm`, `k≈1.008` — **no invalid-domain banner**; DNBR path → 0 TRIP via G≈0 |
-| P100 / F1% | `T_fuel≈4247 °C`, `T_cool≈3846 °C`, `ρ≈−189377 pcm` — absurd algebraic/ODE steady state still carded |
-| P100 F100→10% DNBR | **1.662 → 2.459** (correlation `G^(−0.212)` outside single-phase domain) |
-| Zero power DNBR | UI uses `crit_power_frac` for q → **≈1.670 NORMAL** |
-| LOFA end | sat + DNBR display clamp **10.00 NORMAL** |
-| SCRAM/SBO | profile centerline **below** ODE fuel average |
-| Zero-power defaults | `ρ≈+4902 pcm`, `k≈1.05155` (matches brief); disturbed negative ρ still gets “large positive” copy |
-| B=0 @ P100 | `ρ≈+10333 pcm` → TRIP badge, but no validity banner |
-| MSR heat rise | independent of `flow_frac` |
+1. Invalid PWR domain: **hide** KPI faces and slider ODE. Show inputs, reason, predicted outlet, recovery. Invalid if commanded power > 0 and (flow ≤ 0 **or** predicted bulk outlet ≥ 344 °C). Power basis = commanded thermal (sidebar Power % × rated).
+2. DNBR **project envelope only**: flow 50–100%, bulk outlet < 344 °C, finite positive total heat; actual flow + fission+decay. Else N/A. No 0.05 floor, no capped 10.00 NORMAL, non-finite never NORMAL.
+3. Centerline: steady valid only, average-rod approx. Transient/SCRAM/SBO/LOFA → N/A. No new radial model. Compare labels honest.
+4. **Delete** unsourced η outlet correction; dialed η is η. Keep Eq I.2.5c flow factor. Banner if η > Carnot.
+5. Tokamak → Phase E.
+6. B inventory → Phase F; **k warn prints 1.002004** (not 1.002).
 
 ---
 
-## Diagnosis (C2–C5)
+## Domain table (exact bounds / provenance)
 
-### Decision 2 — PWR steady domain
-R1 guards division-by-zero at mdot≈0 by freezing a calmish thermal node, which **masks** “no valid single-phase steady state at positive power / zero forced flow.” Algebraic outlet `P/(ṁ·cp)` at low flow exceeds `T_sat` while W-3 still returns a finite DNBR that **improves** as G drops. Domain checks must run **before** algebraic KPIs and slider ODE presentation.
-
-### Decision 1 — DNBR
-Simplified Tong W-3 (`physics/thermal_hydraulics.dnbr`) is only meaningful in a **single-phase subcooled** project envelope. Outside it, keep the correlation code but render **N/A — outside DNBR validity** with reason. Do not cap the printed value at 10 to look calm (margin bar may saturate; printed valid value stays raw).
-
-### Centerline
-`fuel_radial_profile(P_th, T_cool)` uses commanded/fission power only. Post-SCRAM/SBO the ODE fuel node still holds stored energy while `n→0`, so profile centerline collapses toward `T_cool` and can sit **below** fuel average. Fix: total-heat/stored-energy-consistent centerline, or N/A with reason in those states. Compare “hottest” must use centerline or be renamed.
-
-### Zero-power explainer
-Unconditional “large positive / dilute-boron” copy. Must condition on actual `ρ` sign, boron, rods, temperature, poison basis.
-
-### MSR heat rise
-`dT = P_th / (MDOT_SALT_MSR · CP)` ignores flow. At no-flow: N/A + banner. State ODE time base / frozen Sm limitation in copy.
-
-### Efficiency correction (Appendix A — Phase C)
-```python
-outlet_correction = max(0.85, 1.0 - 0.001 * (outlet_temp_C - 325.5))
-```
-- **Sign:** hotter outlet **lowers** η (teaching factor; opposite of usual Rankine intuition).
-- **Anchor:** 325.5 °C (near design outlet).
-- **Floor only:** 0.85 — **no upper clamp**, so cold outlet yields correction **> 1** (293 °C → 1.0325).
-- Combined with high η slider can exceed Carnot with no validity flag.
+| Bound | Value | Provenance |
+|-------|-------|------------|
+| Steady invalid | `P_cmd > 0` and (`flow ≤ 0` or `T_out_pred ≥ 344 °C`) | Decision 2 + Tyler |
+| Power basis | commanded `Power% × P_RATED_TH` | Tyler |
+| T_sat | `SAT_TEMP_PRIMARY_C` = **344 °C** | config / primary pressure |
+| DNBR flow | **[0.50, 1.00]** | Tyler project envelope |
+| DNBR outlet | `< 344 °C` | single-phase project |
+| DNBR heat | finite `P_fission + P_decay > 0` | Decision 1 + Tyler |
+| MSR heat-rise flow | **≥ 0.20** | Phase C project envelope |
+| η dialed | no outlet correction | Tyler |
+| η flow factor | `(ṁ/ṁ_rated)^0.3` | Eq I.2.5c SPEC |
+| Carnot | ≈ **0.445455** | Eq I.2.5a |
+| k warn | **1.002004** | Decision 3 +200 pcm exact |
 
 ---
 
-## Proposed domain bounds and provenance
+## Exact before / after
 
-| Bound | Value | Provenance / label |
-|-------|-------|--------------------|
-| DNBR min flow | `flow_frac ≥ 0.05` | **Project envelope** — matches `LOFA_NATCIRC_FRAC` floor; not a Tong validation limit |
-| DNBR saturation | `T_outlet < SAT_TEMP_PRIMARY_C` (`344 °C`) | Thermodynamic single-phase requirement for this W-3 teaching form |
-| DNBR zero heat | `total_heat_W = P_fission + P_decay > 0` | Decision 1; zero-heat → N/A |
-| DNBR quality | keep existing `x_e` clamp; out-of-domain if predicted outlet ≥ sat | Project |
-| Steady domain zero/low flow | `power_frac > 0` and (`flow_frac ≤ 0` or `T_outlet_pred ≥ T_sat`) → **invalid** | Decision 2 |
-| Steady domain reduced valid | e.g. P50/F50 or P100/F40 if `T_out < T_sat` still **valid** | Decision 2 “reduced-power/flow that remain inside domain” |
-| Default DNBR | remain ≈ **1.66–1.67** at HFP | No correlation retune unless approved |
-| η Carnot | `carnot_efficiency()` ≈ **0.445** | Eq I.2.5a / config `T_HOT`/`T_COLD` |
-| η outlet correction upper | propose **clamp ≤ 1.0** | Project honesty; does not reverse sign without separate approval |
-| MSR no-flow | `flow_frac ≤ FLOW_FRACTION_MIN` → heat-rise N/A | Mirror Decision 2 spirit for MSR |
+| Case | Before (`a00d97a`) | After (this run) |
+|------|--------------------|------------------|
+| Defaults P100/F100 | DNBR ≈ **1.662** NORMAL; KPIs shown | DNBR ≈ **1.662** SAFETY; domain valid; centerline average-rod approx shown |
+| P100 / F0 | Calmish KPIs; no banner; ODE ran | **Invalid banner**; KPIs **hidden**; slider ODE **suppressed**; Tout pred **293.0 °C** |
+| P100 / F1% | T_fuel≈4247 °C, ρ≈−189k carded | **Invalid** (Tout pred **3845.8 °C** ≥ 344); KPIs hidden; ODE suppressed |
+| P100 / F10% | DNBR 1.662→**2.459** NORMAL | Domain **invalid** (Tout **648.3 °C**); DNBR path N/A if reached |
+| Valid reduced P50/F50 | Worked | **Valid** Tout **328.5 °C**; KPIs + ODE allowed |
+| Zero power | DNBR≈1.670 via crit_q NORMAL; always “large positive” copy | DNBR **N/A — total heat ≤ 0**; explainer follows ρ sign |
+| Boron excursion (e.g. B→0 / large +ρ) | TRIP cards; ODE still ran | Validity banner + **ODE suppressed** (ρ/crit-search based, not B=0 alone) |
+| η above Carnot (0.50) | Ordinary MWe; cold outlet boosted η | Dialed η=0.50 → MWe **1700** at rated; **η>Carnot banner**; cold=design MWe (**1122** both — correction gone) |
+| MSR F1 | ΔT ≈ **28.0 °C** | **28.03 °C** |
+| MSR F1% | Would show ~**2803 °C** as ordinary | Heat rise **N/A** + banner (flow < 20%) |
+| MSR P0 | — | ΔT **0.0 °C** |
+| LOFA / SCRAM / SBO DNBR | 10.00 NORMAL when sat/huge | **N/A** (envelope / sat / low flow) |
+| LOFA / SCRAM / SBO centerline | Could sit below fuel avg | **N/A — transient/scenario** |
+| k warn face | `1.002` | **`1.002004`** |
 
----
+### Efficiency probe (after)
 
-## Proposed production diff (NOT APPLIED)
-
-### C2 — `ui/transient.py` (+ small helper module if needed)
-- Add `pwr_steady_domain_status(power_frac, flow_frac, …) -> DomainStatus(valid, reason, recovery)`.
-- Before KPI strip / slider ODE presentation: if invalid, show **banner** (why + how to recover); still allow inputs/Restore; **do not clamp** T/ρ/power to look sane.
-- Zero commanded power remains the zero-power snapshot path (Decision 2).
-
-### C3 — `physics/thermal_hydraulics.py` + Transient DNBR card path
-- Add `dnbr_validity(...)` returning `(in_domain, reason)`.
-- Callers: if out of domain → `make_dnbr_na_card(reason=…)`; never print 10.00 NORMAL for LOFA/sat/zero-heat.
-- Use **actual flow** and **total heat** (fission + decay) for q_linear when scenario end-state.
-- Zero-power: do **not** substitute `crit_power_frac` into DNBR.
-
-### C4 — centerline
-- Label average-rod vs hot-rod/peaking.
-- Transient path: total-heat/stored-energy-consistent centerline **or** N/A with reason when profile would fall below fuel average.
-- Compare “hottest” → centerline or rename.
-
-### C5 — other validity
-- `zero_power_explainer_text(...)` conditioned on ρ sign / B / rods / T / poisons.
-- `pwr_snapshot_validity` for B=0 (prompt supercritical) and η>Carnot.
-- `msr_core_heat_rise_C(power, flow)` using actual `ṁ`; None at no-flow + banner; disclose ODE time base / frozen Sm.
-- Tokamak cold/hot extrapolation: validity label or N/A where 0D cannot support NORMAL.
-
-### Efficiency (Appendix A) — optional companion diff
-- Keep APPROXIMATION label.
-- Propose `outlet_correction = min(1.0, max(0.85, 1.0 - 0.001*(T-325.5)))` (upper clamp only) **unless** Tyler prefers sign reversal — present both options; **do not apply** until approved.
-- Validity banner when dialed η or implied η > Carnot.
+| State | Tout °C | η dial | MWe | implied η | > Carnot? |
+|-------|---------|--------|-----|-----------|-----------|
+| Any Tout @ η=0.33, F100 | unused | 0.33 | **1122.0** | 0.3300 | no |
+| η=0.50 | unused | 0.50 | **1700.0** | 0.5000 | **yes** (banner) |
 
 ---
 
-## Before / after table (defaults & required live cases)
+## C1 production-path tests
 
-Values marked **after** are the **intended** post-approval behavior (not yet in code).
-
-| Case | Before (current) | After (proposed) |
-|------|------------------|------------------|
-| Defaults P100/F100 | DNBR ≈1.662 NORMAL; centerline > fuel avg | **Unchanged** DNBR ≈1.66–1.67 NORMAL; domain valid |
-| P100 / F0 | Calmish T + ρ≈+842; no domain banner | **Invalid-domain banner**; KPIs not presented as ordinary steady; DNBR N/A (zero/low flow) |
-| P100 / F1% | T_fuel≈4247 °C, ρ≈−189k pcm, cards still drawn | **Invalid-domain banner** (outlet ≫ sat / low flow); no calm NORMAL story |
-| P100 F100→10% | DNBR 1.662→**2.459** NORMAL | DNBR **N/A — outlet ≥ sat** (and/or flow below project floor) |
-| Valid reduced (e.g. P50/F50) | Works | **Still works** if `T_out < T_sat` and flow in domain |
-| Zero power | DNBR≈1.670 NORMAL via crit_q; explainer “large positive” | DNBR **N/A — zero heat**; explainer matches actual ρ (defaults +4902 ok; −9493 not “large positive”) |
-| Boron = 0 | TRIP on ρ only | TRIP **+** validity / prompt-supercritical treatment |
-| η above Carnot | Ordinary MWe cards | Validity banner; informational electrical unchanged (Decision 4) |
-| MSR F0 | Same ΔT as rated flow (formula ignores ṁ) | Heat rise **N/A** + banner |
-| LOFA end | DNBR 10.00 NORMAL above sat | DNBR **N/A — saturated / outside validity** |
-| SCRAM / SBO | Centerline < fuel average | Centerline ≥ fuel avg **or** N/A with reason |
-
-### Efficiency correction probe (current)
-
-| State | Tout °C | η dial | correction | implied η | > Carnot (0.445)? |
-|-------|---------|--------|------------|-----------|-------------------|
-| Cold | 293 | 0.33 | 1.0325 | 0.3407 | no |
-| Design | 325.5 | 0.33 | 1.0000 | 0.3300 | no |
-| Sat | 344 | 0.33 | 0.9815 | 0.3239 | no |
-| η=0.50 design | 325.5 | 0.50 | 1.0000 | 0.5000 | **yes** |
-| η=0.50 cold | 293 | 0.50 | 1.0325 | 0.5163 | **yes** |
+File: `tests/test_repair_c1.py` (rewritten). Covers: domain import wiring, 0%/1% invalid + suppress ODE, valid 50/50, DNBR N/A paths, LOFA DNBR N/A, zero-power DNBR N/A, scenario centerline N/A, steady centerline label, zero-power explainer sign, η correction deleted, MSR low-flow N/A, k 1.002004, mixed-state gate.
 
 ---
 
-## Live check plan (after approval + C2–C5 land)
+## Suite / live
 
-- Defaults; 0% / 1% / 10% flow at 100% power; valid reduced power/flow; zero power; boron 0; η above Carnot; MSR zero flow; LOFA / SCRAM / SBO DNBR + centerline.
+**Suite:** **1089 passed, 0 failed, 3 xfailed** (warnings ~8190).
+
+**Live checks (AppTest / Streamlit :8503):**
+
+| Case | Result |
+|------|--------|
+| Defaults | no invalid banner; k warn **1.002004**; centerline shown |
+| F0 / F1 / F10 @ P100 | **Invalid steady** banner; KPIs/ODE suppressed |
+| P50/F50 | valid; k-eff KPIs present |
+| P0 | zero-power explainer; DNBR N/A (heat≤0); defaults still “large positive” (ρ≈+4902) |
+| B=0 | reactivity/boron validity + ODE suppressed |
+| η=50% | η above Carnot banner |
+| MSR F1% | heat-rise envelope banner + Core heat rise N/A |
+| LOFA / SCRAM / SBO | DNBR N/A; centerline N/A; end-state snapshot |
 
 ---
 
-## Decisions for Tyler (flagged)
+## Unresolved
 
-1. DNBR min-flow floor **0.05** (LOFA NC) vs stricter **0.10** project envelope?
-2. Efficiency: **upper-clamp only** vs **sign reversal** of outlet correction?
-3. Invalid domain: hide KPI numeric faces vs show raw numbers under banner (brief says do not clamp to look sane — prefer **show raw + banner**)?
-4. SCRAM/SBO centerline: recompute from stored energy vs **N/A** when profile incoherent?
-
----
-
-## Unresolved / out of scope
-
-- No C2–C5 production edits until approval.
-- Phase D+ not started.
-- No `repair-c` tag; no `main` FF.
+- Tokamak validity → Phase E  
+- Full B inventory paperwork → Phase F  
+- Phase D+ not started  
+- No `repair-c` tag until independent audit  
+- No `main` fast-forward  
