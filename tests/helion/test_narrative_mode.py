@@ -1,17 +1,16 @@
-"""Honest-framing + wiring guard for the SINGLE-MODE educational Helion narrative.
+"""Honest-framing + wiring guard for the Phase E Helion Lackner exhibit.
 
-The Helion UI is one guided walkthrough of the Lackner dispute (five beats), superseding
-the former two-view Section radio (HelionTwoModeSpec.md UI deviation, 2026-07-07 — presentation
-only, physics/gates unchanged). This module extends the standing prose-regression discipline
-(test_helion_framing / test_exploration_framing / test_orion_framing) to the new narrative:
+The Helion UI is one Lackner exhibit (question → ledger → faithful vs favorable →
+levers → gap → conclusion). This module extends the standing prose-regression
+discipline to the exhibit blurbs and orchestration:
 
-  * the five beat blurbs exist and are non-empty;
-  * the emitted narrative prose is conditional and NEVER claims net gain;
-  * it keeps the honest "not a verdict on the device" framing and names the dispute;
-  * the new orchestration functions exist, including the pulse-anatomy helper.
+  * exhibit blurbs exist and are non-empty;
+  * emitted prose is conditional and NEVER claims net gain;
+  * honest "not a verdict" framing and Lackner dispute are named;
+  * orchestration functions exist (including lever persistence).
 
-If any assertion fails, the single-mode framing has drifted toward a fusion-gain claim or a
-required narrative beat has gone missing — fix the drift, never weaken the assertion.
+If any assertion fails, the framing has drifted toward a fusion-gain claim or a
+required exhibit piece has gone missing — fix the drift, never weaken the assertion.
 """
 
 from __future__ import annotations
@@ -20,31 +19,27 @@ import ui.helion_panel as hp
 import ui.helion_sections as hs
 from ui.info_blurbs import blurb
 
-_BEAT_KEYS = (
+_EXHIBIT_KEYS = (
     "helion_intro",
-    "helion_beat_tech",
     "helion_beat_critique",
-    "helion_beat_0d_demo",
     "helion_beat_rebuttals",
     "helion_beat_why_0d",
 )
 
 
-def _all_narrative_prose() -> str:
-    return "\n".join(blurb(k) for k in _BEAT_KEYS).lower()
+def _all_exhibit_prose() -> str:
+    return "\n".join(blurb(k) for k in _EXHIBIT_KEYS).lower()
 
 
-def test_all_beat_blurbs_present_and_nonempty() -> None:
-    for key in _BEAT_KEYS:
+def test_all_exhibit_blurbs_present_and_nonempty() -> None:
+    for key in _EXHIBIT_KEYS:
         text = blurb(key)
-        assert text and text.strip(), f"missing/empty narrative blurb: {key}"
+        assert text and text.strip(), f"missing/empty exhibit blurb: {key}"
 
 
-def test_narrative_prose_is_conditional_and_never_claims_net_gain() -> None:
-    low = _all_narrative_prose()
-    # Conditional / non-claiming framing must be present somewhere in the walkthrough.
+def test_exhibit_prose_is_conditional_and_never_claims_net_gain() -> None:
+    low = _all_exhibit_prose()
     assert "if" in low
-    # No affirmative net-gain achievement claim anywhere in the emitted narrative.
     forbidden = [
         "q_eng >= 1", "q_eng ≥ 1",
         "reaches net energy", "reaches net gain", "reaches q_eng = 1",
@@ -52,47 +47,42 @@ def test_narrative_prose_is_conditional_and_never_claims_net_gain() -> None:
         "will reach unity", "crosses unity", "proves the device",
     ]
     for phrase in forbidden:
-        assert phrase not in low, f"narrative prose overclaims net gain: {phrase!r}"
+        assert phrase not in low, f"exhibit prose overclaims net gain: {phrase!r}"
 
 
-def test_narrative_keeps_honest_device_framing_and_names_dispute() -> None:
-    low = _all_narrative_prose()
-    # Names the dispute it teaches.
+def test_exhibit_keeps_honest_device_framing_and_names_dispute() -> None:
+    low = _all_exhibit_prose()
     assert "lackner" in low
-    # Keeps the "not a verdict on the device" honesty (the load-bearing framing).
     assert "verdict" in low
-    # The 0D-limit point is made explicitly.
     assert "orders of magnitude" in low or "1000" in low
 
 
-def test_rebuttals_beat_is_explicitly_conditional() -> None:
+def test_rebuttals_copy_is_explicitly_conditional() -> None:
     low = blurb("helion_beat_rebuttals").lower()
-    # Levers are IF/what-if inputs, never model predictions.
     assert "if" in low
     assert "never" in low and "prediction" in low
+    # Phase E: no dangling repeat-pulse / Mode-C leakage in live exhibit blurbs.
+    assert "repeat-this-pulse" not in low
+    assert "mode c" not in low
+
+
+def test_exhibit_blurbs_scrub_internal_r7_leakage() -> None:
+    low = _all_exhibit_prose()
+    for tag in ("r7a", "r7b", "r7c", "faithfulhelionspec", "heliontwomodespec", "mode c"):
+        assert tag not in low, f"internal tag leaked into exhibit blurb: {tag}"
 
 
 def test_narrative_orchestration_functions_present() -> None:
     for fn in (
         "render_helion_narrative",
         "render_helion_narrative_sidebar",
-        "_render_beat_tech",
-        "_render_beat_critique",
-        "_render_beat_0d_demo",
-        "_render_beat_rebuttals",
-        "_render_beat_why_0d",
-        "_render_lever_rebuttal_cards",
         "_ensure_faithful_snapshot",
-        "_render_pulse_anatomy",
+        "persist_helion_levers",
+        "restore_helion_levers",
+        "compute_polaris_snapshot",
     ):
-        assert hasattr(hs, fn), f"missing narrative function: {fn}"
+        assert hasattr(hs, fn), f"missing exhibit function: {fn}"
     assert callable(hp.render_helion_panel)
-
-
-def test_reused_section_functions_retained() -> None:
-    # The narrative computes the faithful snapshot; tests import it.
-    assert hasattr(hs, "compute_polaris_snapshot")
-    assert callable(hs.compute_polaris_snapshot)
 
 
 def test_phase_blurbs_present() -> None:

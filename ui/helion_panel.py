@@ -272,9 +272,16 @@ def _init_session_state() -> None:
             st.session_state[key] = val
 
 
+def _ss_get(key: str, default=None):
+    """session_state read that works under AppTest (no ``.get`` method there)."""
+    if key in st.session_state:
+        return st.session_state[key]
+    return default
+
+
 def _eta_frac_from_session(key: str, default_frac: float) -> float:
     """Read an efficiency session value as a 0–1 fraction (supports % widget storage)."""
-    raw = st.session_state.get(key, default_frac)
+    raw = _ss_get(key, default_frac)
     try:
         raw_f = float(raw)
     except (TypeError, ValueError):
@@ -294,9 +301,9 @@ def _lever_overrides_from_session() -> dict[str, float]:
         "eta_circuit": _eta_frac_from_session(
             "helion_lever_eta_circuit", cfg.ETA_CIRCUIT_DEFAULT,
         ),
-        "f_rep": float(st.session_state.get("helion_lever_f_rep", cfg.F_REP_DEFAULT_HZ)),
-        "ti_te_ratio": float(st.session_state.get("helion_lever_ti_te", cfg.TI_TE_RATIO_FLOOR)),
-        "breeding_enabled": bool(st.session_state.get(
+        "f_rep": float(_ss_get("helion_lever_f_rep", cfg.F_REP_DEFAULT_HZ)),
+        "ti_te_ratio": float(_ss_get("helion_lever_ti_te", cfg.TI_TE_RATIO_FLOOR)),
+        "breeding_enabled": bool(_ss_get(
             "helion_lever_breeding", cfg.BREEDING_ENABLED_DEFAULT,
         )),
     }
@@ -567,7 +574,7 @@ def _render_eta_circuit_slider() -> float:
     ETA_CIRCUIT_SLIDER_MAX (0.975 / 97.5%) and that beyond-demonstrated band is labelled.
     """
     key = "helion_lever_eta_circuit"
-    raw = st.session_state.get(key, cfg.ETA_CIRCUIT_DEFAULT)
+    raw = _ss_get(key, cfg.ETA_CIRCUIT_DEFAULT)
     try:
         raw_f = float(raw)
     except (TypeError, ValueError):
@@ -1132,10 +1139,9 @@ def _render_exploration_lever_charts(base_params: SinglePulseParams) -> None:
     st.markdown("**Q eng Contribution**")
     st.caption(
         "Each lever's *isolated* change in per-pulse Q_eng against the faithful 0D "
-        "baseline (Decision 8): L1 changes η_recover only, L3 changes T_i/T_e only, and "
-        "η_circuit is its own marginal — never double-counted into L1/L3. f_rep is "
-        "average-power only (ΔQ = 0). Values open at the faithful floor until you move "
-        "a slider."
+        "baseline: L1 changes η_recover only, L3 changes T_i/T_e only, and η_circuit "
+        "is its own marginal — never double-counted into L1/L3. f_rep is average-power "
+        "only (ΔQ = 0). Values open at the faithful floor until you move a slider."
     )
     # Exhibit levers: L1, L3, η_circuit, and f_rep (ΔQ=0, labelled). L4 stays off the
     # live strip (inventory-only; Phase F may delete the dead panel).
@@ -1202,9 +1208,9 @@ def _render_comparison_kpi_strip(
     )
     st.markdown("**Q eng Comparison**")
     st.caption(
-        "The three-column anchor (HelionTwoModeSpec §5.1): the honest 0D floor, wherever "
-        "your sliders currently sit, and where Helion's own stated maxima would land. "
-        "The right-hand column is conditional — an **IF**, never a prediction."
+        "Three-column anchor: the honest 0D floor, wherever your sliders currently sit, "
+        "and where Helion's own stated maxima would land. The right-hand column is "
+        "conditional — an **IF**, never a prediction."
     )
     cols = st.columns(3)
     # §5.1 column naming; the Target column is badged IF per §5.5 (every conditional
@@ -1243,11 +1249,9 @@ def _render_brem_diagnostic(faithful_traj, current_traj, ceiling_traj) -> None:
     t_diag = extract_burn_peak_diagnostics(ceiling_traj)
     st.markdown("**Radiation Loss**")
     st.caption(
-        "*Why the contested ratio matters* (HelionTwoModeSpec §4.4): L3 does not help by "
-        "making fusion directly — it works by keeping electrons **cold**, and "
-        "bremsstrahlung scales as √T_e ([H-10]). Holding a higher T_i/T_e drops the "
-        "electron temperature and suppresses this radiation loss while hot ions keep "
-        "fusing. That mechanism is Helion's efficiency argument (S3), shown here live."
+        "*Why the contested ratio matters*: holding a higher T_i/T_e keeps electrons "
+        "**cold**, and bremsstrahlung scales as √T_e. That drops radiation loss while "
+        "hot ions keep fusing — Helion's efficiency argument (S3), shown here live."
     )
     cols = st.columns(3)
     labels = (

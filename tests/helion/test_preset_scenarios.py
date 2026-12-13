@@ -13,7 +13,9 @@ from physics.helion.state import IDX_E_FUS_CUM, IDX_T_I
 from physics.helion.transport import confinement_time
 from sim_runner import run_preset
 
-_ENERGY_BALANCE_TOL = 1.05
+# Full-pulse residual is order-unity (~1.0) under current [H-15] accounting.
+# Phase E: do NOT claim closure with a vacuous 105% tolerance.
+_FULL_PULSE_RESIDUAL_BAND = (0.5, 1.15)
 
 
 def _peak_T_i(result) -> float:
@@ -32,8 +34,11 @@ def test_preset_completes(key: str) -> None:
     assert result.preset_key == key
     assert np.all(np.isfinite(result.y))
     assert result.energy_ledger is not None
-    assert result.energy_ledger.relative_residual < _ENERGY_BALANCE_TOL, (
-        f"{key}: energy balance residual {result.energy_ledger.relative_residual:.1%}"
+    residual = float(result.energy_ledger.relative_residual)
+    lo, hi = _FULL_PULSE_RESIDUAL_BAND
+    assert lo <= residual <= hi, (
+        f"{key}: expected order-unity residual in [{lo}, {hi}] "
+        f"(does not close), got {residual:.1%}"
     )
 
 

@@ -162,13 +162,20 @@ def _narrative_base_params() -> SinglePulseParams:
     return nominal_single_pulse_params()
 
 
+def _ss_get(key: str, default: Any = None) -> Any:
+    """session_state read that works under AppTest (no ``.get`` method there)."""
+    if key in st.session_state:
+        return st.session_state[key]
+    return default
+
+
 def _ensure_faithful_snapshot(
     params: SinglePulseParams, *, force: bool = False,
 ) -> PolarisSnapshot:
     """Faithful (seeded, Polaris) snapshot — always pins η_circuit = 0 (Decision 8)."""
     pinned = float(cfg.ETA_CIRCUIT_DEFAULT)
-    snap = st.session_state.get("polaris_snapshot")
-    cached_eta = st.session_state.get("polaris_snapshot_eta_circuit")
+    snap = _ss_get("polaris_snapshot")
+    cached_eta = _ss_get("polaris_snapshot_eta_circuit")
     if force or snap is None or cached_eta != pinned:
         snap = compute_polaris_snapshot(params, eta_circuit=pinned)
         st.session_state["polaris_snapshot"] = snap
@@ -198,7 +205,7 @@ def persist_helion_levers() -> None:
 
 def restore_helion_levers() -> None:
     """Sync persisted levers into widget keys before Helion widgets instantiate."""
-    stored = st.session_state.get(_PERSISTED_LEVERS_KEY)
+    stored = _ss_get(_PERSISTED_LEVERS_KEY)
     if not isinstance(stored, dict):
         return
     for persist_key, widget_key in _LEVER_PERSIST_MAP.items():
@@ -222,7 +229,7 @@ def _eta_pct_slider(
     help: str | None = None,
 ) -> float:
     """Efficiency slider labelled in %; returns dimensionless fraction."""
-    raw = st.session_state.get(key, default_frac)
+    raw = _ss_get(key, default_frac)
     try:
         raw_f = float(raw)
     except (TypeError, ValueError):
@@ -251,7 +258,7 @@ def render_helion_narrative_sidebar() -> None:
     restore_helion_levers()
 
     # First visit with no persisted state: open T_i/T_e at the Helion-favorable ceiling.
-    if not st.session_state.get(_NARR_INIT_KEY):
+    if not _ss_get(_NARR_INIT_KEY):
         if _PERSISTED_LEVERS_KEY not in st.session_state:
             st.session_state["helion_lever_ti_te"] = cfg.TI_TE_RATIO_CEILING
         st.session_state[_NARR_INIT_KEY] = True
