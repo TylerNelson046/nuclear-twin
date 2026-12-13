@@ -257,9 +257,14 @@ def render_helion_narrative_sidebar() -> None:
     """
     restore_helion_levers()
 
-    # First visit with no persisted state: open T_i/T_e at the Helion-favorable ceiling.
+    # First visit with no persisted/widget state: open T_i/T_e at the Helion-favorable
+    # ceiling. Never overwrite an already-set widget value or a restored persistence blob
+    # (family-switch persistence / AppTest seeds must stick).
     if not _ss_get(_NARR_INIT_KEY):
-        if _PERSISTED_LEVERS_KEY not in st.session_state:
+        if (
+            _PERSISTED_LEVERS_KEY not in st.session_state
+            and "helion_lever_ti_te" not in st.session_state
+        ):
             st.session_state["helion_lever_ti_te"] = cfg.TI_TE_RATIO_CEILING
         st.session_state[_NARR_INIT_KEY] = True
 

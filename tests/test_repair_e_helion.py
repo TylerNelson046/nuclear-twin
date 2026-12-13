@@ -253,3 +253,21 @@ def test_e5_lever_persistence_across_family_switch() -> None:
     persisted = at.session_state["helion_persisted_levers"]
     assert isinstance(persisted, dict)
     assert float(persisted["ti_te"]) == pytest.approx(7.5)
+
+
+def test_e5_seeded_ti_te_survives_first_sidebar_mount() -> None:
+    """Pre-seeded T_i/T_e must not be overwritten by first-visit ceiling init."""
+
+    def _script() -> None:
+        import streamlit as st
+        import ui.helion_panel as hp
+
+        st.session_state["helion_lever_ti_te"] = 8.0
+        hp.render_helion_panel(include_sidebar=True)
+
+    at = AppTest.from_function(_script)
+    at.run(timeout=300)
+    assert not at.exception, [str(e) for e in at.exception]
+    assert float(at.session_state["helion_lever_ti_te"]) == pytest.approx(8.0)
+    persisted = at.session_state["helion_persisted_levers"]
+    assert float(persisted["ti_te"]) == pytest.approx(8.0)
