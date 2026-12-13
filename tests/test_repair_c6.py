@@ -210,6 +210,39 @@ def test_c6_dnbr_all_scenario_end_states_are_na(sc_key: str) -> None:
     assert "10.00" not in html
 
 
+# ── C.6.4: Gate values from live code ─────────────────────────────────────────
+
+
+def test_c6_gate_default_dnbr_centerline_mwe_from_code() -> None:
+    """Defaults: DNBR 1.662, centerline 825.7 °C, MWe 1122.0 @η=0.33 / 1700.0 @η=0.50."""
+    from models.pwr.thermal import fuel_radial_profile
+    from ui.transient import _outlet_temp_from_power
+
+    tout = _outlet_temp_from_power(float(cfg.P_RATED_TH), 1.0)
+    dnbr_card = dnbr_card_for_state(
+        flow_frac=1.0,
+        T_outlet_C=tout,
+        total_heat_W=float(cfg.P_RATED_TH),
+        q_linear_kW_m=float(_Q_LINEAR_RATED_KW_M),
+        G_rated=float(_G_RATED_KG_M2S),
+    )
+    snap = ode_steady_snapshot(
+        1.0, B_ppm=float(cfg.B_BOC), rod_fraction=0.0, force_critical=False
+    )
+    tcl, _, _ = fuel_radial_profile(float(cfg.P_RATED_TH), float(snap.T_cool_C))
+    mwe_33 = float(cfg.P_RATED_TH) * 0.33 / 1e6
+    mwe_50 = float(cfg.P_RATED_TH) * 0.50 / 1e6
+
+    assert dnbr_card.value == pytest.approx(1.662, abs=0.001)
+    assert tcl == pytest.approx(825.7, abs=0.1)
+    assert mwe_33 == pytest.approx(1122.0, abs=0.05)
+    assert mwe_50 == pytest.approx(1700.0, abs=0.05)
+    # Documented old defaults must not be re-claimed as current
+    assert dnbr_card.value != pytest.approx(1.670, abs=0.0005)
+    assert tcl != pytest.approx(823.6, abs=0.05)
+    assert mwe_33 != pytest.approx(1117.6, abs=0.05)
+
+
 # ── C.6.5: Rendered AppTest coverage ─────────────────────────────────────────
 
 
@@ -221,6 +254,20 @@ def _open_pwr():
     at.run()
     assert not at.exception
     return at
+
+
+def test_c6_apptest_defaults_dnbr_centerline_normal() -> None:
+    """Rendered AppTest: default HFP B1200 shows finite DNBR + centerline NORMAL."""
+    at = _open_pwr()
+    assert not at.exception
+    txt = _page_text(at)
+    assert "Traceback" not in txt
+    assert "Prompt-supercritical" not in txt
+    dnbr_html = _card_block(at.markdown, "DNBR")
+    cl_html = _card_block(at.markdown, "Fuel centerline")
+    assert dnbr_html and "NORMAL" in dnbr_html and "N/A" not in dnbr_html
+    assert cl_html and "NORMAL" in cl_html and "N/A" not in cl_html
+    assert "1.66" in dnbr_html or "1.662" in dnbr_html
 
 
 def test_c6_apptest_invalid_flow_suppression() -> None:
@@ -243,16 +290,59 @@ def test_c6_apptest_invalid_flow_suppression() -> None:
 
 
 def test_c6_apptest_valid_reduced_p50_f50() -> None:
-    """Rendered AppTest: P=50%/F=50% remains valid, shows KPIs without invalid banner."""
+    """Rendered AppTest: P=50%/F=50%/B=1280 is delayed/critical-valid; DNBR+centerline NORMAL."""
     at = _open_pwr()
     at.slider(key="power_pct").set_value(50).run()
     at.slider(key="coolant_flow_pct").set_value(50).run()
+    at.slider(key="pwr_boron_ppm").set_value(1280).run()
     assert not at.exception
     txt = _page_text(at)
     assert "Invalid steady operating domain" not in txt
+    assert "Prompt-supercritical" not in txt
     assert "k-effective" in txt
     assert "DNBR" in txt
     assert "Traceback" not in txt
+    dnbr_html = _card_block(at.markdown, "DNBR")
+    cl_html = _card_block(at.markdown, "Fuel centerline")
+    assert dnbr_html and "NORMAL" in dnbr_html and "N/A" not in dnbr_html
+    assert cl_html and "NORMAL" in cl_html and "N/A" not in cl_html
+
+
+@pytest.mark.parametrize(
+    "power_pct,flow_pct,boron_ppm,rods_pct,label",
+    [
+        (50, 50, 1200, 0, "P50/F50/B1200"),
+        (100, 100, 0, 0, "B0"),
+        (1, 100, 1200, 0, "P1"),
+    ],
+)
+def test_c6_apptest_prompt_dnbr_and_centerline_na(
+    power_pct: int,
+    flow_pct: int,
+    boron_ppm: int,
+    rods_pct: int,
+    label: str,
+) -> None:
+    """Prompt/capped states must render DNBR + centerline N/A (never NORMAL)."""
+    at = _open_pwr()
+    if power_pct != 100:
+        at.slider(key="power_pct").set_value(power_pct).run()
+    if flow_pct != 100:
+        at.slider(key="coolant_flow_pct").set_value(flow_pct).run()
+    if boron_ppm != 1200:
+        at.slider(key="pwr_boron_ppm").set_value(boron_ppm).run()
+    if rods_pct != 0:
+        at.slider(key="rod_insertion_pct").set_value(rods_pct).run()
+    assert not at.exception, f"{label} raised"
+    txt = _page_text(at)
+    assert "Traceback" not in txt
+    assert "Prompt-supercritical" in txt, f"{label} must be prompt-supercritical"
+    dnbr_html = _card_block(at.markdown, "DNBR")
+    cl_html = _card_block(at.markdown, "Fuel centerline")
+    assert dnbr_html, f"{label}: DNBR card missing"
+    assert "N/A" in dnbr_html and "NORMAL" not in dnbr_html, f"{label}: DNBR={dnbr_html[:120]}"
+    assert cl_html, f"{label}: centerline card missing"
+    assert "N/A" in cl_html and "NORMAL" not in cl_html, f"{label}: centerline={cl_html[:120]}"
 
 
 def test_c6_apptest_mixed_rods_100pct() -> None:

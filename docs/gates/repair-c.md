@@ -22,7 +22,7 @@ Pinning rule: do not embed this file's own commit SHA as "ending commit."
 | C.6.2 | Prompt-supercritical only when `ρ ≥ β_eff` (`650.2 pcm`); delayed-supercritical (`+200 < ρ < β_eff`) runs ODE | DONE |
 | C.6.3 | DNBR steady-state only; all transient scenarios incl. SCRAM → N/A with reason | DONE |
 | C.6.4 | Gate values verified directly from code execution | DONE |
-| C.6.5 | Rendered AppTest coverage (`tests/test_repair_c6.py`): invalid suppression, valid reduced, mixed rods, SCRAM, B=0/rods 100%, true prompt, MSR low flow | DONE |
+| C.6.5 | Rendered AppTest coverage (`tests/test_repair_c6.py`): invalid suppression, valid reduced P50/F50/B1280, prompt DNBR+CL N/A (P50/F50/B1200, B0, P1), mixed rods, SCRAM, B=0/rods 100%, true prompt, MSR low flow | DONE |
 | Tokamak validity | Deferred to Phase E | DEFERRED |
 | B inventory paperwork | Deferred to Phase F (k print fixed now) | DEFERRED |
 
@@ -50,13 +50,14 @@ Pinning rule: do not embed this file's own commit SHA as "ending commit."
 
 ---
 
-## Code-verified before / after (C.6 fixes at pre-Phase-D.2 excess calibration)
+## Code-verified before / after (C.6 + D.2 calibration)
 
-Note: Phase D.2 subsequently unifies PWR excess reactivity (`+15,200` → `+16,496.94 pcm` and default boron `1067` → `1200 ppm`); see `docs/gates/repair-d.md` for post-D.2 reactivity values.
+Defaults below are generated from live helpers (`dnbr_card_for_state`, `fuel_radial_profile`, `P_RATED_TH × η`). Phase D.2 unifies excess reactivity (`+15,200` → `+16,496.937802 pcm`) and default boron (`1067` → `1200 ppm`); see `docs/gates/repair-d.md`.
 
-| Case | Before C.6 (`f856d01`) | After C.6 (code-verified) |
-|------|------------------------|---------------------------|
-| Defaults P100/F100/B=1067 | `ρ = −8.01 pcm`, `k = 0.999920`, `Tf = 730.18 °C`, `Tc = 328.53 °C`, `Tcl = 825.74 °C`, `DNBR = 1.662` | Unchanged; domain valid; centerline coherent (`825.74 °C > 730.18 °C`) |
+| Case | Old rendered defaults (pre-repair) | New rendered defaults (code-verified) |
+|------|------------------------------------|----------------------------------------|
+| Defaults HFP KPIs | `DNBR = 1.670`, centerline `823.6 °C`, `MWe = 1117.6` (η=0.33) | **`DNBR = 1.662`**, centerline **`825.7 °C`**, **`MWe = 1122.0`** (η=0.33); at η=0.50 → **`MWe = 1700.0`** |
+| Defaults P100/F100 post-D.2 B=1200 | (legacy B=1067: `ρ = −8.01 pcm`, `k = 0.999920`) | `ρ = 0.00 pcm`, `k = 1.000000`, `Tf = 730.18 °C`, `Tc = 328.53 °C`, `Tcl = 825.74 °C`, `DNBR = 1.662`; domain valid; centerline coherent |
 | P100 / F0% | Banner printed `Tout pred 293.0 °C` | **Invalid banner** (`Tout = inf`, printed as `unbounded (no forced flow — transient heat-up)`); KPIs hidden; ODE suppressed |
 | P100 / F1% | Invalid (`Tout = 3845.77 °C`) | **Invalid** (`Tout = 3845.77 °C ≥ 344 °C`); KPIs hidden; ODE suppressed |
 | P100 / F10% | Invalid (`Tout = 648.28 °C`) | **Invalid** (`Tout = 648.28 °C ≥ 344 °C`); KPIs hidden; ODE suppressed |
@@ -69,7 +70,7 @@ Note: Phase D.2 subsequently unifies PWR excess reactivity (`+15,200` → `+16,4
 | True prompt-supercritical B=0 / Rods=0% (`ρ = +10,332.51 pcm ≥ β_eff`) | Flagged prompt + ODE suppressed | Flagged **Prompt-supercritical (`ρ ≥ β_eff = 650.2 pcm`)**; ODE suppressed |
 | SCRAM end state (`t = 300 s`) | **BUG:** Rendered `DNBR = 95.42 NORMAL` | **Fixed:** DNBR **N/A** (`transient/scenario end-state (scram) — DNBR is steady-state only`); centerline **N/A** |
 | All 5 scenarios DNBR & centerline | SCRAM/REA/Boron-Dil could compute finite DNBR | **All 5 scenarios (`scram`, `rod_ejection`, `lofa`, `boron_dilution`, `sbo`):** DNBR **N/A** and centerline **N/A** with reason |
-| η above Carnot (0.50) | `MWe = 1700.00` (vs `1122.00` at 0.33); banner | Unchanged (`0.50 > 0.445455` Carnot banner) |
+| η above Carnot (0.50) | Pre-repair η×P path differed (`1117.6` at 0.33) | Code-generated: `MWe = 1700.0` at η=0.50 vs `1122.0` at η=0.33; Carnot banner (`0.50 > 0.445455`) |
 | MSR F100 / F1% / F0% / P0 | `28.03 °C` / N/A / N/A / `0.00 °C` | Verified via rendered AppTest (`28.0289 °C` at F100; N/A + banner at F1% and F0%; no `2803 °C`) |
 
 ---

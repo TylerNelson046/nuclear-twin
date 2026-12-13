@@ -13,7 +13,7 @@ Pinning rule: do not embed this file's own commit SHA as "ending commit."
 
 | Item | Requirement | Status |
 |------|-------------|--------|
-| D.1 | Disclose each scenario's fixed HFP preset, exact `t=0` ICs, chosen duration; sliders unchanged | DONE |
+| D.1 | Disclose each scenario's fixed HFP preset (`rod_worth_pcm`/`flow_pct` keys), exact `t=0` ICs, chosen duration; sliders unchanged; scenario electrical N/A (`turbine/load state not modelled`) | DONE |
 | D.2 | Unify excess reactivity around ODE HFP BOC calibration (`+16,496.94 pcm`, `B_BOC = 1200 ppm`); flag all before/after net physics changes | DONE |
 | D.3 | PWR reactivity ledger includes `Void` bar (`−235.77 pcm` LOFA, `−8,997.05 pcm` SBO) and sums to Net (`gap = 0.0000 pcm`) | DONE |
 | D.4 | Scenario KPIs, MTC, rod worth, axial shape use scenario end-state only (actual end flow, floored fission + decay heat, scenario rods/boron) | DONE |
@@ -42,7 +42,7 @@ Before Phase D.2, two incompatible excess-reactivity calibrations coexisted:
 
 | State | Before D.2 (`+15,200 pcm`, default `B=1067`) | After D.2 (`+16,496.94 pcm`, default `B=1200`) | Δρ [pcm] | Notes |
 |-------|----------------------------------------------|------------------------------------------------|----------|-------|
-| Default HFP (`P100/F100/R0`, default B) | `−8.01 pcm` (`k = 0.999920`) at `B=1067` | **`0.00 pcm` (`k = 1.000000`)** at `B=1200` | `+8.01` | Exact BOC HFP criticality; DNBR `1.662`, MWe `1122.0` unchanged |
+| Default HFP (`P100/F100/R0`, default B) | `−8.01 pcm` (`k = 0.999920`) at `B=1067` | **`0.00 pcm` (`k = 1.000000`)** at `B=1200` | `+8.01` | Exact BOC HFP criticality; KPIs from code: DNBR `1.662` (was `1.670`), centerline `825.7 °C` (was `823.6 °C`), MWe `1122.0` at η=0.33 (was `1117.6`); η=0.50 → `1700.0` MWe |
 | HFP `B=1200, Rods=0%` | `−1,296.94 pcm` (`bias +15,200`) | **`0.00 pcm`** (`bias +16,496.94`) | `+1,296.94` | Matches all 5 scenario `t=0` ICs exactly |
 | HFP `B=1067, Rods=0%` | `−8.01 pcm` | **`+1,288.93 pcm`** | `+1,296.94` | Prompt-supercritical (`≥ 650.2 pcm`) |
 | HFP `B=1000, Rods=0%` | `+641.30 pcm` | **`+1,938.24 pcm`** | `+1,296.94` | Prompt-supercritical |
@@ -98,14 +98,15 @@ All 5 scenarios start from fixed HFP BOC preset (`100% / 3400 MWth`, `1200 ppm B
 | PWR `P100 / Flow 70%` | 12 | `1.992` (`NORMAL`) | `N/A` (`N/A`) | `745.4 °C` | `−345.3 pcm` (`SUBCRITICAL`) | Valid (mixed `86% ≠ 100%`) |
 | PWR `P100 / Flow 100%` | 12 | `1.662` (`NORMAL`) | `825.7 °C` (`NORMAL`) | `730.2 °C` | `0 pcm` (`NORMAL`) | Valid / No / Runs |
 | PWR Valid reduced `P50/F50/B1280` | 12 | `3.849` (`NORMAL`) | `562.9 °C` (`NORMAL`) | `529.4 °C` | `+19.12 pcm` (`NORMAL`) | Valid / No / Runs |
-| PWR Reduced default B `P50/F50/B1200` | 12 | `3.849` (`NORMAL`) | `562.9 °C` (`NORMAL`) | `529.4 °C` | `+794.4 pcm` (`TRIP`) | Valid / Prompt (`≥ 650.2`) / ODE off |
-| PWR Zero power `P0/F100/B1200` | 12 | `N/A` (`N/A`) | `293.0 °C` (`NORMAL`) | `293.0 °C` | `+4,831 pcm` (`TRIP`) | Valid + cold explainer / Prompt / ODE off |
+| PWR Reduced default B `P50/F50/B1200` | 12 | `N/A` (prompt) | `N/A` (prompt) | `529.4 °C` | `+794.4 pcm` (`TRIP`) | Valid / Prompt (`≥ 650.2`) / ODE off |
+| PWR Prompt `P1/F100/B1200` | 12 | `N/A` (prompt) | `N/A` (prompt) | low power | prompt (`TRIP`) | Valid / Prompt / ODE off |
+| PWR Zero power `P0/F100/B1200` | 12 | `N/A` (`N/A`) | `293.0 °C` or N/A | `293.0 °C` | `+4,831 pcm` (`TRIP`) | Valid + cold explainer / Prompt / ODE off |
 | PWR Mixed rods `P100/F100/B1200/R100` | 12 | `N/A` (`N/A`) | `N/A` (`N/A`) | `730.2 °C` | `−10,000 pcm` (`SHUTDOWN`) | Valid (incoherent Tcl suppressed) |
 | PWR Delayed `B=1150 / R0` | 12 | `1.662` (`NORMAL`) | `825.7 °C` (`NORMAL`) | `730.2 °C` | `+484.6 pcm` (`WARNING`) | Delayed (`< 650.2`) / ODE runs |
 | PWR Delayed `B=130 / R100` | 12 | `1.662` (`NORMAL`) | `825.7 °C` (`NORMAL`) | `730.2 °C` | `+369.6 pcm` (`WARNING`) | Delayed (`< 650.2`) / ODE runs |
-| PWR Prompt `B=0 / R100` | 12 | `1.662` (`NORMAL`) | `825.7 °C` (`NORMAL`) | `730.2 °C` | `+1,629 pcm` (`TRIP`) | Prompt (`≥ 650.2`) / ODE off |
-| PWR Prompt `B=0 / R0` | 12 | `1.662` (`NORMAL`) | `825.7 °C` (`NORMAL`) | `730.2 °C` | `+11,629 pcm` (`TRIP`) | Prompt (`≥ 650.2`) / ODE off |
-| MSR `Flow 0%` & `Flow 1%` | 6 | — | — | — | — | `Core heat rise = N/A (N/A)` + envelope warning |
-| All 5 PWR scenarios (fresh cache) | 12 | `N/A` (`N/A`) | `N/A` (`N/A`) | Scenario end | Scenario end | Sliders unchanged; presets/IC/duration visible; ledger `gap = 0.0000` |
+| PWR Prompt `B=0 / R100` | 12 | `N/A` (prompt) | `N/A` (prompt) | `730.2 °C` | `+1,629 pcm` (`TRIP`) | Prompt (`≥ 650.2`) / ODE off |
+| PWR Prompt `B=0 / R0` | 12 | `N/A` (prompt) | `N/A` (prompt) | `730.2 °C` | `+11,629 pcm` (`TRIP`) | Prompt (`≥ 650.2`) / ODE off |
+| MSR `Flow 0%` & `Flow 1%` | 6 | — | — | — | — | `Core heat rise = N/A (N/A)` + envelope warning; caption shows **0–120 s** |
+| All 5 PWR scenarios (fresh cache) | 12 | `N/A` (`N/A`) | `N/A` (`N/A`) | Scenario end | Scenario end | Electrical **N/A** (`turbine/load state not modelled`); total thermal MWth visible; η unused; sliders unchanged; presets use `rod_worth_pcm`/`flow_pct`; ledger `gap = 0.0000` |
 
-Zero tracebacks, zero raw HTML leaks in callouts, and zero absurd `NORMAL` badges across all probes.
+Zero tracebacks, zero raw HTML leaks in callouts, zero prompt/capped `NORMAL` on DNBR/centerline, and scenario electrical never converts decay heat to MWe.

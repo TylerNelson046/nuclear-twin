@@ -215,6 +215,19 @@ def test_d5_fission_power_floor_eliminates_negative_undershoot() -> None:
 # ── D.1 + D.3 + D.4 + D.5: Rendered AppTest for all five scenarios ──────────
 
 
+def _card_block(markdown_items, label_substr: str) -> str:
+    """Extract the individual KPI card HTML block containing label_substr."""
+    for m in markdown_items:
+        val = getattr(m, "value", "") or ""
+        if '<div class="kl-card ' not in val or label_substr not in val:
+            continue
+        chunks = val.split('<div class="kl-card ')
+        for chunk in chunks[1:]:
+            if label_substr in chunk:
+                return '<div class="kl-card ' + chunk
+    return ""
+
+
 @pytest.mark.parametrize("sc_key", list(SCENARIOS.keys()))
 def test_d1_apptest_scenario_discloses_preset_ic_duration_and_keeps_sliders(sc_key: str) -> None:
     """Clicking each scenario discloses fixed HFP preset/IC/duration and leaves sliders unchanged."""
@@ -224,6 +237,8 @@ def test_d1_apptest_scenario_discloses_preset_ic_duration_and_keeps_sliders(sc_k
     at.slider(key="pwr_boron_ppm").set_value(850).run()
     at.slider(key="rod_insertion_pct").set_value(20).run()
     at.slider(key="coolant_flow_pct").set_value(85).run()
+    # Move η away from default so scenario electrical must ignore it (slider is %)
+    at.slider(key="pwr_eta_thermal").set_value(50).run()
 
     at.button(key=f"btn_scenario_{sc_key}").click().run()
     assert not at.exception
@@ -233,6 +248,7 @@ def test_d1_apptest_scenario_discloses_preset_ic_duration_and_keeps_sliders(sc_k
     assert at.slider(key="pwr_boron_ppm").value == 850
     assert at.slider(key="rod_insertion_pct").value == 20
     assert at.slider(key="coolant_flow_pct").value == 85
+    assert at.slider(key="pwr_eta_thermal").value == 50
 
     txt = _page_text(at)
     assert "Traceback" not in txt
@@ -240,12 +256,78 @@ def test_d1_apptest_scenario_discloses_preset_ic_duration_and_keeps_sliders(sc_k
     assert "1200 ppm" in txt
     assert "3400" in txt or "100%" in txt
     assert "sliders are unchanged" in txt.lower() or "sidebar sliders" in txt.lower()
+    # Real preset keys must appear (or their disclosed values), not silent 0/100 aliases
+    assert "rod_worth_pcm" in txt or "+0 pcm" in txt or "withdrawn" in txt.lower()
     # Chosen duration disclosed
     dur_s = int(round(SCENARIOS[sc_key].duration_s))
     assert f"{dur_s}" in txt
     assert "chosen" in txt.lower() and "duration" in txt.lower()
     # Excess reactivity disclosure — no competing 15,200 pcm story
     assert "15,200" not in txt and "15200" not in txt
+
+    # Electrical is N/A — decay heat must not become turbine output; η unused
+    elec_html = _card_block(at.markdown, "Electrical power")
+    assert elec_html, f"{sc_key}: Electrical power card missing"
+    assert "N/A" in elec_html
+    assert "turbine/load state not modelled" in (elec_html + " " + txt).lower()
+    # Total thermal MW remains visible on the electrical card description
+    assert "MWth" in elec_html or "MWth" in txt
+    # Must not invent η=50% of 3400 MWth as turbine MWe
+    assert "1700" not in elec_html
+
+
+def test_d1_preset_disclosure_reads_real_keys_not_aliases() -> None:
+    """Disclosure must use rod_worth_pcm / flow_pct — non-default values prove no 0/100 alias fallback."""
+    from dataclasses import replace
+
+    from ui.transient import scenario_preset_disclosure_markdown
+
+    base = SCENARIOS["scram"]
+    non_default = replace(
+        base,
+        presets={
+            "power_pct": 80.0,
+            "boron_ppm": 1100.0,
+            "rod_worth_pcm": -2500.0,
+            "flow_pct": 55.0,
+        },
+    )
+    meta = {
+        "B_ppm": 1100.0,
+        "mdot_start": float(cfg.MDOT_RATED) * 0.55,
+        "rho_bias": 0.0,
+    }
+    md = scenario_preset_disclosure_markdown(non_default, meta)
+    assert "rod_worth_pcm" in md
+    assert "-2500 pcm" in md
+    assert "55%" in md
+    assert "80%" in md
+    assert "1100" in md
+    # Wrong aliases must not be the source of disclosed values
+    src = pathlib.Path(__file__).resolve().parent.parent.joinpath("ui/transient.py").read_text(
+        encoding="utf-8"
+    )
+    fn_start = src.index("def scenario_preset_disclosure_markdown")
+    fn_end = src.index("\ndef scenario_end_state_controls", fn_start)
+    body = src[fn_start:fn_end]
+    assert 'presets.get("rod_worth_pcm"' in body
+    assert 'presets.get("flow_pct"' in body
+    assert 'presets.get("rod_insertion_pct"' not in body
+    assert 'presets.get("coolant_flow_pct"' not in body
+
+
+def test_d1_apptest_msr_shows_120s_time_base() -> None:
+    """MSR dashboard must visibly disclose the 0–120 s short-scale window."""
+    from ui.reactor_selector import REACTOR_MSR
+
+    at = make_app_test(default_timeout=300)
+    at.session_state["app_view"] = REACTOR_MSR
+    at.session_state["active_reactor"] = REACTOR_MSR
+    at.run()
+    assert not at.exception
+    txt = _page_text(at)
+    assert "Traceback" not in txt
+    assert "120 s" in txt or "0–120 s" in txt or "0-120 s" in txt
 
 
 # ── D.6 & D.7: Decay heat labels, unused constants, citations & Sm provenance ─
