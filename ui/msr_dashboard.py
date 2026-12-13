@@ -546,12 +546,20 @@ def _reactivity_figure(
             )
         # Autoscale the net axis around net + Δβ (not xenon).
         net_vals = []
+        xe_vals = []
         for run in runs.values():
             net_vals.extend(float(v) for v in run.comps["total"])
             net_vals.append(float(run.circ_loss))
+            xe_vals.extend(float(v) for v in run.comps["xenon"])
         if net_vals:
             lo, hi = min(net_vals), max(net_vals)
             pad = max(20.0, 0.15 * (hi - lo if hi > lo else 100.0))
+            # Xenon secondary: minimum span so ~0.5 pcm drift is not magnified.
+            xe_lo, xe_hi = (min(xe_vals), max(xe_vals)) if xe_vals else (-100.0, 0.0)
+            if (xe_hi - xe_lo) < 100.0:
+                mid = 0.5 * (xe_lo + xe_hi)
+                xe_lo, xe_hi = mid - 50.0, mid + 50.0
+            xe_pad = max(20.0, 0.05 * (xe_hi - xe_lo))
             fig.update_layout(
                 yaxis=dict(title="Net / Δβ_circ [pcm]", range=[lo - pad, hi + pad]),
                 yaxis2=dict(
@@ -559,12 +567,15 @@ def _reactivity_figure(
                     overlaying="y",
                     side="right",
                     showgrid=False,
+                    range=[xe_lo - xe_pad, xe_hi + xe_pad],
                 ),
             )
         return fig
 
     run = next(iter(runs.values()))
-    # R2.5: plot bias so visible traces can sum to Net (PWR ledger standard).
+    # Primary: net + thermal feedbacks + Δβ_circ (∼±few×100 pcm).
+    # Secondary: calibrated criticality plug (~+2700 pcm off-gas-off) AND xenon
+    # (~−2500 pcm) — either would squash net/Δβ if left on the primary axis.
     palette = {
         "external": _C["text"], "fuel": _C["orange"], "graphite": _C["cyan"],
         "xenon": _C["green"], "bias": "#9b59b6", "total": "#e74c3c",
@@ -574,14 +585,18 @@ def _reactivity_figure(
         "graphite": "Graphite (slower feedback)", "xenon": "Xenon poison",
         "bias": "Calibrated criticality plug", "total": "Net",
     }
-    for key in ("external", "fuel", "graphite", "bias", "total"):
+    for key in ("external", "fuel", "graphite", "total"):
         width = 3 if key == "total" else 1.8
-        dash = "dot" if key == "bias" else "solid"
         fig.add_trace(go.Scatter(
             x=t, y=run.comps[key], mode="lines",
-            line=dict(color=palette[key], width=width, dash=dash), name=labels[key],
+            line=dict(color=palette[key], width=width), name=labels[key],
         ))
-    # Xenon ∼−2500 pcm on a secondary axis so net / Δβ_circ (∼+204 pcm) stay readable.
+    fig.add_trace(go.Scatter(
+        x=t, y=run.comps["bias"], mode="lines",
+        line=dict(color=palette["bias"], width=1.6, dash="dot"),
+        name=labels["bias"],
+        yaxis="y2",
+    ))
     fig.add_trace(go.Scatter(
         x=t, y=run.comps["xenon"], mode="lines",
         line=dict(color=palette["xenon"], width=1.8, dash="dot"),
@@ -589,7 +604,6 @@ def _reactivity_figure(
         yaxis="y2",
     ))
     # Mark Δβ_circ critical level (circulation offset; ≈ +204 pcm at rated U-235 flow).
-    # No leading '+' on the symbol — the value's sign comes from {:+.0f}.
     dbeta_circ_pcm = float(run.circ_loss)
     fig.add_hline(
         y=dbeta_circ_pcm,
@@ -599,17 +613,29 @@ def _reactivity_figure(
         annotation_font=dict(color="#f3a033", size=10),
     )
     net_vals = [float(v) for v in run.comps["total"]] + [
-        float(v) for key in ("external", "fuel", "graphite", "bias") for v in run.comps[key]
+        float(v) for key in ("external", "fuel", "graphite") for v in run.comps[key]
     ] + [dbeta_circ_pcm]
     lo, hi = min(net_vals), max(net_vals)
     pad = max(20.0, 0.15 * (hi - lo if hi > lo else 100.0))
+    # Secondary axis: plug + xenon. Minimum span so a ~0.5 pcm xenon drift is not magnified.
+    sec_vals = [float(v) for v in run.comps["bias"]] + [
+        float(v) for v in run.comps["xenon"]
+    ]
+    sec_lo, sec_hi = min(sec_vals), max(sec_vals)
+    sec_span = sec_hi - sec_lo
+    min_sec_span = 100.0  # pcm — do not autoscale a sub-pcm xenon wiggle to full height
+    if sec_span < min_sec_span:
+        mid = 0.5 * (sec_lo + sec_hi)
+        sec_lo, sec_hi = mid - 0.5 * min_sec_span, mid + 0.5 * min_sec_span
+    sec_pad = max(20.0, 0.05 * (sec_hi - sec_lo))
     fig.update_layout(
-        yaxis=dict(title="Reactivity / Δβ_circ [pcm]", range=[lo - pad, hi + pad]),
+        yaxis=dict(title="Net / feedbacks / Δβ_circ [pcm]", range=[lo - pad, hi + pad]),
         yaxis2=dict(
-            title="Xenon [pcm]",
+            title="Plug / Xenon [pcm]",
             overlaying="y",
             side="right",
             showgrid=False,
+            range=[sec_lo - sec_pad, sec_hi + sec_pad],
         ),
     )
     return fig

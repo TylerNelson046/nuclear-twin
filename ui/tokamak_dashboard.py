@@ -529,11 +529,17 @@ def _popcon_figure(run: _TokTransientRun) -> go.Figure:
 
 
 def _power_balance_figure(run: _TokTransientRun) -> go.Figure:
-    """Alpha-heating vs loss (transport+brem) vs T at the operating density — ignition view."""
+    """Alpha-heating vs loss (transport+brem) vs T at the operating density — ignition view.
+
+    When the discharge is terminated, omit the operating-T marker (a terminated plasma
+    has no viable operating temperature to advertise). Curves stay as mathematical
+    power-balance maps at the attempted density — annotated as non-operating.
+    """
     drv = run.drv
     m = drv.machine
     V = geometry.plasma_volume(m)
     n_e = drv.n_e
+    terminated = _shot_terminated(run.op)
     Ts = np.linspace(2.0, 25.0, 120)
     P_alpha, P_loss_tot, P_heat_tot = [], [], []
     for T in Ts:
@@ -545,14 +551,32 @@ def _power_balance_figure(run: _TokTransientRun) -> go.Figure:
         P_loss_tot.append((d.P_loss + d.P_brem) / 1e6)
         P_heat_tot.append((d.P_alpha + d.P_aux) / 1e6)
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=Ts, y=P_heat_tot, name="Heating (P_α + P_aux)",
+    heat_name = (
+        "Heating map (mathematical — discharge TERMINATED)"
+        if terminated else "Heating (P_α + P_aux)"
+    )
+    loss_name = (
+        "Loss map (mathematical — discharge TERMINATED)"
+        if terminated else "Loss (P_transport + P_brem)"
+    )
+    fig.add_trace(go.Scatter(x=Ts, y=P_heat_tot, name=heat_name,
                              line=dict(color=_C["orange"], width=2.5)))
-    fig.add_trace(go.Scatter(x=Ts, y=P_loss_tot, name="Loss (P_transport + P_brem)",
+    fig.add_trace(go.Scatter(x=Ts, y=P_loss_tot, name=loss_name,
                              line=dict(color=_C["cyan"], width=2.5)))
     fig.add_trace(go.Scatter(x=Ts, y=P_alpha, name="α self-heating",
                              line=dict(color=_C["green"], width=1.6, dash="dot")))
-    fig.add_vline(x=run.op.T_keV, line=dict(color=_C["muted"], dash="dash", width=1),
-                  annotation_text="operating T", annotation_position="top")
+    if terminated:
+        # No operating-T star/line — terminated plasma has no viable operating point.
+        fig.add_annotation(
+            xref="paper", yref="paper", x=0.5, y=1.08,
+            text="Operating T omitted — discharge TERMINATED (no viable operating plasma)",
+            showarrow=False, font=dict(size=11, color="#e05260"),
+        )
+    else:
+        fig.add_vline(
+            x=run.op.T_keV, line=dict(color=_C["muted"], dash="dash", width=1),
+            annotation_text="operating T", annotation_position="top",
+        )
     fig.update_layout(xaxis_title="Temperature  T [keV]", yaxis_title="Power [MW]",
                       legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0))
     return apply_plotly_theme(fig, height=380)
