@@ -600,13 +600,21 @@ def _render_eta_circuit_slider() -> float:
     return frac
 
 
-def render_helion_pulse_kpis(diag: BurnPeakDiagnostics, *, hide_q_eng_headline: bool = False) -> None:
+def render_helion_pulse_kpis(
+    diag: BurnPeakDiagnostics,
+    *,
+    hide_q_eng_headline: bool = False,
+    show_density_anchor_headline: bool = False,
+) -> None:
     """Headline KPI bubbles plus collapsible detail sections.
 
     Every metric carries its plain-language explanation as a hover tooltip, and every
     collapsible section is introduced by its own one-line description — both sourced from
     ``ui.info_blurbs`` via the blurb keys already registered in
     ``HELION_KPI_DISPLAY_BY_KEY`` / ``KPI_UI_SECTIONS``. Display only; no physics here.
+
+    ``show_density_anchor_headline`` (Phase E) surfaces the calibrated density / Lawson
+    anchor at the headline, not only inside the collapsed Plasma State expander.
     """
     values_by_key = _kpi_values_by_key(diag)
 
@@ -624,6 +632,19 @@ def render_helion_pulse_kpis(diag: BurnPeakDiagnostics, *, hide_q_eng_headline: 
                 help=blurb(_HEADLINE_KPI_BLURBS.get(audit_key, blurb_key)) or None,
             )
 
+    if show_density_anchor_headline:
+        # Headline chip (Phase E) — calibrated density / Lawson anchor, not buried.
+        n_e_val, n_e_unit = values_by_key.get("n_e", ("—", ""))
+        st.markdown(
+            f'<span style="display:inline-block;margin:0.35rem 0 0.6rem;padding:0.25rem '
+            f'0.65rem;border:1px solid #3a5068;border-radius:4px;font-size:0.82rem;'
+            f'color:#c5d4e3;background:rgba(79,209,237,0.10);">'
+            f'<strong>Calibrated anchor</strong> · n_e = '
+            f'{_format_metric_value(n_e_val, n_e_unit)} · '
+            f'{blurb("helion_density_anchor")}</span>',
+            unsafe_allow_html=True,
+        )
+
     for section_title, section_blurb_key, section_keys in KPI_UI_SECTIONS:
         with st.expander(section_title, expanded=False):
             section_note = blurb(section_blurb_key)
@@ -640,7 +661,7 @@ def render_helion_pulse_kpis(diag: BurnPeakDiagnostics, *, hide_q_eng_headline: 
                         _format_metric_value(val, unit),
                         help=blurb(blurb_key) or None,
                     )
-            if "n_e" in section_keys:
+            if "n_e" in section_keys and not show_density_anchor_headline:
                 # Visible chip (R5) — not tooltip-only.
                 st.markdown(
                     f'<span style="display:inline-block;margin-top:0.35rem;padding:0.2rem '
@@ -1542,12 +1563,12 @@ def _render_system_power(base_params: SinglePulseParams, profile: ModeProfile) -
 
 
 def render_helion_panel(*, include_sidebar: bool = True) -> None:
-    """Helion panel — a single educational walkthrough of the Lackner dispute.
+    """Helion panel — thin entry to the Phase E Lackner exhibit.
 
-    Collapses the former two-view (Faithful / Exploration) UI into one guided narrative
-    page (HelionTwoModeSpec.md superseded on presentation only — the physics engine, the
-    §6.2 engine-identity seam, and the honest-framing gates are unchanged). Sidebar carries
-    only the three rebuttal levers + circuit recovery; the page auto-computes on load.
+    Presentation only: one question, one Faithful ledger, Faithful vs favorable
+    assumptions, contested levers, gap table, conclusion. Physics engine and
+    honest-framing gates are unchanged. Cadence / recovery-approach / system-power
+    panels are not mounted (left on disk for Phase F).
     """
     inject_dark_theme()
     _init_session_state()
