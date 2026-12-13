@@ -34,22 +34,31 @@ def test_tokamak_discharge_renders():
 
 def test_compare_both_exposes_every_operating_slider():
     """
-    Compare-both must keep the full operating-point control set, including plasma
-    current and magnetic field (as % of each machine's design).
+    Compare-both uses % of design for aux / f_G / Z_eff / Ip / B0 (Phase E),
+    plus shared H98 — not absolute ITER MW / f_G / Z_eff.
     """
     at = _run(tok_machine=c.TOK_MACHINE_COMPARE)
     _assert_on_tokamak_page(at)
     for key in (
-        f"tok_paux_{c.TOK_MACHINE_ITER}",
-        f"tok_fg_{c.TOK_MACHINE_ITER}",
+        "tok_paux_frac",
+        "tok_fg_frac",
+        "tok_zeff_frac",
         "tok_h98",
-        f"tok_zeff_{c.TOK_MACHINE_ITER}",
         "tok_ip_frac",
         "tok_b0_frac",
     ):
         assert at.slider(key=key) is not None, f"missing compare slider: {key}"
+    assert at.slider(key="tok_paux_frac").value == 100
+    assert at.slider(key="tok_fg_frac").value == 100
+    assert at.slider(key="tok_zeff_frac").value == 100
     assert at.slider(key="tok_ip_frac").value == 100
     assert at.slider(key="tok_b0_frac").value == 100
+    # f_G % must reach past Greenwald on SPARC (ref 0.37 → need ≥271%).
+    assert c.TOK_COMPARE_FG_FRAC_PCT_MAX >= 270
+    # Live check: 300% of SPARC 0.37 crosses Greenwald; slider accepts that setpoint.
+    at.slider(key="tok_fg_frac").set_value(c.TOK_COMPARE_FG_FRAC_PCT_MAX).run()
+    assert not at.exception
+    assert at.slider(key="tok_fg_frac").value == c.TOK_COMPARE_FG_FRAC_PCT_MAX
 
 
 def test_no_lifetime_mode_radio():

@@ -138,9 +138,21 @@ def test_e2_compare_defaults_sparc_not_collapsed_unit() -> None:
     assert op.Z_eff == pytest.approx(sparc.Zeff_ref, rel=1e-9)
     assert op.P_aux / 1e6 == pytest.approx(sparc.P_aux_ref, rel=1e-9)
 
-    # Guard: the old absolute-ITER path really does collapse SPARC (gate evidence).
-    legacy = _compare_runs_from_ui_inputs(inputs_legacy)
+    # Guard: sharing absolute ITER f_G/Z_eff really does collapse SPARC (gate evidence).
+    legacy = {
+        k: _run_transient(
+            k,
+            inputs_legacy["f_G"],
+            inputs_legacy["Z_eff"],
+            get_machine(k).P_aux_ref * 1.0,
+            inputs_legacy["H98"],
+            get_machine(k).Ip,
+            get_machine(k).B0,
+        )
+        for k in (cfg.TOK_MACHINE_ITER, cfg.TOK_MACHINE_SPARC)
+    }
     assert legacy[cfg.TOK_MACHINE_SPARC].op.Q < 0.1
+    assert legacy[cfg.TOK_MACHINE_SPARC].op.T_keV == pytest.approx(0.94, abs=0.1)
 
 
 def test_e2_compare_defaults_apptest_sparc_alive() -> None:
