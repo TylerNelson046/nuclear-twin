@@ -80,10 +80,11 @@ def test_c1_production_imports_domain_helpers() -> None:
 def test_c1_100pct_zero_flow_invalid_hides_kpis_and_ode() -> None:
     dom = pwr_steady_domain_status(1.0, 0.0)
     assert dom.valid is False
-    assert dom.predicted_outlet_C == pytest.approx(float(cfg.T_INLET), abs=0.1)
+    assert math.isinf(dom.predicted_outlet_C)
     banner = invalid_domain_banner_markdown(dom)
     assert "flow" in banner.lower() or "forced" in banner.lower()
-    assert f"{dom.predicted_outlet_C:.1f}" in banner or "outlet" in banner.lower()
+    assert "unbounded" in banner.lower() or "transient" in banner.lower()
+    assert "293.0" not in banner
     assert should_suppress_slider_ode(dom, boron_validity=False) is True
 
 

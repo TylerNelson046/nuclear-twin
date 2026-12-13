@@ -98,9 +98,13 @@ _T_FUEL_WARN_FRAC: float = 0.90                    # 90 % of centerline limit �
 
 def invalid_domain_banner_markdown(domain) -> str:
     """Visible invalid-domain banner (reason, predicted outlet, recovery, power basis)."""
+    if math.isfinite(float(domain.predicted_outlet_C)):
+        outlet_str = f"**{domain.predicted_outlet_C:.1f} °C**"
+    else:
+        outlet_str = "**unbounded (no forced flow — transient heat-up)**"
     return (
         f"**Invalid steady operating domain.** {domain.reason}\n\n"
-        f"- Predicted bulk outlet: **{domain.predicted_outlet_C:.1f} °C** "
+        f"- Predicted bulk outlet: {outlet_str} "
         f"(T_sat = {float(SAT_TEMP_PRIMARY_C):.0f} °C)\n"
         f"- Power basis: {domain.power_basis}\n"
         f"- Recovery: {domain.recovery or 'Adjust Power / Coolant flow.'}"
@@ -152,16 +156,22 @@ def dnbr_card_for_state(
     q_linear_kW_m: float,
     G_rated: float,
     description: str | None = None,
+    is_scenario_end_state: bool = False,
+    scenario_key: str | None = None,
 ) -> KPICard:
     """
-    Production DNBR card path — project envelope gate, then W-3.
+    Production DNBR card path — steady-state project envelope gate, then W-3.
 
     Uses actual flow and total heat (fission + decay) supplied by the caller.
+    Transient scenario end states (SCRAM, REA, LOFA, Boron Dilution, SBO) always
+    return N/A with reason (C.6.3: DNBR is steady-state only).
     """
     v = dnbr_project_validity(
         flow_frac=flow_frac,
         T_outlet_C=T_outlet_C,
         total_heat_W=total_heat_W,
+        is_scenario_end_state=is_scenario_end_state,
+        scenario_key=scenario_key,
     )
     if not v.in_domain:
         return make_dnbr_na_card(reason=v.reason)
@@ -195,11 +205,16 @@ def centerline_card_for_state(
     power_frac: float,
     T_cool_C: float,
     domain_valid: bool,
+    commanded_power_frac: float | None = None,
+    T_fuel_avg_C: float | None = None,
 ) -> KPICard:
     """
-    Centerline KPI — steady valid states only (average-rod approximation).
+    Centerline KPI — coherent steady valid states only (average-rod approximation).
 
-    Transient / SCRAM / SBO / LOFA → N/A with reason (no new radial model).
+    Transient / scenario end states → N/A with reason (no new radial model).
+    Mixed/incoherent states (e.g., Rods 100% where commanded thermal basis !=
+    criticality-limited operating power, or computed centerline < fuel average)
+    → N/A with reason (C.6.1: never render NORMAL below fuel average).
     """
     if is_scenario_end_state:
         label = scenario_key or "scenario"
@@ -226,6 +241,24 @@ def centerline_card_for_state(
             help_key="t_fuel_centerline",
             value_override="N/A",
         )
+    if (
+        commanded_power_frac is not None
+        and abs(float(commanded_power_frac) - float(power_frac)) > 0.02
+    ):
+        return make_informational_card(
+            "Fuel centerline (approx)",
+            0.0,
+            "°C",
+            (
+                f"N/A — incoherent power/thermal basis (commanded "
+                f"{float(commanded_power_frac) * 100:.0f}% vs criticality-limited "
+                f"{float(power_frac) * 100:.0f}%). Average-rod centerline requires a "
+                "coherent steady operating point."
+            ),
+            display_max=float(FUEL_CENTERLINE_TEMP_LIMIT_C),
+            help_key="t_fuel_centerline",
+            value_override="N/A",
+        )
     try:
         Tcl, _, _ = fuel_radial_profile(
             float(power_frac) * float(P_RATED_TH),
@@ -237,6 +270,20 @@ def centerline_card_for_state(
             0.0,
             "°C",
             "N/A — average-rod profile unavailable.",
+            display_max=float(FUEL_CENTERLINE_TEMP_LIMIT_C),
+            help_key="t_fuel_centerline",
+            value_override="N/A",
+        )
+    if T_fuel_avg_C is not None and float(Tcl) + 1e-6 < float(T_fuel_avg_C):
+        return make_informational_card(
+            "Fuel centerline (approx)",
+            0.0,
+            "°C",
+            (
+                f"N/A — computed radial centerline ({float(Tcl):.1f} °C) sits below "
+                f"pellet-average ODE node ({float(T_fuel_avg_C):.1f} °C): incoherent "
+                "thermal basis."
+            ),
             display_max=float(FUEL_CENTERLINE_TEMP_LIMIT_C),
             help_key="t_fuel_centerline",
             value_override="N/A",
@@ -1308,6 +1355,11 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             f"Operating · flow {flow_frac_kpi * 100:.0f}% · "
             f"heat {_total_heat_W / 1e6:.2f} MWth (project envelope)"
         )
+    _sc_key_for_cl = None
+    if _use_sol_kpis:
+        _sc_key_for_cl = (_meta_ts or {}).get("scenario_key") or (
+            _active_scenario()
+        )
     _dnbr_card = dnbr_card_for_state(
         flow_frac=flow_frac_kpi,
         T_outlet_C=_dnbr_T_outlet,
@@ -1315,18 +1367,17 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         q_linear_kW_m=_dnbr_q_linear,
         G_rated=_G_RATED_KG_M2S,
         description=_dnbr_desc,
+        is_scenario_end_state=bool(_use_sol_kpis),
+        scenario_key=str(_sc_key_for_cl) if _sc_key_for_cl else None,
     )
-    _sc_key_for_cl = None
-    if _use_sol_kpis:
-        _sc_key_for_cl = (_meta_ts or {}).get("scenario_key") or (
-            _active_scenario()
-        )
     _cl_card = centerline_card_for_state(
         is_scenario_end_state=bool(_use_sol_kpis),
         scenario_key=str(_sc_key_for_cl) if _sc_key_for_cl else None,
         power_frac=operating_power_frac,
         T_cool_C=float(T_outlet),
         domain_valid=_domain.valid,
+        commanded_power_frac=power_frac,
+        T_fuel_avg_C=float(T_fuel_avg),
     )
 
     # ─────────────────────────────────────────────────────────────────────────
