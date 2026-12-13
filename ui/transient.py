@@ -17,6 +17,7 @@ from config import (
     ACTIVE_FUEL_HEIGHT_M,
     ALPHA_DOPPLER,
     ALPHA_MOD,  # retained for fallback imports elsewhere
+    B_BOC,
     CP_COOLANT,
     DNBR_LIMIT,
     FUEL_ASSEMBLIES,
@@ -54,10 +55,12 @@ from physics.pwr_domain import (
 )
 from physics.thermal_hydraulics import clad_outer_surface_temp, dnbr
 from solvers.short_scale import (
+    RHO_EXCESS_HFP_BOC_PCM,
     build_steady_state,
     find_critical_boron_ppm,
     find_critical_power_fraction,
     find_critical_rod_fraction_ode,
+    floored_fission_power_fraction,
     ode_steady_snapshot,
     reactivity_components,
     run_pwr_short,
@@ -307,6 +310,135 @@ def eta_above_carnot_banner(eta_thermal: float) -> str | None:
             "Electrical output is informational (Decision 4) — this is not a physical plant."
         )
     return None
+
+
+def build_pwr_reactivity_ledger_items(
+    comps: dict[str, float],
+) -> tuple[list[str], list[str], list[float]]:
+    """
+    Phase D.3: Ordered reactivity ledger bars including Void so visible bars
+    always reconcile to Net reactivity within <1 pcm (including LOFA & SBO).
+    """
+    labels = [
+        "Doppler",
+        "Mod Temp",
+        "Void",
+        "Boron",
+        "Ctrl Rods",
+        "Xenon",
+        "Samarium",
+        "Excess/Bias",
+    ]
+    keys = [
+        "doppler",
+        "moderator",
+        "void",
+        "boron",
+        "external",
+        "xenon",
+        "samarium",
+        "bias",
+    ]
+    values = [float(comps.get(k, 0.0)) for k in keys]
+    return labels, keys, values
+
+
+def scenario_preset_disclosure_markdown(
+    sc: Scenario,
+    meta: dict[str, Any],
+) -> str:
+    """
+    Phase D.1 + D.5: Disclose each scenario's fixed HFP reference preset,
+    exact initial conditions, criticality calibration, and chosen duration.
+    """
+    presets = sc.presets or {}
+    p_pct = float(presets.get("power_pct", 100.0))
+    p_mw = (p_pct / 100.0) * float(P_RATED_TH) / 1e6
+    b_init = float(meta.get("B_ppm", presets.get("boron_ppm", B_BOC)))
+    rod_pct = float(presets.get("rod_insertion_pct", 0.0))
+    flow_pct = float(presets.get("coolant_flow_pct", 100.0))
+    mdot_start = float(meta.get("mdot_start", MDOT_RATED))
+    rho_bias_pcm = float(meta.get("rho_bias", 0.0)) * 1e5
+    dur_s = float(sc.duration_s)
+    return (
+        f"**Fixed HFP scenario preset — {sc.label}** (chosen simulation duration: "
+        f"**{dur_s:.0f} s**). Your sidebar sliders are unchanged.\n\n"
+        f"- **Initial conditions (`t = 0 s`):** Power **{p_pct:.0f}%** ({p_mw:.0f} MWth) · "
+        f"Boron **{b_init:.0f} ppm** (`B_BOC`) · Control rods **{rod_pct:.0f}%** (0 pcm, withdrawn) · "
+        f"Coolant flow **{flow_pct:.0f}%** ({mdot_start:,.0f} kg/s)\n"
+        f"- **Poison & criticality basis:** Equilibrium Xe-135 (−2,500 pcm, Eq I.2.2) & "
+        f"Sm-149 (−700 pcm, Eq I.2.3); `force_critical=True` (`ρ_net(0) = 0 pcm`, `k_eff = 1.00000`) "
+        f"using the unified ODE excess calibration (**+{RHO_EXCESS_HFP_BOC_PCM:,.1f} pcm**, "
+        f"trim `rho_bias = {rho_bias_pcm:+.1f} pcm`).\n"
+        f"- **Event:** {sc.description}"
+    )
+
+
+def scenario_end_state_controls(
+    sol: Any,
+    meta: dict[str, Any],
+    comps_pcm: dict[str, float],
+) -> dict[str, Any]:
+    """
+    Phase D.4 + D.5: Derive all end-of-scenario display quantities strictly from
+    the scenario ODE state & drivers (never sidebar sliders).
+    """
+    t_end = float(sol.t[-1])
+    fission_pf = float(floored_fission_power_fraction(sol)[-1])
+    fission_W = fission_pf * float(P_RATED_TH)
+
+    decay_f = meta.get("decay_heat_func")
+    decay_W = float(decay_f(t_end)) if decay_f is not None else 0.0
+    total_W = fission_W + decay_W
+
+    flow_f = meta.get("flow_frac_func")
+    if flow_f is not None:
+        flow_frac = float(flow_f(t_end))
+    else:
+        flow_frac = float(
+            meta.get("end_flow_frac", float(meta.get("mdot", MDOT_RATED)) / float(MDOT_RATED))
+        )
+
+    boron_f = meta.get("boron_func")
+    boron_ppm = float(boron_f(t_end)) if boron_f is not None else float(meta.get("B_ppm", B_BOC))
+
+    rod_worth_pcm = float(comps_pcm.get("external", 0.0))
+    if rod_worth_pcm < -1e-6:
+        rod_frac = float(invert_rod_worth_pcm(rod_worth_pcm))
+        rod_insertion_pct = rod_frac * 100.0
+        rod_diff_worth = rod_worth_pcm / max(rod_insertion_pct, 1e-6)
+        rod_desc = (
+            f"Scenario end-state ({rod_worth_pcm:+.0f} pcm, "
+            f"~{rod_insertion_pct:.1f}% S-curve insertion)"
+        )
+    elif rod_worth_pcm > 1e-6:
+        rod_frac = 0.0
+        rod_insertion_pct = 0.0
+        rod_diff_worth = 0.0
+        rod_desc = (
+            f"Positive rod ejection ({rod_worth_pcm:+.0f} pcm from 0% HFP baseline — "
+            "above unrodded S-curve)"
+        )
+    else:
+        rod_frac = 0.0
+        rod_insertion_pct = 0.0
+        rod_diff_worth = 0.0
+        rod_desc = "Scenario end-state — rods withdrawn (0 pcm)"
+
+    return {
+        "t_end_s": t_end,
+        "fission_power_frac": fission_pf,
+        "fission_power_W": fission_W,
+        "decay_heat_W": decay_W,
+        "total_heat_W": total_W,
+        "flow_frac": flow_frac,
+        "boron_ppm": boron_ppm,
+        "rod_frac": rod_frac,
+        "rod_insertion_pct": rod_insertion_pct,
+        "rod_worth_pcm": rod_worth_pcm,
+        "rod_diff_worth_pcm_per_pct": rod_diff_worth,
+        "rod_desc": rod_desc,
+    }
 
 
 def _minspan_range(arr: "np.ndarray", floor: float, pad: float = 0.05) -> list:
@@ -1155,8 +1287,8 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             _cache_note = " (cached)" if _sc_entry.from_cache else ""
             st.success(
                 f"Scenario '{_scenario_label(_sc)}' loaded in {_sc_elapsed_ms:.0f} ms{_cache_note} "
-                f"({_sc.duration_s:.0f} s simulation window) — KPIs show the transient end-state, "
-                f"not the operating setpoint."
+                f"(chosen duration: {_sc.duration_s:.0f} s) — KPIs show the transient end-state; "
+                f"your sidebar sliders are unchanged."
             )
         except (RuntimeError, ValueError, OSError, KeyError) as _sc_exc:
             _LOG.exception("Scenario load failed")
@@ -1228,7 +1360,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
                     key=f"btn_scenario_{_sc_key}",
                     on_click=_apply_scenario,
                     args=(_sc_key,),
-                    help=_sc_btn.description,
+                    help=f"{_sc_btn.description} (Chosen duration: {_sc_btn.duration_s:.0f} s)",
                     use_container_width=True,
                 )
         return
@@ -1244,19 +1376,19 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
                 t_idx=-1,
             )
             comps = {k: float(v) * 1e5 for k, v in comps_dk.items()}
+            _sc_end = scenario_end_state_controls(_sol_ts, _meta_ts, comps)
             T_fuel_avg = float(_sol_ts.y[IDX_TFUEL, -1])
             T_outlet = float(_sol_ts.y[IDX_TCOOL, -1])
             delta_T = T_outlet - float(T_INLET)
             T_cool_avg = T_outlet - delta_T / 2.0
-            # R1.4: Radau can undershoot n by ~1e-15 after deep SCRAM/SBO — floor at 0.
-            operating_power_frac = max(0.0, float(_sol_ts.y[IDX_N, -1]))
-            flow_frac_kpi = float(
-                _meta_ts.get("end_flow_frac", float(_meta_ts.get("mdot", mdot)) / float(MDOT_RATED))
-            )
+            # Phase D.4/D.5: scenario end-state uses floored fission + decay heat and actual end flow.
+            operating_power_frac = float(_sc_end["fission_power_frac"])
+            flow_frac_kpi = float(_sc_end["flow_frac"])
             _supercritical = False
             crit_power_frac = operating_power_frac
             _crit_search_capped = False
         else:
+            _sc_end = None
             snap = ode_steady_snapshot(
                 power_frac,
                 B_ppm=boron_ppm,
@@ -1298,7 +1430,31 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
 
     st.session_state.pop("pwr_solve_failed", None)
 
-    q_linear_kW_m = operating_power_frac * _Q_LINEAR_RATED_KW_M
+    # Phase D.4: scenario total heat = floored fission + decay heat; steady = operating fission.
+    if _use_sol_kpis and _sc_end is not None:
+        _decay_W = float(_sc_end["decay_heat_W"])
+        _total_heat_W = float(_sc_end["total_heat_W"])
+        _thermal_W_kpi = float(_sc_end["fission_power_W"])
+        _total_power_frac_kpi = _total_heat_W / float(P_RATED_TH)
+        _dnbr_T_outlet = T_outlet
+        _dnbr_q_linear = _total_power_frac_kpi * _Q_LINEAR_RATED_KW_M
+        _dnbr_desc = (
+            f"Scenario end-state · actual flow {flow_frac_kpi * 100:.0f}% · "
+            f"total heat (fission+decay) {_total_heat_W / 1e6:.2f} MWth"
+        )
+    else:
+        _decay_W = 0.0
+        _thermal_W_kpi = operating_power_frac * float(P_RATED_TH)
+        _total_heat_W = _thermal_W_kpi
+        _total_power_frac_kpi = operating_power_frac
+        _dnbr_T_outlet = _outlet_temp_from_power(_thermal_W_kpi, flow_frac_kpi)
+        _dnbr_q_linear = operating_power_frac * _Q_LINEAR_RATED_KW_M
+        _dnbr_desc = (
+            f"Operating · flow {flow_frac_kpi * 100:.0f}% · "
+            f"heat {_total_heat_W / 1e6:.2f} MWth (project envelope)"
+        )
+
+    q_linear_kW_m = _dnbr_q_linear
     T_clad = clad_outer_surface_temp(q_linear_kW_m, T_outlet).value
 
     rho_pcm: float = float(comps["total"])
@@ -1310,12 +1466,9 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         supercritical=bool(_supercritical),
     )
 
-    # Ledger invariant (ODE key set — same as waterfall): bars sum to total within 1 pcm.
-    _ledger_keys = (
-        "doppler", "moderator", "void", "boron", "external",
-        "xenon", "samarium", "bias",
-    )
-    _ledger_gap = abs(sum(comps.get(k, 0.0) for k in _ledger_keys) - comps["total"])
+    # Ledger invariant (ODE key set — same as plotted bars incl. void): bars sum to total within 1 pcm.
+    _comp_labels, _comp_keys, _comp_values = build_pwr_reactivity_ledger_items(comps)
+    _ledger_gap = abs(sum(_comp_values) - comps["total"])
     if _ledger_gap > 1.0:
         st.error(
             f"⚠ Reactivity ledger consistency FAILED: "
@@ -1323,38 +1476,16 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             f"This is a physics-model bug — please report it."
         )
 
-    _thermal_W_kpi: float = operating_power_frac * float(P_RATED_TH)
     T_outlet_kpi: float = (
         T_outlet if _use_sol_kpis
         else _outlet_temp_from_power(_thermal_W_kpi, flow_frac_kpi)
     )
     mwe: float = _electric_mwe(
-        operating_power_frac, flow_frac_kpi, T_outlet_kpi, eta_thermal,
+        _total_power_frac_kpi if _use_sol_kpis else operating_power_frac,
+        flow_frac_kpi,
+        T_outlet_kpi,
+        eta_thermal,
     )
-
-    # Phase C — DNBR uses actual flow + total fission (+ decay at scenario end).
-    _decay_W = 0.0
-    if _use_sol_kpis:
-        _decay_f = (_meta_ts or {}).get("decay_heat_func")
-        if _decay_f is not None and _sol_ts is not None:
-            _decay_W = float(_decay_f(float(_sol_ts.t[-1])))
-        _dnbr_T_outlet = T_outlet
-        _total_heat_W = _thermal_W_kpi + _decay_W
-        _dnbr_q_linear = (_total_heat_W / float(P_RATED_TH)) * _Q_LINEAR_RATED_KW_M
-        _dnbr_desc = (
-            f"Scenario end-state · actual flow {flow_frac_kpi * 100:.0f}% · "
-            f"total heat (fission+decay) {_total_heat_W / 1e6:.2f} MWth"
-        )
-    else:
-        # Operating snapshot: heat = operating (criticality-limited) fission power.
-        # Do NOT substitute crit_power when commanded power is zero.
-        _dnbr_T_outlet = T_outlet_kpi
-        _total_heat_W = _thermal_W_kpi
-        _dnbr_q_linear = operating_power_frac * _Q_LINEAR_RATED_KW_M
-        _dnbr_desc = (
-            f"Operating · flow {flow_frac_kpi * 100:.0f}% · "
-            f"heat {_total_heat_W / 1e6:.2f} MWth (project envelope)"
-        )
     _sc_key_for_cl = None
     if _use_sol_kpis:
         _sc_key_for_cl = (_meta_ts or {}).get("scenario_key") or (
@@ -1395,6 +1526,8 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
                 f"not the sidebar operating setpoint."
             ),
         )
+        if _sc_active is not None and _meta_ts is not None:
+            st.info(scenario_preset_disclosure_markdown(_sc_active, _meta_ts))
     else:
         render_chart_title("Operating snapshot", "kpi_strip")
 
@@ -1417,17 +1550,24 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     if (not _use_sol_kpis) and _boron_flag:
         st.warning(f"**Reactivity / boron validity.** {_boron_reason}")
     _nameplate_mwe = float(P_RATED_ELEC) / 1e6
-    _elec_desc, _elec_status = _electrical_snapshot_meta(
-        power_frac=power_frac,
-        power_pct=int(inputs["power_pct"]),
-        operating_power_frac=operating_power_frac,
-        crit_power_frac=crit_power_frac,
-        crit_search_capped=_crit_search_capped,
-        rho_pcm=rho_pcm,
-        eta_thermal=eta_thermal,
-        supercritical=_supercritical,
-    )
-    _ = _elec_status  # Decision 4: electrical has no safety badge
+    if _use_sol_kpis and _sc_end is not None:
+        _elec_desc = (
+            f"Scenario end-state · total thermal {_total_heat_W / 1e6:.1f} MWth "
+            f"(fission {_thermal_W_kpi / 1e6:.1f} + decay {_decay_W / 1e6:.1f} MWth) · "
+            f"actual flow {flow_frac_kpi * 100:.0f}% · informational only (no safety badge)"
+        )
+    else:
+        _elec_desc, _elec_status = _electrical_snapshot_meta(
+            power_frac=power_frac,
+            power_pct=int(inputs["power_pct"]),
+            operating_power_frac=operating_power_frac,
+            crit_power_frac=crit_power_frac,
+            crit_search_capped=_crit_search_capped,
+            rho_pcm=rho_pcm,
+            eta_thermal=eta_thermal,
+            supercritical=_supercritical,
+        )
+        _ = _elec_status  # Decision 4: electrical has no safety badge
     _elec_desc = (
         f"{_elec_desc} · operating at η={eta_thermal:.0%} "
         f"(nameplate {_nameplate_mwe:.0f} MWe / rated {float(P_RATED_TH)/1e6:.0f} MWth)"
@@ -1542,11 +1682,8 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
 
     render_kpi_grid(kpi_cards, cols_desktop=4, compact=True)
 
-    # Net reactivity component breakdown sits with the KPIs (Phase 5.2)
+    # Net reactivity component breakdown sits with the KPIs (Phase 5.2 + Phase D.3 incl. Void)
     render_chart_title("Reactivity ledger", "reactivity_chart")
-    _comp_labels = ["Doppler", "Mod Temp", "Boron", "Ctrl Rods", "Xenon", "Samarium", "Excess/Bias"]
-    _comp_keys = ["doppler", "moderator", "boron", "external", "xenon", "samarium", "bias"]
-    _comp_values = [float(comps.get(k, 0.0)) for k in _comp_keys]
     _bar_colors = [_COL_CYAN if v <= 0 else _COL_NORMAL for v in _comp_values]
 
     fig_ledger = go.Figure(go.Bar(
@@ -1572,26 +1709,38 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             font=dict(size=12, color=COLORS["text"]),
         ),
     )
-    apply_plotly_theme(fig_ledger, height=320)
+    apply_plotly_theme(fig_ledger, height=340)
     render_plotly_chart(fig_ledger, use_container_width=True, key="pwr_reactivity_ledger")
 
     st.divider()
 
     # ─────────────────────────────────────────────────────────────────────────
-    # SECTION 3 — Reactor physics coefficients
+    # SECTION 3 — Reactor physics coefficients (Phase D.4: scenario state when active)
     # ─────────────────────────────────────────────────────────────────────────
     render_chart_title("Reactivity coefficients", "coefficients_section")
 
+    if _use_sol_kpis and _sc_end is not None:
+        _boron_disp = float(_sc_end["boron_ppm"])
+        _rod_frac_disp = float(_sc_end["rod_frac"])
+        _rod_pct_disp = float(_sc_end["rod_insertion_pct"])
+        _rod_worth_disp = float(_sc_end["rod_worth_pcm"])
+        rod_diff_worth = float(_sc_end["rod_diff_worth_pcm_per_pct"])
+        rod_desc = str(_sc_end["rod_desc"])
+    else:
+        _boron_disp = float(boron_ppm)
+        _rod_frac_disp = float(rod_frac)
+        _rod_pct_disp = float(rod_insertion_pct)
+        _rod_worth_disp = float(rod_worth_pcm)
+        if _rod_pct_disp < 0.01:
+            rod_diff_worth = 0.0
+            rod_desc = "Fully withdrawn — no incremental worth"
+        else:
+            rod_diff_worth = _rod_worth_disp / _rod_pct_disp
+            rod_desc = "Average worth per 1% insertion at this position"
+
     # Live α_D / MTC from the ODE kinetics helpers (same path as the twin).
     alpha_D_pcm_C = float(alpha_doppler_pcm_C(T_fuel_avg))
-    mtc_pcm_C = float(alpha_mod_pcm_C(boron_ppm, T_mod_C=T_outlet))
-
-    if rod_insertion_pct < 0.01:
-        rod_diff_worth = 0.0
-        rod_desc = "Fully withdrawn — no incremental worth"
-    else:
-        rod_diff_worth = rod_worth_pcm / rod_insertion_pct
-        rod_desc = "Average worth per 1% insertion at this position"
+    mtc_pcm_C = float(alpha_mod_pcm_C(_boron_disp, T_mod_C=T_outlet))
 
     coef_cards = pwr_coefficient_kpi_cards(
         alpha_D_pcm_C=alpha_D_pcm_C,
@@ -1686,22 +1835,22 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         )
 
         _t = _sol_ts.t
-        _n_ts = _sol_ts.y[IDX_N]
+        _n_ts = floored_fission_power_fraction(_sol_ts)
         _rho_pcm_ts = _rho_dict["total"] * 1e5
         _T_fuel_ts = _sol_ts.y[IDX_TFUEL]
         _T_cool_ts = _sol_ts.y[IDX_TCOOL]
         _rho_xe_pcm = -K_XE * _sol_ts.y[IDX_XE] * 1e5  # Eq I.1.5c in pcm
 
         # Add decay-heat floor to displayed power when the scenario provides it.
-        # R1.4: floor fission power at 0 so SBO/SCRAM undershoot never plots negative.
+        # Phase D.5: fission power floored consistently at 0 via floored_fission_power_fraction.
         _decay_heat_f_ts = _meta_ts.get("decay_heat_func")
         if _decay_heat_f_ts is not None:
             _decay_frac = np.array(
                 [_decay_heat_f_ts(float(_ti)) for _ti in _t]
             ) / P_RATED_TH
-            _n_display = np.maximum(_n_ts, 0.0) + _decay_frac
+            _n_display = _n_ts + _decay_frac
         else:
-            _n_display = np.maximum(_n_ts, 0.0)
+            _n_display = _n_ts
 
         _active_sc = _active_scenario()
         _scenario_name = _scenario_label(_active_sc) if _active_sc else None
@@ -1711,7 +1860,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             else "Relative power"
         )
 
-        # Phase 5.4 — chart window equals the solved transient duration
+        # Phase 5.4 / D.5 — chart window equals the chosen simulation duration
         _sim_t_end = float(_t[-1])
         _t_xmax = _sim_t_end
         _evt = (
@@ -1721,7 +1870,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         )
         _evt_label = _scenario_name if _evt is not None and _evt > 0.0 else None
 
-        _time_sub = f"0–{_sim_t_end:.0f} s"
+        _time_sub = f"0–{_sim_t_end:.0f} s (chosen duration)"
         _ts_subtitle = f"{_scenario_name} · {_time_sub}" if _scenario_name else _time_sub
         render_chart_title(
             "Transient time series",
@@ -1751,15 +1900,15 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     else:
         st.info(blurb("transient_timeseries_empty"))
 
-    # ── Drawers: axial flux + rod S-curve (Phase 5.4) ────────────────────────
+    # ── Drawers: axial flux + rod S-curve (Phase 5.4 / D.4 scenario-state aware) ──
     # APPROXIMATION: teaching shape only — not a SPEC equation.
     with st.expander("Axial flux shape & rod worth curve", expanded=False):
         _H = float(ACTIVE_FUEL_HEIGHT_M)
-        _f_ax = float(rod_frac)
+        _f_ax = float(_rod_frac_disp)
         _z, _phi_bare, _phi_actual, _z_tip, _ao = axial_flux_shape(_f_ax, _H)
         _sol_ax = st.session_state.get("last_transient_sol")
         _n_frac_ax: float = (
-            max(0.0, float(_sol_ax.y[IDX_N, -1])) if _sol_ax is not None else 1.0
+            float(floored_fission_power_fraction(_sol_ax)[-1]) if _sol_ax is not None else 1.0
         )
         _phi_peak_ax = max(float(_phi_actual.max()), 1e-10)
         _phi_plot = _phi_actual / _phi_peak_ax * _n_frac_ax
@@ -1827,16 +1976,24 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             line=dict(color=_COL_CYAN, width=2),
             showlegend=False,
         ))
-        fig_sc.add_trace(go.Scatter(
-            x=[rod_insertion_pct], y=[rod_worth_pcm],
-            mode="markers",
-            marker=dict(color="#3dd68c", size=10, symbol="circle"),
-            showlegend=False,
-            hovertemplate=(
-                f"Insertion: {rod_insertion_pct:.1f} %<br>"
-                f"Worth: {rod_worth_pcm:+.0f} pcm<extra></extra>"
-            ),
-        ))
+        if _rod_worth_disp <= 1e-6:
+            fig_sc.add_trace(go.Scatter(
+                x=[_rod_pct_disp], y=[_rod_worth_disp],
+                mode="markers",
+                marker=dict(color="#3dd68c", size=10, symbol="circle"),
+                showlegend=False,
+                hovertemplate=(
+                    f"Insertion: {_rod_pct_disp:.1f} %<br>"
+                    f"Worth: {_rod_worth_disp:+.0f} pcm<extra></extra>"
+                ),
+            ))
+        else:
+            fig_sc.add_annotation(
+                x=0.0, y=0.0,
+                text=f"Ejected rod: {_rod_worth_disp:+.0f} pcm (above unrodded S-curve)",
+                showarrow=True, arrowhead=2, ax=40, ay=-24,
+                font=dict(color="#f3a033", size=10),
+            )
         fig_sc.update_layout(
             xaxis_title="Rod insertion (%)",
             yaxis_title="Rod reactivity worth (pcm)",

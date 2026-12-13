@@ -852,6 +852,17 @@ def find_critical_rod_fraction_ode(
     return float(brentq(residual, 0.0, 1.0)), "ok"
 
 
+def floored_fission_power_fraction(sol: Any) -> np.ndarray:
+    """
+    Return the fission power fraction n(t) from a PWR short-scale ODE solution,
+    consistently floored at 0.0 (Phase D.5).
+
+    Radau can undershoot n by ~1e-15 after deep SCRAM/SBO; flooring consistently
+    prevents display or downstream validity checks from flipping on numerical sign.
+    """
+    return np.maximum(np.asarray(sol.y[IDX_N], dtype=float), 0.0)
+
+
 def snapshot_from_ode_result(
     sol: Any,
     *,
