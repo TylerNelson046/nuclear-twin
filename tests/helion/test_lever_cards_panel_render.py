@@ -101,4 +101,6 @@ def test_sensitivity_ranks_l1_as_largest_mover():
     f = traj(lc.TI_TE_RATIO_FLOOR)
     ceil = traj(lc.TI_TE_RATIO_CEILING)
     sens = lc.lever_sensitivities(f, ceil, baseline)
-    assert sens[0].lever_id == "L1", "L1 (recovery) must be the dominant Q_eng mover"
+    plasma = [s for s in sens if s.lever_id in {"L1", "L2", "L3", "L4"}]
+    assert plasma[0].lever_id == "L1", "L1 (recovery) must dominate among L1–L4"
+    assert any(s.lever_id == lc.ETA_CIRCUIT_LEVER_ID for s in sens)

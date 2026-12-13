@@ -272,14 +272,38 @@ def _init_session_state() -> None:
             st.session_state[key] = val
 
 
+def _ss_get(key: str, default=None):
+    """session_state read that works under AppTest (no ``.get`` method there)."""
+    if key in st.session_state:
+        return st.session_state[key]
+    return default
+
+
+def _eta_frac_from_session(key: str, default_frac: float) -> float:
+    """Read an efficiency session value as a 0–1 fraction (supports % widget storage)."""
+    raw = _ss_get(key, default_frac)
+    try:
+        raw_f = float(raw)
+    except (TypeError, ValueError):
+        return float(default_frac)
+    # Percent widget storage is > 1 (e.g. 95); legacy / test fractions stay ≤ 1.
+    if raw_f > 1.0:
+        return raw_f / 100.0
+    return raw_f
+
+
 def _lever_overrides_from_session() -> dict[str, float]:
     """Resolved §3.2 lever values from Exploration card session keys."""
     return {
-        "eta_recover": float(st.session_state.get("helion_lever_eta_recover", cfg.ETA_RECOVER_DEFAULT)),
-        "eta_circuit": float(st.session_state.get("helion_lever_eta_circuit", cfg.ETA_CIRCUIT_DEFAULT)),
-        "f_rep": float(st.session_state.get("helion_lever_f_rep", cfg.F_REP_DEFAULT_HZ)),
-        "ti_te_ratio": float(st.session_state.get("helion_lever_ti_te", cfg.TI_TE_RATIO_FLOOR)),
-        "breeding_enabled": bool(st.session_state.get(
+        "eta_recover": _eta_frac_from_session(
+            "helion_lever_eta_recover", cfg.ETA_RECOVER_DEFAULT,
+        ),
+        "eta_circuit": _eta_frac_from_session(
+            "helion_lever_eta_circuit", cfg.ETA_CIRCUIT_DEFAULT,
+        ),
+        "f_rep": float(_ss_get("helion_lever_f_rep", cfg.F_REP_DEFAULT_HZ)),
+        "ti_te_ratio": float(_ss_get("helion_lever_ti_te", cfg.TI_TE_RATIO_FLOOR)),
+        "breeding_enabled": bool(_ss_get(
             "helion_lever_breeding", cfg.BREEDING_ENABLED_DEFAULT,
         )),
     }
@@ -544,35 +568,60 @@ def _render_two_axis_gain_readout(readout: TwoAxisGainReadout) -> None:
 
 
 def _render_eta_circuit_slider() -> float:
-    """Circuit round-trip recovery slider [H-15]."""
-    cur = _clamp(
-        float(st.session_state.get("helion_lever_eta_circuit", cfg.ETA_CIRCUIT_DEFAULT)),
-        cfg.ETA_CIRCUIT_FLOOR,
-        cfg.ETA_CIRCUIT_SLIDER_MAX,
-    )
-    st.session_state["helion_lever_eta_circuit"] = cur
+    """Circuit round-trip recovery slider [H-15], labelled in % (cross-family convention).
+
+    Demonstrated ceiling is ETA_CIRCUIT_MAX (0.95 / 95%); the slider may go to
+    ETA_CIRCUIT_SLIDER_MAX (0.975 / 97.5%) and that beyond-demonstrated band is labelled.
+    """
+    key = "helion_lever_eta_circuit"
+    raw = _ss_get(key, cfg.ETA_CIRCUIT_DEFAULT)
+    try:
+        raw_f = float(raw)
+    except (TypeError, ValueError):
+        raw_f = float(cfg.ETA_CIRCUIT_DEFAULT)
+    # Migrate legacy 0–1 fraction storage to percent widget storage.
+    if raw_f <= 1.0:
+        st.session_state[key] = int(round(raw_f * 100.0))
+    lo_pct = int(round(float(cfg.ETA_CIRCUIT_FLOOR) * 100.0))
+    hi_pct = int(round(float(cfg.ETA_CIRCUIT_SLIDER_MAX) * 100.0))
+    demo_pct = int(round(float(cfg.ETA_CIRCUIT_MAX) * 100.0))
     st.slider(
-        "η_circuit — Magnetic circuit recovery [—]",
-        min_value=float(cfg.ETA_CIRCUIT_FLOOR),
-        max_value=float(cfg.ETA_CIRCUIT_SLIDER_MAX),
-        step=0.01,
-        key="helion_lever_eta_circuit",
+        "η_circuit — Magnetic circuit recovery [%]",
+        min_value=lo_pct,
+        max_value=hi_pct,
+        step=1,
+        key=key,
+        format="%d%%",
         help=(
             "Magnetic circuit recovery (η_circuit) — round-trip magnetic energy "
-            "returned to the capacitors [H-15]. Changing this re-runs the "
-            "demonstration automatically."
+            f"returned to the capacitors [H-15]. Demonstrated ceiling {demo_pct}% "
+            f"(S10); slider may go to {hi_pct}% and that band is beyond demonstrated. "
+            "Exploration-only — never moves the Faithful baseline (Decision 8)."
         ),
     )
-    return float(st.session_state["helion_lever_eta_circuit"])
+    frac = float(st.session_state[key]) / 100.0
+    if frac > float(cfg.ETA_CIRCUIT_MAX):
+        st.caption(
+            f"Beyond demonstrated ceiling ({demo_pct}%, S10) — hypothetical range only."
+        )
+    return frac
 
 
-def render_helion_pulse_kpis(diag: BurnPeakDiagnostics, *, hide_q_eng_headline: bool = False) -> None:
+def render_helion_pulse_kpis(
+    diag: BurnPeakDiagnostics,
+    *,
+    hide_q_eng_headline: bool = False,
+    show_density_anchor_headline: bool = False,
+) -> None:
     """Headline KPI bubbles plus collapsible detail sections.
 
     Every metric carries its plain-language explanation as a hover tooltip, and every
     collapsible section is introduced by its own one-line description — both sourced from
     ``ui.info_blurbs`` via the blurb keys already registered in
     ``HELION_KPI_DISPLAY_BY_KEY`` / ``KPI_UI_SECTIONS``. Display only; no physics here.
+
+    ``show_density_anchor_headline`` (Phase E) surfaces the calibrated density / Lawson
+    anchor at the headline, not only inside the collapsed Plasma State expander.
     """
     values_by_key = _kpi_values_by_key(diag)
 
@@ -590,6 +639,19 @@ def render_helion_pulse_kpis(diag: BurnPeakDiagnostics, *, hide_q_eng_headline: 
                 help=blurb(_HEADLINE_KPI_BLURBS.get(audit_key, blurb_key)) or None,
             )
 
+    if show_density_anchor_headline:
+        # Headline chip (Phase E) — calibrated density / Lawson anchor, not buried.
+        n_e_val, n_e_unit = values_by_key.get("n_e", ("—", ""))
+        st.markdown(
+            f'<span style="display:inline-block;margin:0.35rem 0 0.6rem;padding:0.25rem '
+            f'0.65rem;border:1px solid #3a5068;border-radius:4px;font-size:0.82rem;'
+            f'color:#c5d4e3;background:rgba(79,209,237,0.10);">'
+            f'<strong>Calibrated anchor</strong> · n_e = '
+            f'{_format_metric_value(n_e_val, n_e_unit)} · '
+            f'{blurb("helion_density_anchor")}</span>',
+            unsafe_allow_html=True,
+        )
+
     for section_title, section_blurb_key, section_keys in KPI_UI_SECTIONS:
         with st.expander(section_title, expanded=False):
             section_note = blurb(section_blurb_key)
@@ -606,7 +668,7 @@ def render_helion_pulse_kpis(diag: BurnPeakDiagnostics, *, hide_q_eng_headline: 
                         _format_metric_value(val, unit),
                         help=blurb(blurb_key) or None,
                     )
-            if "n_e" in section_keys:
+            if "n_e" in section_keys and not show_density_anchor_headline:
                 # Visible chip (R5) — not tooltip-only.
                 st.markdown(
                     f'<span style="display:inline-block;margin-top:0.35rem;padding:0.2rem '
@@ -1048,15 +1110,20 @@ _LEVER_SLIDER_LABELS: dict[str, str] = {
     "L2": "f_rep — Repetition Rate",
     "L3": "T_i/T_e — Ion vs Electron Temp Ratio",
     "L4": "Fuel Breeding",
+    "η_circuit": "η_circuit — Magnetic Circuit Recovery",
 }
 
 
 def _render_exploration_lever_charts(base_params: SinglePulseParams) -> None:
     """L1–L4 comparison charts — sensitivity, KPI strip, radiation loss."""
     baseline = effective_constants(POLARIS)
-    eta_recover_cur = float(st.session_state["helion_lever_eta_recover"])
+    eta_recover_cur = _eta_frac_from_session(
+        "helion_lever_eta_recover", cfg.ETA_RECOVER_DEFAULT,
+    )
     ti_te_cur = float(st.session_state["helion_lever_ti_te"])
-    eta_circuit_cur = float(st.session_state.get("helion_lever_eta_circuit", cfg.ETA_CIRCUIT_DEFAULT))
+    eta_circuit_cur = _eta_frac_from_session(
+        "helion_lever_eta_circuit", cfg.ETA_CIRCUIT_DEFAULT,
+    )
 
     with st.spinner("Resolving lever comparison…"):
         faithful_traj = _lever_trajectory(base_params, ti_te_ratio=TI_TE_RATIO_FLOOR)
@@ -1071,48 +1138,31 @@ def _render_exploration_lever_charts(base_params: SinglePulseParams) -> None:
 
     st.markdown("**Q eng Contribution**")
     st.caption(
-        "Each lever's change in per-pulse Q_eng against the faithful 0D baseline, at its "
-        "**current sidebar setting**. The levers open *at* that baseline (η_recover starts "
-        "at the locked η_DEC), so these read 0.0000 until you move them — that is the "
-        "starting line, not a missing result. Move a slider, or read the **Target** column "
-        "below, to see where Helion's stated maxima land."
+        "Each lever's *isolated* change in per-pulse Q_eng against the faithful 0D "
+        "baseline: L1 changes η_recover only, L3 changes T_i/T_e only, and η_circuit "
+        "is its own marginal — never double-counted into L1/L3. f_rep is average-power "
+        "only (ΔQ = 0). Values open at the faithful floor until you move a slider."
     )
-    cc = st.columns(len(LEVER_CARDS))
-    for col, card in zip(cc, LEVER_CARDS):
+    # Exhibit levers: L1, L3, η_circuit, and f_rep (ΔQ=0, labelled). L4 stays off the
+    # live strip (inventory-only; Phase F may delete the dead panel).
+    exhibit_ids = ("L1", "L3", "η_circuit", "L2")
+    cc = st.columns(len(exhibit_ids))
+    for col, lid in zip(cc, exhibit_ids):
         with col:
-            c = contrib_by_id[card.lever_id]
-            label = _LEVER_SLIDER_LABELS.get(card.lever_id, card.name)
-            if card.lever_id == "L4":
-                lt_bundle = st.session_state.get(_RESULT_KEY_C)
-                if lt_bundle is not None:
-                    ro = l4_fuel_inventory_readout(lt_bundle.lifetime)
-                    st.metric(
-                        f"{label} ΔHe³", f"{ro.delta_N_He3_bulk:.2e}",
-                        help="Net change in bulk ³He inventory over the lifetime run "
-                             "[H-14] — the breeding trend, not a gain claim.",
-                    )
-                else:
-                    # No lifetime run in this view. L4 is a cumulative-inventory lever and
-                    # contributes nothing to per-pulse Q_eng, so say that rather than
-                    # showing a bare dash that reads as a broken readout.
-                    st.metric(
-                        f"{label} ΔQ eng", "n/a",
-                        help="L4 breeds ³He/T across many pulses [H-14]; it does not move "
-                             "per-pulse Q_eng, so there is no single-pulse contribution "
-                             "to report. Its effect is a lifetime inventory trend — see "
-                             "the L4 card above.",
-                    )
-            elif card.moves_per_pulse_qeng:
-                st.metric(
-                    f"{label} ΔQ eng", f"{c.delta_q_eng:+.4f}",
-                    help="Change in per-pulse Q_eng [H-15] contributed by this lever at "
-                         "its current setting, measured against the faithful 0D baseline.",
-                )
-            else:
+            c = contrib_by_id[lid]
+            label = _LEVER_SLIDER_LABELS.get(lid, c.name)
+            if lid == "L2":
                 st.metric(
                     f"{label} ΔQ eng", "0.0000",
                     help="Exactly zero by construction: repetition rate raises AVERAGE "
-                         "power, never per-pulse Q_eng (HelionTwoModeSpec §4.1).",
+                         "power only — per-pulse Q_eng is invariant (ΔQ = 0).",
+                )
+            else:
+                st.metric(
+                    f"{label} ΔQ eng", f"{c.delta_q_eng:+.4f}",
+                    help="Isolated change in per-pulse Q_eng [H-15] from this lever alone "
+                         "at its current setting, measured against the faithful 0D "
+                         "baseline (η_circuit pinned at 0 for L1/L3).",
                 )
 
     _render_lever_sensitivity(faithful_traj, ceiling_traj, baseline)
@@ -1158,9 +1208,9 @@ def _render_comparison_kpi_strip(
     )
     st.markdown("**Q eng Comparison**")
     st.caption(
-        "The three-column anchor (HelionTwoModeSpec §5.1): the honest 0D floor, wherever "
-        "your sliders currently sit, and where Helion's own stated maxima would land. "
-        "The right-hand column is conditional — an **IF**, never a prediction."
+        "Three-column anchor: the honest 0D floor, wherever your sliders currently sit, "
+        "and where Helion's own stated maxima would land. The right-hand column is "
+        "conditional — an **IF**, never a prediction."
     )
     cols = st.columns(3)
     # §5.1 column naming; the Target column is badged IF per §5.5 (every conditional
@@ -1199,11 +1249,9 @@ def _render_brem_diagnostic(faithful_traj, current_traj, ceiling_traj) -> None:
     t_diag = extract_burn_peak_diagnostics(ceiling_traj)
     st.markdown("**Radiation Loss**")
     st.caption(
-        "*Why the contested ratio matters* (HelionTwoModeSpec §4.4): L3 does not help by "
-        "making fusion directly — it works by keeping electrons **cold**, and "
-        "bremsstrahlung scales as √T_e ([H-10]). Holding a higher T_i/T_e drops the "
-        "electron temperature and suppresses this radiation loss while hot ions keep "
-        "fusing. That mechanism is Helion's efficiency argument (S3), shown here live."
+        "*Why the contested ratio matters*: holding a higher T_i/T_e keeps electrons "
+        "**cold**, and bremsstrahlung scales as √T_e. That drops radiation loss while "
+        "hot ions keep fusing — Helion's efficiency argument (S3), shown here live."
     )
     cols = st.columns(3)
     labels = (
@@ -1519,12 +1567,12 @@ def _render_system_power(base_params: SinglePulseParams, profile: ModeProfile) -
 
 
 def render_helion_panel(*, include_sidebar: bool = True) -> None:
-    """Helion panel — a single educational walkthrough of the Lackner dispute.
+    """Helion panel — thin entry to the Phase E Lackner exhibit.
 
-    Collapses the former two-view (Faithful / Exploration) UI into one guided narrative
-    page (HelionTwoModeSpec.md superseded on presentation only — the physics engine, the
-    §6.2 engine-identity seam, and the honest-framing gates are unchanged). Sidebar carries
-    only the three rebuttal levers + circuit recovery; the page auto-computes on load.
+    Presentation only: one question, one Faithful ledger, Faithful vs favorable
+    assumptions, contested levers, gap table, conclusion. Physics engine and
+    honest-framing gates are unchanged. Cadence / recovery-approach / system-power
+    panels are not mounted (left on disk for Phase F).
     """
     inject_dark_theme()
     _init_session_state()
