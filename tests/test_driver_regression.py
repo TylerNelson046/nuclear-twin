@@ -8,8 +8,9 @@
 #   2. A constant flow_frac_func(t)=1.0 gives output within rtol < 1e-6
 #      of the all-None run (same physics, different max_step path).
 #
-# These checks guard against silent regressions in the RHS refactor that
-# introduced flow_frac_func / boron_func as time-varying driver callables.
+# Baseline (Phase D audit rebase): HFP BOC critical at B_BOC = 1200 ppm,
+# force_critical=False, unified excess +16,496.937802 pcm. Not a prompt-excursion
+# regression baseline (former B=1000 ppm case is now prompt-supercritical).
 
 from __future__ import annotations
 
@@ -22,12 +23,13 @@ import pytest
 
 sys.path.insert(0, ".")
 
-from config import B_REF, IDX_N, IDX_TCOOL, IDX_TFUEL, IDX_XE, MDOT_RATED
+from config import B_BOC, IDX_N, IDX_TCOOL, IDX_TFUEL, IDX_XE, MDOT_RATED
 from solvers.short_scale import build_steady_state, run_pwr_short
 
 # ── Baseline fixture ────────────────────────────────────────────────────────
 
 BASELINE_PATH = Path(__file__).parent / "baseline_transient.json"
+_B_BASELINE_PPM: float = float(B_BOC)  # 1200 ppm — HFP BOC critical
 
 
 @pytest.fixture(scope="module")
@@ -42,7 +44,7 @@ def _build_ic() -> tuple[np.ndarray, float]:
     """Reproduce the initial conditions used when the baseline was recorded."""
     return build_steady_state(
         power_fraction=1.0,
-        B_ppm=1000.0,
+        B_ppm=_B_BASELINE_PPM,
         mdot_kg_s=MDOT_RATED,
         force_critical=False,
     )
@@ -65,7 +67,7 @@ def _run(extra_kwargs: dict | None = None) -> object:
         rho_ext_func=lambda t: 0.0,
         rho_bias=rho_bias,
         mdot_kg_s=MDOT_RATED,
-        B_ppm=1000.0,
+        B_ppm=_B_BASELINE_PPM,
         t_eval=_hybrid_t_eval(),
     )
     if extra_kwargs:
@@ -101,6 +103,16 @@ class TestNullDriverReproducesBaseline:
             assert err < rtol_tol, (
                 f"{key}[{i}] at t={t}s: expected={exp:.10e}, got={act:.10e}, rtol={err:.2e}"
             )
+
+    def test_baseline_is_boc_critical_not_prompt(self, sol, baseline):
+        """Fixture must stay on the B_BOC = 1200 ppm critical branch (no prompt excursion)."""
+        assert baseline["inputs"]["B_ppm"] == pytest.approx(_B_BASELINE_PPM)
+        assert baseline["inputs"]["force_critical"] is False
+        n = np.array(baseline["n"])
+        Tf = np.array(baseline["T_fuel_C"])
+        assert float(np.max(n)) < 2.0
+        assert float(np.max(Tf)) < 900.0
+        assert float(np.max(sol.y[IDX_N])) < 2.0
 
     def test_power_fraction_n(self, sol, baseline):
         self._check_quantity(sol, IDX_N, "n", baseline)
@@ -171,7 +183,7 @@ class TestConstantFlowFracFuncIdentity:
 
 class TestConstantBoronFuncIdentity:
     """
-    A constant boron_func(t)=1000.0 driver must agree with B_ppm=1000.0 / boron_func=None
+    A constant boron_func(t)=B_BOC driver must agree with B_ppm=B_BOC / boron_func=None
     to rtol < 1e-6.
     """
 
@@ -180,7 +192,7 @@ class TestConstantBoronFuncIdentity:
     @pytest.fixture(scope="class")
     def both_sols(self):
         sol_none = _run()
-        sol_const = _run({"boron_func": lambda t: 1000.0})
+        sol_const = _run({"boron_func": lambda t: _B_BASELINE_PPM})
         return sol_none, sol_const
 
     def _check_pair(self, both_sols, idx: int, name: str, rtol_tol: float = 1e-6):
@@ -231,7 +243,7 @@ class TestMaxStepBehaviour:
             rho_ext_func=lambda t: 0.0,
             rho_bias=rho_bias,
             mdot_kg_s=MDOT_RATED,
-            B_ppm=1000.0,
+            B_ppm=_B_BASELINE_PPM,
             flow_frac_func=lofa_flow,
         )
         assert sol.success, f"LOFA driver integration failed: {sol.message}"
@@ -239,7 +251,7 @@ class TestMaxStepBehaviour:
 
     def test_dynamic_boron_driver_completes(self):
         """A slow boron dilution driver must complete 300 s."""
-        B0 = 1000.0
+        B0 = _B_BASELINE_PPM
 
         def boron_dilute(t):
             return max(0.0, B0 - 0.05 * max(0.0, t - 10.0))
@@ -251,7 +263,7 @@ class TestMaxStepBehaviour:
             rho_ext_func=lambda t: 0.0,
             rho_bias=rho_bias,
             mdot_kg_s=MDOT_RATED,
-            B_ppm=1000.0,
+            B_ppm=_B_BASELINE_PPM,
             boron_func=boron_dilute,
         )
         assert sol.success, f"Boron dilution driver integration failed: {sol.message}"
