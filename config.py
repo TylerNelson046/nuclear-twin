@@ -405,14 +405,28 @@ RHO_BURNUP_PCM_PER_MWDTU = -0.05   # burnup reactivity coefficient [pcm / MWd/tU
 # Cold zero-power reference temperature for temperature defect calculation (Eq LF.2)
 T_COLD_ZERO_POWER_C = 20.0          # cold shutdown reference temperature [°C]
 
-# Fuel excess reactivity calibration — shared with solvers/short_scale force_critical=False path so
-# share one formula. Eq I.2.4: the BOC excess offsets equilibrium Xe+Sm+boron so the
-# reactor is exactly critical at HFP, B=B_BOC=1200 ppm, rods withdrawn, burnup=0.
-#   excess(BU) = RHO_EXCESS_BOC_PCM - RHO_EXCESS_SWING_PCM * (BU / BU_EOC)
-# Boron worth is now referenced to 0 ppm (always negative), so at BOC the excess must
-# absorb both the Xe+Sm poisons (3200 pcm) AND the boron worth at 1200 ppm (12000 pcm).
-RHO_EXCESS_BOC_PCM: float = (abs(PC.xenon_eq_poison_pcm) + PC.samarium_eq_poison_pcm
-                              + PC.boron_worth_pcm_per_ppm * PC.boron_boc_ppm)  # 15200 pcm
+# Unified fuel excess reactivity calibration (Phase D.2):
+# Self-consistent BOC/HFP reference (100% rated power, 100% flow, B = B_BOC = 1200 ppm,
+# rods withdrawn, equilibrium Xe −2500 pcm + Sm −700 pcm, HFP Doppler + moderator feedbacks).
+# Matches solvers/short_scale._RHO_EXCESS_DK_K * 1e5 (+16,496.94 pcm) to machine precision —
+# eliminating the former competing +15,200 pcm vs +16,496.9 pcm stories.
+_T_COOL_HFP_REF: float = float(T_INLET) + float(P_RATED_TH) / (float(MDOT_RATED) * float(CP_COOLANT))
+_T_FUEL_HFP_REF: float = _T_COOL_HFP_REF + float(P_RATED_TH) * float(R_FC)
+_ALPHA_D_HFP_PCM: float = float(ALPHA_DOPPLER) * 1e5 * float(
+    np.sqrt((float(T_FUEL_REF) + 273.15) / max(_T_FUEL_HFP_REF + 273.15, 400.0))
+)
+_RHO_D_HFP_PCM: float = _ALPHA_D_HFP_PCM * (_T_FUEL_HFP_REF - float(T_FUEL_REF))
+_ALPHA_MOD_HFP_PCM: float = float(
+    np.clip(float(ALPHA_MOD) * 1e5 - 0.02 * (_T_COOL_HFP_REF - float(T_MOD_REF)), -50.0, 5.0)
+)
+_RHO_MOD_HFP_PCM: float = _ALPHA_MOD_HFP_PCM * (_T_COOL_HFP_REF - float(T_MOD_REF))
+RHO_EXCESS_BOC_PCM: float = (
+    abs(PC.xenon_eq_poison_pcm)
+    + PC.samarium_eq_poison_pcm
+    + PC.boron_worth_pcm_per_ppm * PC.boron_boc_ppm
+    - _RHO_D_HFP_PCM
+    - _RHO_MOD_HFP_PCM
+)  # ≈ +16496.94 pcm (= solvers/short_scale._RHO_EXCESS_DK_K * 1e5)
 RHO_EXCESS_SWING_PCM: float = PC.boron_worth_pcm_per_ppm * PC.boron_boc_ppm          # 12000 pcm
 
 # Concrete biological shield aging (Eq I.4.4)
@@ -447,7 +461,7 @@ DECAY_HEAT_T_MIN_S: float = 1.0
 # Scenario disk-cache physics version (repair-a / A2). Bump deliberately when
 # decay formula, scenario drivers, or short-scale ODE inputs change in a way
 # that must invalidate cache/scenario_data without relying on constant diffs alone.
-SCENARIO_PHYSICS_VERSION: str = "repair-a.6.5"
+SCENARIO_PHYSICS_VERSION: str = "repair-d.1"
 # Project formula-id only — not a standards provenance claim (repair-a / A.6).
 DECAY_HEAT_FORMULA_VERSION: str = "finite-irradiation-3term-r2.1"
 
@@ -1531,15 +1545,12 @@ PWR_DEFAULT_ETA_THERMAL: float = 0.33
 PWR_DEFAULT_POWER_PCT: int = 100          # rated thermal power [% of P_RATED_TH]
 PWR_DEFAULT_ROD_INSERTION_PCT: int = 0    # rods withdrawn at power (normal PWR operation)
 # Soluble boron that holds the core critical at 100 % power with the rods out.
-# Root of Eq I.1.1c total reactivity = 0, evaluated at the rated-power thermal
-# state (T_fuel/T_mod feedback), BOC burnup, equilibrium Xe/Sm, 100 % flow:
-#   B_crit = 1066.2 ppm  ->  rho(100 % power) = 0
-# Rounded UP to the next whole ppm so the default is never supercritical:
-#   1067 ppm -> rho = -8 pcm, k_eff = 0.99992, critical power 99.8 % of rated.
-# (The previous 1200 ppm default was the BOC letdown value B_BOC, which holds the
-# core critical only at 68 % power — the plant could not reach its own rating.)
+# Under the unified ODE BOC/HFP excess calibration (+16,496.94 pcm, Phase D.2),
+# B_BOC = 1200 ppm is the exact critical boron at HFP with rods withdrawn:
+#   1200 ppm -> rho = 0.00 pcm, k_eff = 1.00000, critical power 100.0 % of rated.
+# Matches SPEC.md B_BOC = 1200 ppm and all five HFP scenario presets.
 # Eqs I.1.1c, I.1.7.  Pinned by tests/test_default_operating_points.py.
-PWR_DEFAULT_BORON_PPM: int = 1067
+PWR_DEFAULT_BORON_PPM: int = int(round(B_BOC))  # 1200 ppm
 PWR_DEFAULT_COOLANT_FLOW_PCT: int = 100   # rated primary flow — max DNBR margin
 PWR_DEFAULT_PLANT_YEAR: float = 0.0       # beginning of life — no aging penalty yet
 PWR_DEFAULT_LOAD_FOLLOWING: bool = False  # flat baseload = maximum energy delivered

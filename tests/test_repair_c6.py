@@ -292,6 +292,18 @@ def test_c6_apptest_boron_zero_rods_100_and_true_prompt() -> None:
     """
     beta_pcm = float(cfg.BETA_TOTAL) * 1e5
 
+    # Case A0: Explicit delayed-supercritical (+200 < rho < beta_eff):
+    # B=1150, Rods=0% gives rho ≈ +484.6 pcm (< 650.2 pcm) — MUST NOT say Prompt or suppress ODE!
+    at_del = _open_pwr()
+    at_del.slider(key="pwr_boron_ppm").set_value(1150).run()
+    assert not at_del.exception
+    txt_del = _page_text(at_del)
+    assert "Traceback" not in txt_del
+    snap_del = ode_steady_snapshot(1.0, B_ppm=1150.0, rod_fraction=0.0, force_critical=False)
+    assert 200.0 < snap_del.rho_net_pcm < beta_pcm
+    assert "Prompt-supercritical" not in txt_del
+    assert "300 s slider ODE suppressed" not in txt_del
+
     # Case A: B=0, Rods=100%
     at_100 = _open_pwr()
     at_100.slider(key="pwr_boron_ppm").set_value(0).run()

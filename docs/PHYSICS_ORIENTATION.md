@@ -38,27 +38,24 @@ Fuel **centerline** is not an ODE state (pellet-average is the twin node, Eq I.1
 
 ---
 
-## 3. One criticality mechanism
+## 3. One criticality mechanism (unified in Phase D.2)
 
-Import-time calibration in `solvers/short_scale.py`:
-
-```
-_RHO_EXCESS_DK_K = −ρ_static(HFP, B=B_REF, rods out)
-```
-
-so that `force_critical=True` starts the ODE at ρ_net = 0 (scenario IC).
-
-Physical / slider snapshots use `force_critical=False`:
+Single import-time calibration in `solvers/short_scale.py` (matched identically by `config.RHO_EXCESS_BOC_PCM`):
 
 ```
-rho_bias = RHO_EXCESS_BOC_PCM/1e5 − _RHO_EXCESS_DK_K
-ρ_net   = ρ_static + _RHO_EXCESS_DK_K + rho_bias
-        = ρ_static + RHO_EXCESS_BOC_PCM/1e5
+_RHO_EXCESS_DK_K = −ρ_static(HFP, B=B_REF=1200 ppm, rods out)  ≈ +16,496.94 pcm
 ```
 
-There is **no** UI hand back-calculation of Xe/Sm densities and **no** "must not use rho_bias" workaround. The ledger `bias` key is `rho_bias + _RHO_EXCESS_DK_K` — the same term the ODE RHS adds.
+Both physical/slider snapshots (`force_critical=False`) and BOC/HFP scenarios (`force_critical=True` at `B = B_BOC = 1200 ppm`, rods withdrawn) share this single calibration with `rho_bias = 0.0`:
 
-At HFP with B = `PWR_DEFAULT_BORON_PPM` (~1067 ppm), |ρ_net| < 50 pcm. At B_REF = 1200 ppm HFP, physical net ρ is ~−1300 pcm (Doppler + MTC vs the BOC excess definition) — critical power is then ~47 % rated.
+```
+ρ_net = ρ_static + _RHO_EXCESS_DK_K + rho_bias
+      = ρ_static + _RHO_EXCESS_DK_K   (when rho_bias = 0)
+```
+
+There is **no** UI hand back-calculation of Xe/Sm densities, **no** competing `+15,200` vs `+16,496.9 pcm` excess stories, and **no** "must not use rho_bias" workaround. The ledger `bias` key is `rho_bias + _RHO_EXCESS_DK_K` — the same term the ODE RHS adds.
+
+At HFP with B = `PWR_DEFAULT_BORON_PPM = B_BOC = 1200 ppm`, `ρ_net = 0.00 pcm` (`k_eff = 1.00000`, critical power = 100.0% rated).
 
 ---
 
