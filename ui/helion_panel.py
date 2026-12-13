@@ -567,6 +567,15 @@ def _render_two_axis_gain_readout(readout: TwoAxisGainReadout) -> None:
     st.markdown("</div>", unsafe_allow_html=True)
 
 
+def _frac_to_pct_tenths(frac: float) -> float:
+    """Convert 0–1 fraction to percent with 0.1 precision (0.975 → 97.5, not 98).
+
+    ``int(round(0.975 * 100))`` banker's-rounds to 98 — forbidden for the
+    ETA_CIRCUIT_SLIDER_MAX display bound.
+    """
+    return round(float(frac) * 1000.0) / 10.0
+
+
 def _render_eta_circuit_slider() -> float:
     """Circuit round-trip recovery slider [H-15], labelled in % (cross-family convention).
 
@@ -581,29 +590,36 @@ def _render_eta_circuit_slider() -> float:
         raw_f = float(cfg.ETA_CIRCUIT_DEFAULT)
     # Migrate legacy 0–1 fraction storage to percent widget storage.
     if raw_f <= 1.0:
-        st.session_state[key] = int(round(raw_f * 100.0))
-    lo_pct = int(round(float(cfg.ETA_CIRCUIT_FLOOR) * 100.0))
-    hi_pct = int(round(float(cfg.ETA_CIRCUIT_SLIDER_MAX) * 100.0))
-    demo_pct = int(round(float(cfg.ETA_CIRCUIT_MAX) * 100.0))
+        st.session_state[key] = _frac_to_pct_tenths(raw_f)
+    elif abs(raw_f - round(raw_f)) < 1e-12:
+        # Legacy integer percent (e.g. 90) — keep as float tenths.
+        st.session_state[key] = float(int(round(raw_f)))
+    lo_pct = _frac_to_pct_tenths(cfg.ETA_CIRCUIT_FLOOR)
+    hi_pct = _frac_to_pct_tenths(cfg.ETA_CIRCUIT_SLIDER_MAX)  # 97.5 exactly
+    demo_pct = _frac_to_pct_tenths(cfg.ETA_CIRCUIT_MAX)  # 95.0
+    if abs(hi_pct - 97.5) > 1e-9:
+        raise RuntimeError(f"η_circuit slider max must be 97.5%, got {hi_pct}")
     st.slider(
         "η_circuit — Magnetic circuit recovery [%]",
-        min_value=lo_pct,
-        max_value=hi_pct,
-        step=1,
+        min_value=float(lo_pct),
+        max_value=float(hi_pct),
+        step=0.5,
         key=key,
-        format="%d%%",
+        format="%.1f%%",
         help=(
             "Magnetic circuit recovery (η_circuit) — round-trip magnetic energy "
-            f"returned to the capacitors [H-15]. Demonstrated ceiling {demo_pct}% "
-            f"(S10); slider may go to {hi_pct}% and that band is beyond demonstrated. "
+            f"returned to the capacitors [H-15]. Demonstrated ceiling {demo_pct:g}% "
+            f"(S10); slider may go to {hi_pct:g}% (beyond demonstrated / hypothetical). "
             "Exploration-only — never moves the Faithful baseline (Decision 8)."
         ),
     )
     frac = float(st.session_state[key]) / 100.0
-    if frac > float(cfg.ETA_CIRCUIT_MAX):
+    if frac > float(cfg.ETA_CIRCUIT_MAX) + 1e-12:
         st.caption(
-            f"Beyond demonstrated ceiling ({demo_pct}%, S10) — hypothetical range only."
+            f"Beyond demonstrated ceiling ({demo_pct:g}%, S10) — hypothetical range only."
         )
+    else:
+        st.caption(f"Demonstrated band ≤ {demo_pct:g}% (S10).")
     return frac
 
 

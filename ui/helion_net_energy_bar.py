@@ -40,6 +40,8 @@ class NetEnergyBarData:
 def build_net_energy_bar_data(
     budget: CycleEnergyBudget,
     gain: DualGain | None = None,
+    *,
+    always_show_fusion: bool = False,
 ) -> NetEnergyBarData:
     """Derive chart fractions from the [H-15] cycle budget (and optional DualGain)."""
     E_cap = float(budget.E_cap)
@@ -99,7 +101,14 @@ def build_net_energy_bar_data(
     ]
 
     def _keep(items: list[EnergyBreakdownItem]) -> tuple[EnergyBreakdownItem, ...]:
-        return tuple(item for item in items if item.pct >= _MIN_BREAKDOWN_PCT)
+        out: list[EnergyBreakdownItem] = []
+        for item in items:
+            if item.pct >= _MIN_BREAKDOWN_PCT:
+                out.append(item)
+            elif always_show_fusion and item.label == "Fusion Recovery":
+                # Phase E audit: fusion is material to the story even when ≪ 0.05%.
+                out.append(item)
+        return tuple(out)
 
     return NetEnergyBarData(
         q_eng=q_eng,
@@ -185,9 +194,12 @@ def render_net_energy_bar(
     *,
     key_prefix: str = "helion",
     suppress_headline: bool = False,
+    always_show_fusion: bool = False,
 ) -> None:
     """Render the net-energy distance bar and optional energy-ledger breakdown."""
-    data = build_net_energy_bar_data(budget, gain)
+    data = build_net_energy_bar_data(
+        budget, gain, always_show_fusion=always_show_fusion,
+    )
     if not math.isfinite(data.q_eng):
         st.warning("Net energy bar unavailable — invalid Q_eng or E_cap.")
         return
@@ -207,9 +219,18 @@ def render_net_energy_bar(
 
     render_plotly_chart(_build_main_bar_figure(data), use_container_width=True, key=f"{key_prefix}_net_energy_main")
 
+    # Numeric reconciliation: sources + sinks ≈ 100% of E_cap; recovered ≈ Q_eng·100.
+    src_sum = sum(s.pct for s in data.sources)
+    snk_sum = sum(s.pct for s in data.sinks)
+    st.caption(
+        f"Ledger reconciliation: sources {src_sum:.4f}% + sinks {snk_sum:.4f}% = "
+        f"{src_sum + snk_sum:.4f}% of E_cap; recovered bar {data.pct_recovered:.4f}% "
+        f"(Q_eng·100)."
+    )
+
     show_breakdown = st.checkbox(
         "Show energy sources & sinks",
-        value=False,
+        value=bool(always_show_fusion),
         key=f"{key_prefix}_net_energy_breakdown",
     )
     if show_breakdown and (data.sources or data.sinks):

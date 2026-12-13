@@ -519,13 +519,14 @@ def route_active_reactor(active_reactor: str) -> None:
     switching = prev is not None and prev != active_reactor
     st.session_state["_routed_reactor"] = active_reactor
 
-    # Phase E Helion: persist contested levers on leave; restore on entry so
-    # Helion → other family → Helion does not reset T_i/T_e (Decision 8).
+    # Phase E Helion state ownership: restore ONLY when entering Helion from
+    # another family; persist ONLY when leaving. Never restore on same-family
+    # reruns — that overwrites live widget values (e.g. η_circuit 90% → 0%).
     if switching and prev == REACTOR_HELION and active_reactor != REACTOR_HELION:
         from ui.helion_sections import persist_helion_levers
 
         persist_helion_levers()
-    if active_reactor == REACTOR_HELION:
+    if switching and active_reactor == REACTOR_HELION:
         from ui.helion_sections import restore_helion_levers
 
         restore_helion_levers()
