@@ -30,7 +30,7 @@ from config import (
 
 def decay_heat_power(t_since_trip_s: float, P0_W: float) -> float:
     """
-    ANS-5.1-2014 fission-product decay heat [W]. APPROXIMATION — not in SPEC.md.
+    Project 3-term finite-irradiation fission-product decay heat [W]. APPROXIMATION — not in SPEC.md.
 
     R2.1: thin compatibility wrapper around the canonical finite-irradiation
     correlation in ``physics.thermal_hydraulics.decay_heat_power_W`` /

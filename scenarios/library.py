@@ -118,11 +118,12 @@ def _boron_drain(
 
 def _make_decay_heat_func(t_trip_s: float, P0_W: float) -> Callable[[float], float]:
     """
-    Return a callable t→P_decay [W] using the canonical ANS-5.1-2014 correlation.
+    Return a callable t→P_decay [W] using the project 3-term finite-irradiation correlation.
 
     Before the trip the function returns 0; after the trip it delegates to
     ``models.pwr.thermal.decay_heat_power`` → finite-irradiation
-    ``physics.thermal_hydraulics.decay_heat_fraction`` (R2.1 single model).
+    ``physics.thermal_hydraulics.decay_heat_fraction`` (R2.1 single model; t_op = 1 yr;
+    floored at ~8.36% for 0 < t − t_trip ≤ 1 s).
 
     Args:
         t_trip_s: simulation time at which the reactor trip occurs [s]
@@ -202,7 +203,7 @@ def _build_scram_rho_ext() -> Callable[[float], float]:
 
 
 def _build_scram_decay_heat() -> Callable[[float], float]:
-    """ANS-5.1 decay-heat driver for SCRAM. Trip fires at SCRAM_TRIP_TIME_S. [W]"""
+    """Project 3-term finite-irradiation decay-heat driver for SCRAM. Trip fires at SCRAM_TRIP_TIME_S. [W]"""
     return _make_decay_heat_func(SCRAM_TRIP_TIME_S, float(P_RATED_TH))
 
 
@@ -370,7 +371,7 @@ def _build_sbo_flow_frac() -> Callable[[float], float]:
 
 
 def _build_sbo_decay_heat() -> Callable[[float], float]:
-    """ANS-5.1 decay-heat driver for SBO. Trip fires at SBO_EVENT_TIME_S. [W]"""
+    """Project 3-term finite-irradiation decay-heat driver for SBO. Trip fires at SBO_EVENT_TIME_S. [W]"""
     return _make_decay_heat_func(SBO_EVENT_TIME_S, float(P_RATED_TH))
 
 
@@ -426,7 +427,7 @@ SBO = Scenario(
     duration_s=SBO_DURATION_S,
     expected=(
         "SCRAM + LOFA: fission power collapses within ~5 s. "
-        "Decay heat (~7 % → ~1.5 % over 1 hr) drives primary heatup. "
+        "Decay heat (~4.7% at 10 s → ~1.14% at 1 hr; t_op = 1 yr; floored at ~8.36% for t ≤ 1 s) drives primary heatup. "
         + _SBO_HEATUP_NOTE
         + " T_cool margin to T_sat lost early; thermal model degrades above saturation."
     ),

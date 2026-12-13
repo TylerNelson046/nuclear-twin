@@ -37,7 +37,7 @@ build order (§9): do not write Step N+1 until Step N's gate test passes.
 | S6 | Wesson, *Tokamaks* (4th ed.), §1.5, §4.25 | Bremsstrahlung [T-10]; thermal energy, plasma volume/geometry [T-1] |
 | S7 | Creely et al., *Overview of the SPARC tokamak*, J. Plasma Phys. 86 (2020) 865860502; SPARC Primary Reference Discharge (cfsPOPCON) | SPARC reference anchors; POPCON methodology |
 | S8 | Freidberg, *Plasma Physics and Fusion Energy* (2007), Ch. 14; ITER neutronics / DEMO blanket studies | First-wall neutron loading, dpa, tritium breeding ratio, magnet dose [T-17]–[T-20] |
-| S9 | Stix, *Plasma Phys.* 14 (1972) 367; ANS-5.1 decay-heat standard (project `project_decay_heat_unified`) | Alpha slowing-down heating split note; post-shutdown decay heat |
+| S9 | Stix, *Plasma Phys.* 14 (1972) 367; project 3-term finite-irradiation decay-heat correlation | Alpha slowing-down heating split note; post-shutdown decay heat |
 
 All values below are transcribed/derived from S1–S9. The model is "physically faithful within the
 0D volume-averaged framework." Where a published value is under-specified for a 0D point model, we
@@ -363,7 +363,7 @@ life / insulation limit when D_mag ≥ D_MAG_LIMIT      (HTS/insulator ≈ 10¹�
 ```
 Neutron damage to the first wall (dpa [T-18]), tritium self-sufficiency [T-19], and magnet dose [T-20]
 — **not fuel burnup** — set the tokamak reactor lifetime. This is the fusion analog of PWR RPV
-embrittlement [I.4.1]; reuse the ANS-5.1 decay-heat correlation (project `project_decay_heat_unified`)
+embrittlement [I.4.1]; reuse the project 3-term finite-irradiation decay-heat correlation
 for the post-shutdown / disruption thermal transient.
 
 ---

@@ -30,7 +30,7 @@ project back-fits.
 | Symbol | Value | Kind | Target / role | Source | To replace |
 |--------|-------|------|---------------|--------|------------|
 | `RHO_XE_EQ_TARGET` | −2500 pcm | CALIBRATED | Eq I.2.2 equilibrium Xe worth at rated flux | SPEC Phase-1 target | Compute `K = σ_a,Xe/(ν Σ_f)` and let Eq I.2.2 set worth |
-| `RHO_SM_EQ_TARGET` | −700 pcm | CALIBRATED | Eq I.2.3 equilibrium Sm worth (R2.2) | IAEA band ~600–700 pcm; vault pins −700 | Same microscopic worth for Sm |
+| `RHO_SM_EQ_TARGET` | −700 pcm | CALIBRATED | Eq I.2.3 equilibrium Sm worth (R2.2) | Project calibration target (−700 pcm eq; live shutdown asymptote −937.19 pcm) | Same microscopic worth for Sm |
 | **`K_XE`** | **1.307292×10⁻¹⁷** dk/k per atom/cm³ | CALIBRATED | Scales `ρ_Xe = −K_XE·Xe` to hit −2500 pcm | `config.py` CALIBRATION NOTE (SPEC ~3×10⁻²⁴ rejected as scale-inconsistent) | Microscopic `σ_a/(ν Σ_f)` on the same `Σ_f`, `φ` as Bateman |
 | **`K_SM`** | **2.539823×10⁻¹⁹** dk/k per atom/cm³ | CALIBRATED | Scales `ρ_Sm = −K_SM·Sm` to hit −700 pcm | same CALIBRATION NOTE | Microscopic `σ_a/(ν Σ_f)` for Sm |
 | `BU_EOC_CALIBRATED` | 22950 MWd/tU | CALIBRATED | Per-cycle burnup for boron letdown / EOC detect (`P·t/M_U`) | `config.py` CALIBRATION NOTE; `BU_EOC=45000` remains discharge limit | Multi-batch depletion reactivity curve |

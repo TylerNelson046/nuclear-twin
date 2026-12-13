@@ -168,7 +168,7 @@ def test_keff_unity_at_hfp():
 
 def test_decay_heat_at_one_hour():
     """
-    ANS-5.1-2014 decay heat at t = 3600 s post-SCRAM must be ~1.0–2.0 % rated.
+    Project 3-term finite-irradiation decay heat at t = 3600 s post-SCRAM must be ~1.0–2.0 % rated.
 
     Physical basis: canonical finite-irradiation form (R2.1)
     P_decay/P0 = Σ A_j · [t^(−α_j) − (t+t_op)^(−α_j)] ≈ 1.14 % at 1 h (t_op = 1 yr).
@@ -182,7 +182,7 @@ def test_decay_heat_at_one_hour():
     _log("DecayHeat", "Decay heat at t=1 hr", f"{pct:.2f} %",
          "1.0–2.0 % (finite-irradiation ~1.14 %)", passed)
     assert passed, (
-        f"Decay heat at 1 hr = {pct:.2f} %; expected 1.0–2.0 % (ANS-5.1-2014)"
+        f"Decay heat at 1 hr = {pct:.2f} %; expected 1.0–2.0 % (project 3-term decay heat)"
     )
 
 

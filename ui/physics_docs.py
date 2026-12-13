@@ -206,7 +206,7 @@ VALIDITY_ROWS: list[ValidityRow] = [
     {"equation": "I.1.7 Boron worth",      "grounding": "Linearization of 1/v absorber reactivity",                  "caveat": f"Linearized; valid B < {PC.boron_max_ppm:.0f} ppm, nonlinear above",    "reactor": "PWR", "confidence": "M"},
     # ── PWR: safety / thermal-hydraulics ───────────────────────────────────
     {"equation": "DNBR (W-3 correlation)", "grounding": "Tong W-3 empirical CHF correlation; NRC-accepted",          "caveat": "Conservative at low quality; English unit conversion applied",          "reactor": "PWR", "confidence": "M"},
-    {"equation": "Decay heat (ANS-5.1)",   "grounding": "ANS-5.1-2014 three-term decay heat fit; industry standard", "caveat": "+20% uncertainty band applied; valid t > 10 s post-trip",              "reactor": "PWR", "confidence": "H"},
+    {"equation": "Decay heat (3-term)",    "grounding": "Project 3-term finite-irradiation power-law fit (t_op = 1 yr, nominal curve)", "caveat": "Intended for t ≥ 10 s (~4.7% at 10 s, ~1.14% at 1 h); floored at t_min = 1 s (~8.36%); no +20% margin applied", "reactor": "PWR", "confidence": "M"},
     {"equation": "Point kin. transient",   "grounding": "Same as I.1.1 — 6-group Keepin parameters",                 "caveat": "Valid for small perturbations (Δρ < 0.5 β); not large excursions",      "reactor": "PWR", "confidence": "M"},
     {"equation": "Reactivity superpos.",   "grounding": "Linear feedback superposition (Eq I.1.1c)",                  "caveat": "Valid for small individual feedbacks; cross-coupling terms neglected",  "reactor": "PWR", "confidence": "H"},
     # ── PWR: long-scale cycle / efficiency ─────────────────────────────────

@@ -4,7 +4,7 @@
 #   1. DNBR via simplified Tong W-3 correlation (NRC-accepted form)
 #   2. Fuel centerline temperature with temperature-dependent UO2 conductivity
 #   3. Coolant outlet temperature and core ΔT
-#   4. Post-SCRAM decay heat per ANS-5.1-2014
+#   4. Post-SCRAM decay heat via project 3-term finite-irradiation correlation
 #   5. Subchannel void fraction
 #
 # All public functions return a ThermalResult(value, status) named pair.
@@ -12,7 +12,7 @@
 # TRIP ≤ 1.0 (physical DNB).
 #
 # ⚠ SAFETY-CRITICAL — decay_heat_* functions model post-SCRAM heat source.
-#   Do not alter the ANS-5.1 formula coefficients without engineering review.
+#   Do not alter the decay-heat formula coefficients without engineering review.
 
 from __future__ import annotations
 
@@ -28,6 +28,8 @@ from config import (
     CP_COOLANT,
     DECAY_HEAT_A,
     DECAY_HEAT_ALPHA,
+    DECAY_HEAT_T_MIN_S,
+    DECAY_HEAT_T_OP_DEFAULT_S,
     DNBR_LIMIT,
     F_Q_HOT_CHANNEL,
     FUEL_CENTERLINE_TEMP_LIMIT_C,
@@ -64,8 +66,8 @@ _VOID_WARNING: float = 0.02    # incipient boiling onset
 _VOID_LIMIT: float = 0.10      # significant void formation
 _VOID_TRIP: float = 0.25       # bulk boiling
 
-# ANS-5.1-2014 decay heat: default reactor operating time before shutdown.
-_T_OP_DEFAULT_S: float = 3.15e7  # ~1 year operating time [s]
+# Default reactor operating time before shutdown (sourced from config.py).
+_T_OP_DEFAULT_S: float = float(DECAY_HEAT_T_OP_DEFAULT_S)  # ~1 year operating time [s]
 
 
 class SafetyStatus(Enum):
@@ -461,7 +463,7 @@ def core_delta_T(
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 4. Decay heat — ANS-5.1-2014
+# 4. Decay heat — Project 3-term finite-irradiation correlation
 # ──────────────────────────────────────────────────────────────────────────────
 # ⚠ SAFETY-CRITICAL — This is the primary heat source post-SCRAM.
 # Removal of decay heat is the design basis for ECCS and RHR systems.
@@ -471,29 +473,32 @@ def decay_heat_fraction(
     t_op_s: float = _T_OP_DEFAULT_S,
 ) -> float:
     """
-    Fractional decay heat power after reactor shutdown. ANS-5.1-2014 3-term form.
+    Fractional decay heat power after reactor shutdown (project 3-term correlation).
 
     Canonical project decay-heat correlation (single source of truth — R2.1):
         P_decay(t)/P0 = Σ_j A_j · [t^(−α_j) − (t + t_op)^(−α_j)]
 
     where (A_j, α_j) are the config DECAY_HEAT_A / DECAY_HEAT_ALPHA coefficients.
-    The three power-law terms span the fast (α=0.2), intermediate (α=0.4), and slow
-    (α=0.6) fission-product decay groups; the −(t+t_op)^(−α_j) terms apply the
-    finite-irradiation correction (a reactor operated for t_op accumulates less
-    long-lived fission-product inventory than one operated indefinitely).
+    The three power-law terms span the slow (α=0.2), intermediate (α=0.4),
+    and fast (α=0.6) fission-product decay groups (larger α decays faster as t increases);
+    the −(t+t_op)^(−α_j) terms apply the finite-irradiation correction (a reactor
+    operated for t_op accumulates less long-lived fission-product inventory than
+    one operated indefinitely). No +20% uncertainty multiplier is applied.
 
-    This matches ANS-5.1 reference values within engineering tolerance for t ≥ 10 s
-    (≈4.7 % at 10 s, ≈1.14 % at 1 h, ≈0.49 % at 1 day for t_op = 1 yr). Below ~10 s the
-    power-law fit is outside its validated range and over-predicts (see series note).
+    Nominal project curve (t_op = 1 yr = 3.15e7 s): ≈4.70 % at 10 s, ≈1.14 % at 1 h,
+    ≈0.49 % at 1 day. For 0 < t ≤ DECAY_HEAT_T_MIN_S (1.0 s), time is floored at
+    1.0 s to avoid the power-law singularity, giving a constant ~8.36 % step; in
+    SCRAM/SBO scenarios this overlaps the ~2.2 s rod-drop fission tail as a known
+    lumped-model simplification. Correlation is intended for t ≥ 10 s.
 
     Args:
         t_s:    time after shutdown [s], t > 0
-        t_op_s: reactor operating time before shutdown [s] (default: ~1 year = 3.15e7 s)
+        t_op_s: reactor operating time before shutdown [s] (default: DECAY_HEAT_T_OP_DEFAULT_S ≈ 1 yr)
 
     Returns:
         P_decay/P0: fractional decay power [dimensionless, 0–1]
     """
-    t = max(t_s, 1.0)  # avoid singularity; ANS-5.1 is undefined at t=0
+    t = max(float(t_s), float(DECAY_HEAT_T_MIN_S))  # floor avoids t→0 power-law singularity
     frac = 0.0
     for A_j, alpha_j in zip(DECAY_HEAT_A, DECAY_HEAT_ALPHA):
         frac += A_j * (t ** (-alpha_j) - (t + t_op_s) ** (-alpha_j))
@@ -509,12 +514,12 @@ def decay_heat_power_W(
     Absolute decay-heat power [W] after trip. Thin wrapper on decay_heat_fraction.
 
     Canonical watts API for scenarios, MSR drain safety, and display. Same
-    finite-irradiation ANS-5.1-2014 correlation as decay_heat_fraction (R2.1).
+    finite-irradiation 3-term project correlation as decay_heat_fraction (R2.1).
 
     Args:
         t_since_trip_s: time elapsed since reactor trip [s]; must be ≥ 0
         P0_W:           pre-trip fission power [W]
-        t_op_s:         prior operating time [s] (default ~1 year)
+        t_op_s:         prior operating time [s] (default DECAY_HEAT_T_OP_DEFAULT_S ≈ 1 yr)
 
     Returns:
         P_decay_W: fission-product decay-heat power [W]
@@ -528,9 +533,9 @@ def decay_heat_series(
     t_op_s: float = _T_OP_DEFAULT_S,
 ) -> tuple[np.ndarray, np.ndarray]:
     """
-    ⚠ SAFETY-CRITICAL — Time series of fractional decay heat from 0 to 86400 s post-SCRAM.
+    ⚠ SAFETY-CRITICAL — Time series of fractional decay heat from 1 to 86400 s post-SCRAM.
 
-    Uses ANS-5.1-2014 simplified form (see decay_heat_fraction).
+    Uses the project 3-term finite-irradiation correlation (see decay_heat_fraction).
     Intended for display in the safety panel following a simulated reactor trip.
 
     Args:

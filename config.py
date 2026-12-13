@@ -440,23 +440,24 @@ DELTA_F_PLUG_DEFAULT = 0.0  # default SG tube plugging fraction per outage [dime
 # ======================================================================
 # SCRAM and accident sequence constants — physics/transient.py
 # APPROXIMATION: none of these are defined in SPEC.md.
-# Sources: WCAP-16009 (rod insertion), ANS-5.1-2014 (decay heat), NRC SRP 15.4 (RIA).
+# Sources: WCAP-16009 (rod insertion), project 3-term decay-heat correlation, NRC SRP 15.4 (RIA).
 # ======================================================================
 
 # Control rod insertion time during SCRAM [s]
 # APPROXIMATION: typical 4-loop PWR gravity-driven rod drop; SPEC does not specify.
 SCRAM_ROD_INSERTION_TIME_S: float = 2.2
 
-# ANS-5.1-2014 simplified 3-term decay heat correlation valid for t > 10 s post-trip.
-# P_decay / P0 = sum_j( DECAY_HEAT_A[j] * t^(-DECAY_HEAT_ALPHA[j]) )
-# APPROXIMATION: not in SPEC.md; sourced from ANS-5.1-2014.
+# Project 3-term finite-irradiation decay-heat correlation (project power-law fit):
+#   P_decay(t) / P0 = sum_j( DECAY_HEAT_A[j] * [t^(-alpha_j) - (t + t_op)^(-alpha_j)] )
+# Terms span slow (alpha=0.2), intermediate (alpha=0.4), and fast (alpha=0.6) decay groups.
+# APPROXIMATION: not in SPEC.md; nominal curve only (no +20% uncertainty multiplier applied).
 DECAY_HEAT_A = np.array([0.0662, 0.0177, 0.0018])   # amplitude coefficients [dimensionless]
 DECAY_HEAT_ALPHA = np.array([0.2, 0.4, 0.6])          # time-power exponents [dimensionless]
-DECAY_HEAT_UNCERTAINTY_FACTOR: float = 0.20            # conservative +20% upper-bound band
 DECAY_HEAT_T_MIN_S: float = 1.0
-# Minimum time-since-trip [s] for the ANS-5.1 t^(-alpha) correlation.
-# The power-law diverges at t→0; flooring at 1 s caps the initial fraction at ~8.6%.
-# The correlation is formally valid for t ≥ 10 s; 1 s is conservative but continuous.
+# Minimum time-since-trip [s] for the power-law decay-heat correlation.
+# Flooring t = max(t_s, DECAY_HEAT_T_MIN_S) avoids the t->0 singularity and produces a
+# constant ~8.36% step for 0 < t <= 1 s (t_op = 1 yr); the correlation is intended for t >= 10 s.
+DECAY_HEAT_T_OP_DEFAULT_S: float = 3.15e7             # default pre-trip irradiation history (~1 yr) [s]
 
 # Scenario disk-cache physics version (repair-a / A2). Bump deliberately when
 # decay formula, scenario drivers, or short-scale ODE inputs change in a way

@@ -370,9 +370,9 @@ Brayton). Show a UI caption stating this is a user assumption, not an MSRE-measu
 ```
 [M-16a] freeze-plug melts when T_plug ≥ T_melt (loss of active cooling/power)
 [M-16b] fuel drains by gravity in t_drain to the drain tank (subcritical geometry, passively cooled)
-[M-16c] decay heat: P_decay(t) = P₀ · ANS-5.1 3-term correlation (reuse project decay-heat model)
+[M-16c] decay heat: P_decay(t) = P₀ · project 3-term finite-irradiation correlation (reuse project decay-heat model)
 ```
-Reuse the existing unified ANS-5.1 decay-heat correlation (project memory `project_decay_heat_unified`).
+Reuse the existing unified project 3-term finite-irradiation decay-heat correlation.
 Drain time and post-drain decay-heat curve are safety KPIs. No spatial CFD — a lumped drain time + tank
 heat balance only.
 
@@ -557,7 +557,7 @@ MSR-specific and must not be collapsed into a single "capacity factor" number �
 | **M8** | Burnup + online makeup | `burnup.py` [M-11]; `solvers/msr_long.py` | **A7:** k≈1 held over a cycle, CF>0.9, no reactivity cliff |
 | **M9** | Long-scale aging | `salt_chemistry.py` [M-12], `materials.py` [M-13],[M-14] | **A8:** graphite replacement event fires; redox & vessel KPIs monotone/bounded |
 | **M9b** | Thorium fuel cycle (opt-in) | `fuel_cycle.py` [M-18]–[M-21] (+ U-233 groups in `config.py`) | **A9/A10/A11:** breeding ratio in band; Pa-233 27-d reserve; U-233 kinetics/β_eff loss recomputed |
-| **M10** | BOP & safety | `efficiency.py` [M-15], `safety.py` [M-16], `capacity.py` [M-17] | Drain-tank decay-heat curve reuses ANS-5.1; η/CF KPIs sane |
+| **M10** | BOP & safety | `efficiency.py` [M-15], `safety.py` [M-16], `capacity.py` [M-17] | Drain-tank decay-heat curve reuses project 3-term correlation; η/CF KPIs sane |
 | **M11** | Load following | `load_follow.py` [M-22]; `solvers/msr_long.py` (n, AF/CF split, corrosion) | **A12–A17:** MSRE operating point reproduced from criticality; self-regulating drift small; rod trim < 150 pcm; strip-vs-no-strip xenon contrast; freeze margin held; graphite life extends at reduced n |
 
 UI (Phase 3) begins only after M10's gate passes. ENRICHED_U is the default cycle; the THORIUM path
