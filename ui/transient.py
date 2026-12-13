@@ -161,6 +161,8 @@ def dnbr_card_for_state(
     description: str | None = None,
     is_scenario_end_state: bool = False,
     scenario_key: str | None = None,
+    prompt_or_capped: bool = False,
+    prompt_reason: str | None = None,
 ) -> KPICard:
     """
     Production DNBR card path — steady-state project envelope gate, then W-3.
@@ -168,7 +170,13 @@ def dnbr_card_for_state(
     Uses actual flow and total heat (fission + decay) supplied by the caller.
     Transient scenario end states (SCRAM, REA, LOFA, Boron Dilution, SBO) always
     return N/A with reason (C.6.3: DNBR is steady-state only).
+    Prompt-supercritical / capped-search states also return N/A (never NORMAL).
     """
+    if prompt_or_capped:
+        why = (prompt_reason or "prompt-supercritical / capped criticality search").strip()
+        return make_dnbr_na_card(
+            reason=f"prompt/capped state — {why}; DNBR is for valid delayed/critical snapshots only",
+        )
     v = dnbr_project_validity(
         flow_frac=flow_frac,
         T_outlet_C=T_outlet_C,
@@ -210,11 +218,14 @@ def centerline_card_for_state(
     domain_valid: bool,
     commanded_power_frac: float | None = None,
     T_fuel_avg_C: float | None = None,
+    prompt_or_capped: bool = False,
+    prompt_reason: str | None = None,
 ) -> KPICard:
     """
     Centerline KPI — coherent steady valid states only (average-rod approximation).
 
     Transient / scenario end states → N/A with reason (no new radial model).
+    Prompt-supercritical / capped-search states → N/A (never NORMAL).
     Mixed/incoherent states (e.g., Rods 100% where commanded thermal basis !=
     criticality-limited operating power, or computed centerline < fuel average)
     → N/A with reason (C.6.1: never render NORMAL below fuel average).
@@ -229,6 +240,20 @@ def centerline_card_for_state(
                 f"N/A — transient/scenario end-state ({label}). "
                 "Average-rod radial profile is for valid steady snapshots only; "
                 "no stored-energy centerline model in this campaign."
+            ),
+            display_max=float(FUEL_CENTERLINE_TEMP_LIMIT_C),
+            help_key="t_fuel_centerline",
+            value_override="N/A",
+        )
+    if prompt_or_capped:
+        why = (prompt_reason or "prompt-supercritical / capped criticality search").strip()
+        return make_informational_card(
+            "Fuel centerline (approx)",
+            0.0,
+            "°C",
+            (
+                f"N/A — prompt/capped state ({why}). "
+                "Average-rod radial profile is for valid delayed/critical snapshots only."
             ),
             display_max=float(FUEL_CENTERLINE_TEMP_LIMIT_C),
             help_key="t_fuel_centerline",
@@ -350,21 +375,29 @@ def scenario_preset_disclosure_markdown(
     """
     Phase D.1 + D.5: Disclose each scenario's fixed HFP reference preset,
     exact initial conditions, criticality calibration, and chosen duration.
+
+    Reads the real Scenario.presets keys (``power_pct``, ``boron_ppm``,
+    ``rod_worth_pcm``, ``flow_pct``) — never nonexistent ``rod_insertion_pct`` /
+    ``coolant_flow_pct`` aliases that would silently fall back to 0/100 defaults.
     """
     presets = sc.presets or {}
     p_pct = float(presets.get("power_pct", 100.0))
     p_mw = (p_pct / 100.0) * float(P_RATED_TH) / 1e6
     b_init = float(meta.get("B_ppm", presets.get("boron_ppm", B_BOC)))
-    rod_pct = float(presets.get("rod_insertion_pct", 0.0))
-    flow_pct = float(presets.get("coolant_flow_pct", 100.0))
-    mdot_start = float(meta.get("mdot_start", MDOT_RATED))
+    rod_worth_pcm = float(presets.get("rod_worth_pcm", 0.0))
+    flow_pct = float(presets.get("flow_pct", 100.0))
+    mdot_start = float(meta.get("mdot_start", MDOT_RATED * flow_pct / 100.0))
     rho_bias_pcm = float(meta.get("rho_bias", 0.0)) * 1e5
     dur_s = float(sc.duration_s)
+    if abs(rod_worth_pcm) < 1e-9:
+        rod_txt = f"Control rods **{rod_worth_pcm:+.0f} pcm** (withdrawn)"
+    else:
+        rod_txt = f"Control rods **{rod_worth_pcm:+.0f} pcm** (preset `rod_worth_pcm`)"
     return (
         f"**Fixed HFP scenario preset — {sc.label}** (chosen simulation duration: "
         f"**{dur_s:.0f} s**). Your sidebar sliders are unchanged.\n\n"
         f"- **Initial conditions (`t = 0 s`):** Power **{p_pct:.0f}%** ({p_mw:.0f} MWth) · "
-        f"Boron **{b_init:.0f} ppm** (`B_BOC`) · Control rods **{rod_pct:.0f}%** (0 pcm, withdrawn) · "
+        f"Boron **{b_init:.0f} ppm** · {rod_txt} · "
         f"Coolant flow **{flow_pct:.0f}%** ({mdot_start:,.0f} kg/s)\n"
         f"- **Poison & criticality basis:** Equilibrium Xe-135 (−2,500 pcm, Eq I.2.2) & "
         f"Sm-149 (−700 pcm, Eq I.2.3); `force_critical=True` (`ρ_net(0) = 0 pcm`, `k_eff = 1.00000`) "
@@ -1480,8 +1513,9 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         T_outlet if _use_sol_kpis
         else _outlet_temp_from_power(_thermal_W_kpi, flow_frac_kpi)
     )
-    mwe: float = _electric_mwe(
-        _total_power_frac_kpi if _use_sol_kpis else operating_power_frac,
+    # Scenario end-states never convert decay heat into turbine MWe — electrical is N/A.
+    mwe: float = 0.0 if _use_sol_kpis else _electric_mwe(
+        operating_power_frac,
         flow_frac_kpi,
         T_outlet_kpi,
         eta_thermal,
@@ -1500,6 +1534,8 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         description=_dnbr_desc,
         is_scenario_end_state=bool(_use_sol_kpis),
         scenario_key=str(_sc_key_for_cl) if _sc_key_for_cl else None,
+        prompt_or_capped=bool(_boron_flag) and (not _use_sol_kpis),
+        prompt_reason=_boron_reason if _boron_flag else None,
     )
     _cl_card = centerline_card_for_state(
         is_scenario_end_state=bool(_use_sol_kpis),
@@ -1509,6 +1545,8 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         domain_valid=_domain.valid,
         commanded_power_frac=power_frac,
         T_fuel_avg_C=float(T_fuel_avg),
+        prompt_or_capped=bool(_boron_flag) and (not _use_sol_kpis),
+        prompt_reason=_boron_reason if _boron_flag else None,
     )
 
     # ─────────────────────────────────────────────────────────────────────────
@@ -1544,17 +1582,29 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
         )
 
     _eta_ban = eta_above_carnot_banner(eta_thermal)
-    if _eta_ban:
+    if _eta_ban and (not _use_sol_kpis):
         st.warning(_eta_ban)
 
     if (not _use_sol_kpis) and _boron_flag:
         st.warning(f"**Reactivity / boron validity.** {_boron_reason}")
     _nameplate_mwe = float(P_RATED_ELEC) / 1e6
     if _use_sol_kpis and _sc_end is not None:
-        _elec_desc = (
-            f"Scenario end-state · total thermal {_total_heat_W / 1e6:.1f} MWth "
-            f"(fission {_thermal_W_kpi / 1e6:.1f} + decay {_decay_W / 1e6:.1f} MWth) · "
-            f"actual flow {flow_frac_kpi * 100:.0f}% · informational only (no safety badge)"
+        # Decay heat stays in the thermal state; it must not become turbine output.
+        _elec_card = make_informational_card(
+            "Electrical power",
+            0.0,
+            "MWe",
+            (
+                "N/A — turbine/load state not modelled. "
+                f"Total thermal {_total_heat_W / 1e6:.1f} MWth "
+                f"(fission {_thermal_W_kpi / 1e6:.1f} + decay {_decay_W / 1e6:.1f} MWth) · "
+                f"actual flow {flow_frac_kpi * 100:.0f}%."
+            ),
+            display_max=electric_power_display_max_mwe(P_RATED_TH),
+            help_key="electrical_power",
+            show_margin_bar=False,
+            reference_value=_nameplate_mwe,
+            value_override="N/A",
         )
     else:
         _elec_desc, _elec_status = _electrical_snapshot_meta(
@@ -1568,10 +1618,19 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
             supercritical=_supercritical,
         )
         _ = _elec_status  # Decision 4: electrical has no safety badge
-    _elec_desc = (
-        f"{_elec_desc} · operating at η={eta_thermal:.0%} "
-        f"(nameplate {_nameplate_mwe:.0f} MWe / rated {float(P_RATED_TH)/1e6:.0f} MWth)"
-    )
+        _elec_desc = (
+            f"{_elec_desc} · operating at η={eta_thermal:.0%} "
+            f"(nameplate {_nameplate_mwe:.0f} MWe / rated {float(P_RATED_TH)/1e6:.0f} MWth)"
+        )
+        _elec_card = make_electrical_power_card(
+            max(0.0, float(mwe)),
+            nameplate_mwe=_nameplate_mwe,
+            eta_thermal=eta_thermal,
+            description=_elec_desc,
+            display_max=electric_power_display_max_mwe(P_RATED_TH),
+            compact=False,
+            show_footer=True,
+        )
     rho_xe_pcm = float(comps.get("xenon", 0.0))
     P_mpa = primary_pressure_mpa(T_cool_avg)
 
@@ -1600,15 +1659,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
     kpi_cards: list[KPICard] = [
         make_keff_card(k_eff, status_override=_crit_kpi_status),
         make_reactivity_card(rho_pcm, status_override=_crit_kpi_status),
-        make_electrical_power_card(
-            max(0.0, float(mwe)),
-            nameplate_mwe=_nameplate_mwe,
-            eta_thermal=eta_thermal,
-            description=_elec_desc,
-            display_max=electric_power_display_max_mwe(P_RATED_TH),
-            compact=False,
-            show_footer=True,
-        ),
+        _elec_card,
         _dnbr_card,
         _cl_card,
     ]
