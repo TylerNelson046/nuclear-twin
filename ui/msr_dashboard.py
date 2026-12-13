@@ -261,12 +261,14 @@ def _circulating_fuel_cards(run: _MsrTransientRun, *, compare: bool) -> list[KPI
         ),
     ]
     sol = getattr(run, "sol", None)
-    if (not compare) and sol is not None and getattr(sol, "y", None) is not None:
+    # Phase E: show Xenon worth in Compare as well (banner must not point at absent cards).
+    if sol is not None and getattr(sol, "y", None) is not None:
         xe = float(sol.y[cfg.MSR_IDX_XE, -1])
         rho_xe_pcm = float(msr_xe.xenon_reactivity(xe)) * 1e5
+        xe_label = f"Xenon worth · {tag}" if compare else "Xenon worth"
         cards.append(
             KPICard(
-                "Xenon worth",
+                xe_label,
                 rho_xe_pcm,
                 "pcm",
                 limit=-3000.0,
@@ -334,15 +336,16 @@ def _base_fig(title: str, xlab: str, ylab: str, height: int = 300) -> go.Figure:
     fig = go.Figure()
     fig.update_layout(xaxis_title=xlab, yaxis_title=ylab)
     fig = apply_plotly_theme(fig, height=height)
+    # Phase E: larger bottom margin + lower legend to reduce overlap with axes.
     fig.update_layout(
         title=dict(text=title, y=0.98, yanchor="top", pad=dict(b=8)),
-        margin=dict(t=56, b=72),
+        margin=dict(t=56, b=110),
         legend=dict(
             bgcolor="rgba(0,0,0,0)",
             font=dict(color=_C["muted"], size=10),
             orientation="h",
             yanchor="top",
-            y=-0.22,
+            y=-0.38,
             xanchor="left",
             x=0.0,
         ),
@@ -513,6 +516,8 @@ def _reactivity_figure(
         ylab = "Reactivity [pcm]"
     fig = _base_fig(title, "Time [s]", ylab, height=300)
     if net_only:
+        # Net + Δβ_circ on the primary axis (∼±few×100 pcm). Xenon (∼−2500 pcm)
+        # would squash those — put it on a secondary axis so +204/+96 stay readable.
         for fc, run in runs.items():
             meta = _CYCLE_META[fc]
             fig.add_trace(go.Scatter(
@@ -520,10 +525,57 @@ def _reactivity_figure(
                 line=dict(color=meta["color"], width=2.5),
                 name=f"Net · {meta['short']}",
             ))
+            fig.add_trace(go.Scatter(
+                x=t, y=run.comps["xenon"], mode="lines",
+                line=dict(color=meta["color"], width=1.4, dash="dot"),
+                name=f"Xenon · {meta['short']}",
+                yaxis="y2",
+            ))
+        # Per-cycle Δβ_circ critical hlines (circulation offset) on the net axis.
+        for fc, run in runs.items():
+            meta = _CYCLE_META[fc]
+            dbeta_circ_pcm = float(run.circ_loss)
+            fig.add_hline(
+                y=dbeta_circ_pcm,
+                line=dict(color=meta["color"], width=1.5, dash="dash"),
+                annotation_text=(
+                    f"Δβ_circ = {dbeta_circ_pcm:+.0f} pcm (critical) · {meta['short']}"
+                ),
+                annotation_position="top left",
+                annotation_font=dict(color=meta["color"], size=10),
+            )
+        # Autoscale the net axis around net + Δβ (not xenon).
+        net_vals = []
+        xe_vals = []
+        for run in runs.values():
+            net_vals.extend(float(v) for v in run.comps["total"])
+            net_vals.append(float(run.circ_loss))
+            xe_vals.extend(float(v) for v in run.comps["xenon"])
+        if net_vals:
+            lo, hi = min(net_vals), max(net_vals)
+            pad = max(20.0, 0.15 * (hi - lo if hi > lo else 100.0))
+            # Xenon secondary: minimum span so ~0.5 pcm drift is not magnified.
+            xe_lo, xe_hi = (min(xe_vals), max(xe_vals)) if xe_vals else (-100.0, 0.0)
+            if (xe_hi - xe_lo) < 100.0:
+                mid = 0.5 * (xe_lo + xe_hi)
+                xe_lo, xe_hi = mid - 50.0, mid + 50.0
+            xe_pad = max(20.0, 0.05 * (xe_hi - xe_lo))
+            fig.update_layout(
+                yaxis=dict(title="Net / Δβ_circ [pcm]", range=[lo - pad, hi + pad]),
+                yaxis2=dict(
+                    title="Xenon [pcm]",
+                    overlaying="y",
+                    side="right",
+                    showgrid=False,
+                    range=[xe_lo - xe_pad, xe_hi + xe_pad],
+                ),
+            )
         return fig
 
     run = next(iter(runs.values()))
-    # R2.5: plot bias so visible traces can sum to Net (PWR ledger standard).
+    # Primary: net + thermal feedbacks + Δβ_circ (∼±few×100 pcm).
+    # Secondary: calibrated criticality plug (~+2700 pcm off-gas-off) AND xenon
+    # (~−2500 pcm) — either would squash net/Δβ if left on the primary axis.
     palette = {
         "external": _C["text"], "fuel": _C["orange"], "graphite": _C["cyan"],
         "xenon": _C["green"], "bias": "#9b59b6", "total": "#e74c3c",
@@ -531,23 +583,60 @@ def _reactivity_figure(
     labels = {
         "external": "Control rod", "fuel": "Fuel salt (fast feedback)",
         "graphite": "Graphite (slower feedback)", "xenon": "Xenon poison",
-        "bias": "Criticality bias", "total": "Net",
+        "bias": "Calibrated criticality plug", "total": "Net",
     }
-    for key in ("external", "fuel", "graphite", "xenon", "bias", "total"):
+    for key in ("external", "fuel", "graphite", "total"):
         width = 3 if key == "total" else 1.8
-        dash = "dot" if key == "bias" else "solid"
         fig.add_trace(go.Scatter(
             x=t, y=run.comps[key], mode="lines",
-            line=dict(color=palette[key], width=width, dash=dash), name=labels[key],
+            line=dict(color=palette[key], width=width), name=labels[key],
         ))
-    # Mark +Δβ_circ critical level (circulation offset; ≈ +204 pcm at rated U-235 flow).
+    fig.add_trace(go.Scatter(
+        x=t, y=run.comps["bias"], mode="lines",
+        line=dict(color=palette["bias"], width=1.6, dash="dot"),
+        name=labels["bias"],
+        yaxis="y2",
+    ))
+    fig.add_trace(go.Scatter(
+        x=t, y=run.comps["xenon"], mode="lines",
+        line=dict(color=palette["xenon"], width=1.8, dash="dot"),
+        name=labels["xenon"],
+        yaxis="y2",
+    ))
+    # Mark Δβ_circ critical level (circulation offset; ≈ +204 pcm at rated U-235 flow).
     dbeta_circ_pcm = float(run.circ_loss)
     fig.add_hline(
         y=dbeta_circ_pcm,
         line=dict(color="#f3a033", width=1.5, dash="dash"),
-        annotation_text=f"+Δβ_circ = {dbeta_circ_pcm:+.0f} pcm (critical)",
+        annotation_text=f"Δβ_circ = {dbeta_circ_pcm:+.0f} pcm (critical)",
         annotation_position="top left",
         annotation_font=dict(color="#f3a033", size=10),
+    )
+    net_vals = [float(v) for v in run.comps["total"]] + [
+        float(v) for key in ("external", "fuel", "graphite") for v in run.comps[key]
+    ] + [dbeta_circ_pcm]
+    lo, hi = min(net_vals), max(net_vals)
+    pad = max(20.0, 0.15 * (hi - lo if hi > lo else 100.0))
+    # Secondary axis: plug + xenon. Minimum span so a ~0.5 pcm xenon drift is not magnified.
+    sec_vals = [float(v) for v in run.comps["bias"]] + [
+        float(v) for v in run.comps["xenon"]
+    ]
+    sec_lo, sec_hi = min(sec_vals), max(sec_vals)
+    sec_span = sec_hi - sec_lo
+    min_sec_span = 100.0  # pcm — do not autoscale a sub-pcm xenon wiggle to full height
+    if sec_span < min_sec_span:
+        mid = 0.5 * (sec_lo + sec_hi)
+        sec_lo, sec_hi = mid - 0.5 * min_sec_span, mid + 0.5 * min_sec_span
+    sec_pad = max(20.0, 0.05 * (sec_hi - sec_lo))
+    fig.update_layout(
+        yaxis=dict(title="Net / feedbacks / Δβ_circ [pcm]", range=[lo - pad, hi + pad]),
+        yaxis2=dict(
+            title="Plug / Xenon [pcm]",
+            overlaying="y",
+            side="right",
+            showgrid=False,
+            range=[sec_lo - sec_pad, sec_hi + sec_pad],
+        ),
     )
     return fig
 
@@ -581,10 +670,17 @@ def render_msr_transient(inputs: dict[str, Any]) -> None:
             "no operator trim required."
         )
     elif not inputs.get("offgas_on", True):
-        st.info(
-            "Off-gas xenon removal is **off** — xenon builds like a PWR. "
-            "Compare the **Xenon worth** card (and the xenon trace below) with stripping on."
-        )
+        if compare:
+            st.info(
+                "Off-gas xenon removal is **off** — xenon builds like a PWR. "
+                "Compare the per-cycle **Xenon worth** cards and the xenon traces "
+                "on the reactivity chart with stripping on."
+            )
+        else:
+            st.info(
+                "Off-gas xenon removal is **off** — xenon builds like a PWR. "
+                "Compare the **Xenon worth** card (and the xenon trace below) with stripping on."
+            )
 
     if compare:
         runs = {
@@ -708,7 +804,12 @@ def render_msr_transient(inputs: dict[str, Any]) -> None:
         key="msr_hero_power",
     )
 
-    with st.expander("Temperatures & reactivity", expanded=False):
+    # Phase E: open temperatures & reactivity when a control step / demo is active
+    # so self-regulation is visible without relying on a collapsed expander.
+    _expand_temps = (
+        abs(control_pcm) >= _CONTROL_STEP_EPS_PCM or bool(inputs.get("demo_flash"))
+    )
+    with st.expander("Temperatures & reactivity", expanded=_expand_temps):
         render_chart_title("Temperatures", "msr_temperature_chart")
         render_plotly_chart(
             _temperature_figure(run.sol.t, {fuel_cycle: run}, compare_mode=False),

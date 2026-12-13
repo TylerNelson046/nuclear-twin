@@ -1,16 +1,15 @@
-"""Render-level gate for the single-mode Helion narrative page.
+"""Render-level gate for the Phase E Helion Lackner exhibit.
 
-The standing framing tests assert that the honest-framing copy exists and says the right
-thing. They cannot see whether the Phase 7 anatomy / calibrated-anchor affordances
-ever reach a user's screen.
+Drives the real render path through Streamlit's AppTest and asserts on what is
+actually emitted:
 
-This module closes that gap by driving the real render path through Streamlit's AppTest
-and asserting on what is actually emitted:
-
-  * the page renders top-to-bottom without exception;
-  * the Phase 7 anatomy and calibrated-anchor cues are ON SCREEN, not merely defined;
-  * every KPI carries its plain-language tooltip, so no metric is a bare number;
-  * conditional Exploration numbers are IF-badged (HelionTwoModeSpec §5.5, gate §8.5).
+  * the page renders without exception;
+  * exhibit structure is ON SCREEN (question, ledger, faithful vs favorable,
+    levers, gap table, conclusion);
+  * calibrated density/Lawson anchor is at the headline, not only buried;
+  * no cadence / recovery-approach / system-power / internal R7 leakage;
+  * every KPI carries its plain-language tooltip;
+  * conditional Exploration numbers are IF-badged.
 
 If one fails, the page has dropped a required explanation — restore the render,
 never weaken the assertion.
@@ -51,24 +50,46 @@ def test_narrative_page_renders_without_exception(rendered) -> None:
     assert not rendered.exception, [str(e) for e in rendered.exception]
 
 
-def test_all_five_beats_render(rendered) -> None:
+def test_exhibit_structure_present(rendered) -> None:
+    """Phase E Lackner exhibit — required section headers, in order."""
     headers = " ".join(h.value for h in rendered.header)
-    for beat in ("①", "②", "③", "④", "⑤"):
-        assert beat in headers, f"narrative beat missing from page: {beat}"
-
-
-def test_phase_7_copy_is_on_screen(rendered) -> None:
-    text = _all_text(rendered)
+    sub = " ".join(s.value for s in rendered.subheader)
+    combined = f"{headers}\n{sub}"
     for phrase in (
-        "Pulse anatomy",
-        "Formation",
-        "Compression",
-        "Burn",
-        "Expansion",
-        "Recovery",
-        "Calibrated anchor",
+        "Can the public numbers close the energy balance?",
+        "One pulse energy ledger",
+        "Lackner-faithful versus Helion-favorable",
+        "Contested levers that move the answer",
+        "What would have to be true?",
+        "What public data cannot settle",
     ):
-        assert phrase in text, f"missing Phase 7 render text: {phrase}"
+        assert phrase in combined, f"exhibit section missing: {phrase}"
+
+
+def test_calibrated_anchor_on_screen(rendered) -> None:
+    text = _all_text(rendered)
+    assert "Calibrated anchor" in text, "calibrated density/Lawson anchor missing from page"
+
+
+def test_no_cadence_recovery_system_power_or_r7_leakage(rendered) -> None:
+    """Dead panels must not mount; user-facing copy must not leak internal tags."""
+    import re
+
+    text = _all_text(rendered)
+    low = text.lower()
+    for phrase in (
+        "recovery approach",
+        "net power vs repetition rate",
+        "repeat-this-pulse",
+        "r7a",
+        "r7b",
+        "r7c",
+    ):
+        assert phrase not in low, f"forbidden leakage on rendered page: {phrase!r}"
+    assert re.search(r"\bmode c\b", low) is None, "Mode C leakage on rendered page"
+    # Internal spec filenames must not appear in user-facing captions/markdown.
+    assert "heliontwomodespec" not in low
+    assert "faithfulhelionspec" not in low
 
 
 def test_every_kpi_carries_a_plain_language_tooltip(rendered) -> None:
@@ -87,14 +108,7 @@ def test_conditional_target_column_is_if_badged(rendered) -> None:
 
 
 def test_page_never_claims_net_gain_on_screen(rendered) -> None:
-    """Only unambiguously affirmative claims are forbidden here.
-
-    Deliberately does NOT scan for bare "Q_eng ≥ 1": the rendered page states the honest
-    negation "the engine never manufactures Q_eng ≥ 1", so a substring match on the symbol
-    flags correct copy. The affirmative-phrase guards below cannot be satisfied by a
-    denial; the symbol-level checks stay in the blurb-scoped prose tests
-    (test_narrative_mode / test_orion_framing) where no such negation appears.
-    """
+    """Only unambiguously affirmative claims are forbidden here."""
     low = _all_text(rendered).lower()
     for phrase in (
         "achieves net", "net gain achieved", "reaches net energy",

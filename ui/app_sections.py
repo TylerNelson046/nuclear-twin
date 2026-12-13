@@ -24,13 +24,18 @@ from config import (
     PWR_DEFAULT_ETA_THERMAL,
     PWR_DEFAULT_POWER_PCT,
     PWR_DEFAULT_ROD_INSERTION_PCT,
+    TOK_COMPARE_FG_FRAC_PCT_MAX,
     TOK_DEFAULT_B0_FRAC_PCT,
     TOK_DEFAULT_ETA_ELECTRIC,
+    TOK_DEFAULT_FG_FRAC_PCT,
     TOK_DEFAULT_H98,
     TOK_DEFAULT_IP_FRAC_PCT,
+    TOK_DEFAULT_PAUX_FRAC_PCT,
+    TOK_DEFAULT_ZEFF_FRAC_PCT,
     TOK_MACHINE_COMPARE,
     TOK_MACHINE_ITER,
     TOK_MACHINE_SPARC,
+    TOK_MACHINES,
 )
 from ui.helion_panel import render_helion_panel
 from ui.homepage import VIEW_HOME, render_homepage
@@ -64,7 +69,9 @@ _MSR_SLIDER_KEYS: tuple[str, ...] = (
 )
 
 _TOK_SLIDER_KEYS: tuple[str, ...] = (
-    "tok_eta_electric", "tok_h98", "tok_ip_frac", "tok_b0_frac",
+    "tok_eta_electric", "tok_h98",
+    "tok_ip_frac", "tok_b0_frac",
+    "tok_paux_frac", "tok_fg_frac", "tok_zeff_frac",
 ) + tuple(
     f"{base}_{machine}"
     for machine in (TOK_MACHINE_ITER, TOK_MACHINE_SPARC)
@@ -134,7 +141,7 @@ def _clear_pwr_transient_overlay() -> None:
 
 
 # Fixed (non machine-scoped) widget defaults. Machine-scoped tokamak keys are
-# popped instead so each slider's ``value=`` (machine reference) applies.
+# written explicitly from TOK_MACHINES refs (Phase E — never pop).
 _SLIDER_DEFAULTS: dict[str, Any] = {
     "pwr_eta_thermal": PWR_DEFAULT_ETA_THERMAL,
     "power_pct": PWR_DEFAULT_POWER_PCT,
@@ -150,23 +157,63 @@ _SLIDER_DEFAULTS: dict[str, Any] = {
     "tok_h98": TOK_DEFAULT_H98,
     "tok_ip_frac": TOK_DEFAULT_IP_FRAC_PCT,
     "tok_b0_frac": TOK_DEFAULT_B0_FRAC_PCT,
+    "tok_paux_frac": TOK_DEFAULT_PAUX_FRAC_PCT,
+    "tok_fg_frac": TOK_DEFAULT_FG_FRAC_PCT,
+    "tok_zeff_frac": TOK_DEFAULT_ZEFF_FRAC_PCT,
 }
+
+# Per-machine absolute slider bases → TOK_MACHINES field names.
+_TOK_MACHINE_DEFAULT_FIELDS: dict[str, str] = {
+    "tok_paux": "P_aux_ref",
+    "tok_fg": "fG_ref",
+    "tok_zeff": "Zeff_ref",
+    "tok_ip": "Ip",
+    "tok_b0": "B0",
+}
+
+
+def _tok_machine_default_value(key: str) -> float | None:
+    """Return the TOK_MACHINES reference for a per-machine slider key, or None."""
+    for base, field in _TOK_MACHINE_DEFAULT_FIELDS.items():
+        prefix = f"{base}_"
+        if key.startswith(prefix):
+            machine = key[len(prefix):]
+            if machine in TOK_MACHINES:
+                return float(TOK_MACHINES[machine][field])
+    return None
 
 
 def _reset_sliders_to_defaults(keys: tuple[str, ...]) -> None:
     """
-    Restore widget values before the next render (Phase 5.10).
+    Restore widget values before the next render (Phase 5.10 / Phase E).
 
     Known keys are written to their config defaults so Streamlit sliders show
-    those values on the next run. Machine-scoped keys are popped so each
-    widget's ``value=`` argument (machine reference) applies. Also clears any
-    PWR safety-scenario overlay so KPIs follow the restored sliders.
+    those values on the next run. Machine-scoped tokamak keys are written
+    explicitly from TOK_MACHINES refs (not popped). Compare % of design fracs
+    are written to 100 when present. Also clears any PWR safety-scenario
+    overlay so KPIs follow the restored sliders.
     """
     for key in keys:
         if key in _SLIDER_DEFAULTS:
             st.session_state[key] = _SLIDER_DEFAULTS[key]
-        else:
-            st.session_state.pop(key, None)
+            continue
+        tok_val = _tok_machine_default_value(key)
+        if tok_val is not None:
+            st.session_state[key] = tok_val
+            continue
+        st.session_state.pop(key, None)
+
+    # Compare frac defaults — write when the key exists (even if not in ``keys``).
+    for frac_key, default in (
+        ("tok_paux_frac", TOK_DEFAULT_PAUX_FRAC_PCT),
+        ("tok_fg_frac", TOK_DEFAULT_FG_FRAC_PCT),
+        ("tok_zeff_frac", TOK_DEFAULT_ZEFF_FRAC_PCT),
+        ("tok_ip_frac", TOK_DEFAULT_IP_FRAC_PCT),
+        ("tok_b0_frac", TOK_DEFAULT_B0_FRAC_PCT),
+    ):
+        if frac_key in st.session_state or frac_key in keys:
+            st.session_state[frac_key] = default
+
     # Drop scenario overlay and ALL derived ODE / KPI state so Transient
     # recomputes purely from the restored slider inputs (R1.2).
     st.session_state.pop("active_scenario_key", None)
@@ -402,24 +449,27 @@ def render_tokamak_section() -> None:
         }
 
         _sidebar_section("Operating point")
-        inputs["P_aux_MW"] = st.slider(
-            "Auxiliary heating [MW]", 1.0, 150.0, float(m.P_aux_ref), 1.0,
-            key=_tok_key("tok_paux", machine_key), help=blurb("tok_paux"),
-        )
-        # f_G kept so learners can push past Greenwald (Phase 6.3 pedagogy).
-        inputs["f_G"] = st.slider(
-            "Plasma density f_G [—]", 0.10, 1.15, float(m.fG_ref), 0.01,
-            key=_tok_key("tok_fg", machine_key), help=blurb("tok_fg"),
-        )
         inputs["H98"] = st.slider(
             "Confinement quality H98 [—]", 0.5, 1.5, TOK_DEFAULT_H98, 0.05,
             key="tok_h98", help=blurb("tok_h98"),
         )
-        inputs["Z_eff"] = st.slider(
-            "Impurity level Z_eff [—]", 1.0, 3.0, float(m.Zeff_ref), 0.1,
-            key=_tok_key("tok_zeff", machine_key), help=blurb("tok_zeff"),
-        )
         if compare:
+            # Phase E: Compare uses % of each machine's design for aux / f_G / Z_eff /
+            # Ip / B0 so SPARC keeps its own refs at 100% (not ITER absolutes).
+            inputs["P_aux_frac"] = st.slider(
+                "Auxiliary heating [% of design]", 10, 300, TOK_DEFAULT_PAUX_FRAC_PCT, 5,
+                key="tok_paux_frac", help=blurb("tok_paux"),
+            ) / 100.0
+            # f_G % high enough that Greenwald can still be crossed on SPARC (ref 0.37).
+            inputs["f_G_frac"] = st.slider(
+                "Plasma density f_G [% of design]",
+                20, TOK_COMPARE_FG_FRAC_PCT_MAX, TOK_DEFAULT_FG_FRAC_PCT, 5,
+                key="tok_fg_frac", help=blurb("tok_fg"),
+            ) / 100.0
+            inputs["Z_eff_frac"] = st.slider(
+                "Impurity level Z_eff [% of design]", 50, 200, TOK_DEFAULT_ZEFF_FRAC_PCT, 5,
+                key="tok_zeff_frac", help=blurb("tok_zeff"),
+            ) / 100.0
             inputs["Ip_frac"] = st.slider(
                 "Plasma current [% of design]", 40, 140, TOK_DEFAULT_IP_FRAC_PCT, 5,
                 key="tok_ip_frac", help=blurb("tok_ip"),
@@ -429,6 +479,19 @@ def render_tokamak_section() -> None:
                 key="tok_b0_frac", help=blurb("tok_b0"),
             ) / 100.0
         else:
+            inputs["P_aux_MW"] = st.slider(
+                "Auxiliary heating [MW]", 1.0, 150.0, float(m.P_aux_ref), 1.0,
+                key=_tok_key("tok_paux", machine_key), help=blurb("tok_paux"),
+            )
+            # f_G kept so learners can push past Greenwald (Phase 6.3 pedagogy).
+            inputs["f_G"] = st.slider(
+                "Plasma density f_G [—]", 0.10, 1.15, float(m.fG_ref), 0.01,
+                key=_tok_key("tok_fg", machine_key), help=blurb("tok_fg"),
+            )
+            inputs["Z_eff"] = st.slider(
+                "Impurity level Z_eff [—]", 1.0, 3.0, float(m.Zeff_ref), 0.1,
+                key=_tok_key("tok_zeff", machine_key), help=blurb("tok_zeff"),
+            )
             inputs["Ip"] = st.slider(
                 "Plasma current [MA]",
                 round(0.4 * m.Ip, 1), round(1.4 * m.Ip, 1), float(m.Ip), 0.1,
@@ -455,6 +518,18 @@ def route_active_reactor(active_reactor: str) -> None:
     prev = st.session_state.get("_routed_reactor")
     switching = prev is not None and prev != active_reactor
     st.session_state["_routed_reactor"] = active_reactor
+
+    # Phase E Helion state ownership: restore ONLY when entering Helion from
+    # another family; persist ONLY when leaving. Never restore on same-family
+    # reruns — that overwrites live widget values (e.g. η_circuit 90% → 0%).
+    if switching and prev == REACTOR_HELION and active_reactor != REACTOR_HELION:
+        from ui.helion_sections import persist_helion_levers
+
+        persist_helion_levers()
+    if switching and active_reactor == REACTOR_HELION:
+        from ui.helion_sections import restore_helion_levers
+
+        restore_helion_levers()
 
     def _dispatch() -> None:
         if active_reactor == REACTOR_COMPARE:

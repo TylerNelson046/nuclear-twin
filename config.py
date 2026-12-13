@@ -1587,3 +1587,8 @@ TOK_DEFAULT_TBR: float = 1.08
 TOK_DEFAULT_PLANT_YEAR: float = 0.0
 TOK_DEFAULT_IP_FRAC_PCT: int = 100        # Compare mode: plasma current at design value
 TOK_DEFAULT_B0_FRAC_PCT: int = 100        # Compare mode: toroidal field at design value
+TOK_DEFAULT_PAUX_FRAC_PCT: int = 100      # Compare mode: aux heating at design value
+TOK_DEFAULT_FG_FRAC_PCT: int = 100        # Compare mode: Greenwald fraction at design value
+TOK_DEFAULT_ZEFF_FRAC_PCT: int = 100      # Compare mode: Z_eff at design value
+# Compare f_G % must reach past Greenwald on both machines (SPARC ref 0.37 → need ≥271%).
+TOK_COMPARE_FG_FRAC_PCT_MAX: int = 300

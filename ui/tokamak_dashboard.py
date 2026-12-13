@@ -122,11 +122,13 @@ def _terminating_limits(d: power_balance.TokamakDiagnostics) -> list[str]:
     Uses existing limits diagnostics [T-3], [T-4]; no new physics.
     """
     out: list[str] = []
-    if d.f_G > 1.0:
+    # Inclusive boundary: matches Density/Pressure KPI TRIP at/above 1.0 so
+    # f_G = 1.000 is both TRIP and terminated (Phase E audit alignment).
+    if d.f_G >= 1.0:
         out.append(
             f"Greenwald density limit [T-3] — density is {d.f_G:.2f}× the ceiling"
         )
-    if d.f_beta > 1.0:
+    if d.f_beta >= 1.0:
         out.append(
             f"Troyon beta limit [T-4] — plasma pressure is {d.f_beta:.2f}× the magnetic limit"
         )
@@ -313,7 +315,10 @@ def _margin_kpi_cards(d: power_balance.TokamakDiagnostics) -> list[KPICard]:
         KPICard(
             "Pressure limit", d.f_beta, "—", limit=1.0, warning_threshold=0.8,
             direction="lower_is_safer",
-            description="Troyon fraction — WARNING at/above 0.8; TRIP at/above 1.0",
+            description=(
+                "Troyon fraction — WARNING at/above 0.8; TRIP at/above 1.0 "
+                "(inclusive project UI bands)"
+            ),
             help_key="tok_kpi_troyon",
             display_max=1.2,
             limit_display=1.0,
@@ -362,8 +367,8 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             limit_display_label="design target",
             kind=CardKind.PERFORMANCE,
         ), terminated=terminated, crossed=crossed),
-        KPICard(
-            "Plasma temperature", d.T_keV, "keV",
+        _collapse_performance(KPICard(
+            "Plasma temperature", 0.0 if terminated else d.T_keV, "keV",
             limit=1.0, warning_threshold=5.0,
             direction="higher_is_safer",
             description="Average plasma temperature (1 keV ≈ 11.6 million °C)",
@@ -372,9 +377,9 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             limit_display=10.0,
             limit_display_label="design target",
             kind=CardKind.PERFORMANCE,
-        ),
-        KPICard(
-            "Confinement time", d.tau_E, "s",
+        ), terminated=terminated, crossed=crossed),
+        _collapse_performance(KPICard(
+            "Confinement time", 0.0 if terminated else d.tau_E, "s",
             limit=0.5 * m.tauE_ref, warning_threshold=0.8 * m.tauE_ref,
             direction="higher_is_safer",
             description=f"How long heat stays in · design target {m.tauE_ref:.2f} s",
@@ -383,7 +388,7 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             limit_display=m.tauE_ref,
             limit_display_label="design target",
             kind=CardKind.PERFORMANCE,
-        ),
+        ), terminated=terminated, crossed=crossed),
         _collapse_performance(KPICard(
             "Triple product", 0.0 if terminated else d.triple / 1e21, "×10²¹ keV·s·m⁻³",
             limit=0.0, warning_threshold=3.0, direction="higher_is_safer",
@@ -394,8 +399,8 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             limit_display_label="ignition ~",
             kind=CardKind.PERFORMANCE,
         ), terminated=terminated, crossed=crossed),
-        KPICard(
-            "Ignition margin", d.f_ign, "—",
+        _collapse_performance(KPICard(
+            "Ignition margin", 0.0 if terminated else d.f_ign, "—",
             limit=0.0, warning_threshold=1.0, direction="higher_is_safer",
             description="Self-heating vs heat loss — ≥ 1 means the burn sustains itself",
             help_key="tok_kpi_ignition",
@@ -403,7 +408,7 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             limit_display=1.0,
             limit_display_label="breakeven",
             kind=CardKind.PERFORMANCE,
-        ),
+        ), terminated=terminated, crossed=crossed),
         _collapse_informational_electric(KPICard(
             "Gross electric", _p_gross, "MWe",
             limit=max(p_e_ref_MW, 1e-9), warning_threshold=max(p_e_ref_MW, 1e-9),
@@ -423,7 +428,7 @@ def _transient_kpi_cards(run: _TokTransientRun, *, eta_electric: float) -> list[
             limit=max(p_e_ref_MW, 1e-9), warning_threshold=max(p_e_ref_MW, 1e-9),
             direction="higher_is_safer",
             description=(
-                f"Gross − house load ({_p_recirc:.0f} MWe heating wall-plug)"
+                f"Gross − house load ({_p_recirc:.1f} MWe heating wall-plug)"
             ),
             help_key="tok_kpi_electric",
             display_min=min(-50.0, _p_net * 1.1 if _p_net else -50.0),
@@ -443,7 +448,8 @@ def _popcon_figure(run: _TokTransientRun) -> go.Figure:
     m = drv.machine
     n_G = limits.greenwald_density(m)
     fG_grid = np.linspace(0.1, 1.15, 60)
-    T_grid = np.linspace(2.0, 28.0, 60)
+    T_lo, T_hi = 2.0, 28.0
+    T_grid = np.linspace(T_lo, T_hi, 60)
     Z = np.empty((len(T_grid), len(fG_grid)))
     for j, fG in enumerate(fG_grid):
         n_e = fG * n_G
@@ -465,13 +471,37 @@ def _popcon_figure(run: _TokTransientRun) -> go.Figure:
             line=dict(width=0.5),
         )
     )
-    # operating point
-    fig.add_trace(go.Scatter(
-        x=[run.op.f_G], y=[run.op.T_keV], mode="markers",
-        marker=dict(size=13, color=_C["orange"], symbol="star",
-                    line=dict(width=1, color="#0a0e14")),
-        name="Operating point",
-    ))
+    # Operating point — omit/annotate when terminated; else mark off-range T.
+    terminated = _shot_terminated(run.op)
+    T_op = float(run.op.T_keV)
+    off_range = T_op < T_lo or T_op > T_hi
+    if terminated:
+        fig.add_annotation(
+            xref="paper", yref="paper", x=0.5, y=0.95,
+            text="Operating point omitted — discharge TERMINATED (not a viable POPCON star)",
+            showarrow=False, font=dict(color="#e05260", size=12),
+            bgcolor="rgba(10,14,20,0.75)",
+        )
+    else:
+        T_plot = float(np.clip(T_op, T_lo, T_hi))
+        fig.add_trace(go.Scatter(
+            x=[run.op.f_G], y=[T_plot], mode="markers",
+            marker=dict(size=13, color=_C["orange"], symbol="star",
+                        line=dict(width=1, color="#0a0e14")),
+            name="Operating point",
+        ))
+        if off_range:
+            fig.add_annotation(
+                x=float(run.op.f_G),
+                y=T_plot,
+                text=f"Operating T = {T_op:.2f} keV (off-range)",
+                showarrow=True,
+                arrowhead=2,
+                ax=40,
+                ay=-30 if T_op > T_hi else 30,
+                font=dict(color=_C["orange"], size=11),
+                bgcolor="rgba(10,14,20,0.65)",
+            )
     # Troyon beta boundary [T-4]: beta ~ n*T, so the pressure limit is a curve across the
     # (n, T) plane. Points ABOVE it are MHD-disruptive. Without it the map's whole upper
     # region reads as high-Q "good" when it is in fact unreachable.
@@ -491,7 +521,7 @@ def _popcon_figure(run: _TokTransientRun) -> go.Figure:
     fig.update_layout(
         xaxis_title="Greenwald fraction  n_e / n_G  [-]",
         yaxis_title="Temperature  T [keV]",
-        yaxis=dict(range=[float(T_grid[0]), float(T_grid[-1])]),
+        yaxis=dict(range=[T_lo, T_hi]),
         showlegend=True,
         legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
     )
@@ -499,11 +529,17 @@ def _popcon_figure(run: _TokTransientRun) -> go.Figure:
 
 
 def _power_balance_figure(run: _TokTransientRun) -> go.Figure:
-    """Alpha-heating vs loss (transport+brem) vs T at the operating density — ignition view."""
+    """Alpha-heating vs loss (transport+brem) vs T at the operating density — ignition view.
+
+    When the discharge is terminated, omit the operating-T marker (a terminated plasma
+    has no viable operating temperature to advertise). Curves stay as mathematical
+    power-balance maps at the attempted density — annotated as non-operating.
+    """
     drv = run.drv
     m = drv.machine
     V = geometry.plasma_volume(m)
     n_e = drv.n_e
+    terminated = _shot_terminated(run.op)
     Ts = np.linspace(2.0, 25.0, 120)
     P_alpha, P_loss_tot, P_heat_tot = [], [], []
     for T in Ts:
@@ -515,17 +551,72 @@ def _power_balance_figure(run: _TokTransientRun) -> go.Figure:
         P_loss_tot.append((d.P_loss + d.P_brem) / 1e6)
         P_heat_tot.append((d.P_alpha + d.P_aux) / 1e6)
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=Ts, y=P_heat_tot, name="Heating (P_α + P_aux)",
+    heat_name = (
+        "Heating map (mathematical — discharge TERMINATED)"
+        if terminated else "Heating (P_α + P_aux)"
+    )
+    loss_name = (
+        "Loss map (mathematical — discharge TERMINATED)"
+        if terminated else "Loss (P_transport + P_brem)"
+    )
+    fig.add_trace(go.Scatter(x=Ts, y=P_heat_tot, name=heat_name,
                              line=dict(color=_C["orange"], width=2.5)))
-    fig.add_trace(go.Scatter(x=Ts, y=P_loss_tot, name="Loss (P_transport + P_brem)",
+    fig.add_trace(go.Scatter(x=Ts, y=P_loss_tot, name=loss_name,
                              line=dict(color=_C["cyan"], width=2.5)))
     fig.add_trace(go.Scatter(x=Ts, y=P_alpha, name="α self-heating",
                              line=dict(color=_C["green"], width=1.6, dash="dot")))
-    fig.add_vline(x=run.op.T_keV, line=dict(color=_C["muted"], dash="dash", width=1),
-                  annotation_text="operating T", annotation_position="top")
+    if terminated:
+        # No operating-T star/line — terminated plasma has no viable operating point.
+        fig.add_annotation(
+            xref="paper", yref="paper", x=0.5, y=1.08,
+            text="Operating T omitted — discharge TERMINATED (no viable operating plasma)",
+            showarrow=False, font=dict(size=11, color="#e05260"),
+        )
+    else:
+        fig.add_vline(
+            x=run.op.T_keV, line=dict(color=_C["muted"], dash="dash", width=1),
+            annotation_text="operating T", annotation_position="top",
+        )
     fig.update_layout(xaxis_title="Temperature  T [keV]", yaxis_title="Power [MW]",
                       legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0))
     return apply_plotly_theme(fig, height=380)
+
+
+_TERMINATED_BURN_QTYS: frozenset[str] = frozenset({"P_fus", "T"})
+
+
+def _trace_qty(tr: Any) -> str | None:
+    """Trace identity for burn collapse — meta qty first, then exact name markers."""
+    meta = getattr(tr, "meta", None)
+    if isinstance(meta, dict) and meta.get("qty"):
+        return str(meta["qty"])
+    name = str(getattr(tr, "name", "") or "")
+    if "P_fus" in name:
+        return "P_fus"
+    if "T [keV]" in name or name.endswith("· T"):
+        return "T"
+    return None
+
+
+def _collapse_terminated_burn_traces(
+    fig: go.Figure, runs: dict[str, _TokTransientRun],
+) -> go.Figure:
+    """Zero T and P_fus for terminated machines — by trace identity, not name heuristics."""
+    terminated = {k for k, run in runs.items() if _shot_terminated(run.op)}
+    if not terminated:
+        return fig
+    for tr in fig.data:
+        qty = _trace_qty(tr)
+        if qty not in _TERMINATED_BURN_QTYS:
+            continue
+        meta = getattr(tr, "meta", None)
+        machine = meta.get("machine") if isinstance(meta, dict) else None
+        if machine is None:
+            name = str(getattr(tr, "name", "") or "")
+            machine = name.split("·", 1)[0].strip() if "·" in name else None
+        if machine in terminated:
+            tr.y = [0.0] * len(tr.y)
+    return fig
 
 
 def _transient_figure(runs: dict[str, _TokTransientRun]) -> go.Figure:
@@ -533,12 +624,26 @@ def _transient_figure(runs: dict[str, _TokTransientRun]) -> go.Figure:
     fig = go.Figure()
     for key, run in runs.items():
         col = _MACHINE_META[key]["color"]
-        fig.add_trace(go.Scatter(x=run.t, y=run.T_keV, name=f"{key} · T [keV]",
-                                 line=dict(color=col, width=2.2)))
-        fig.add_trace(go.Scatter(x=run.t, y=run.P_fus_MW, name=f"{key} · P_fus [MW]",
-                                 line=dict(color=col, width=1.6, dash="dot"), yaxis="y2"))
+        fig.add_trace(go.Scatter(
+            x=run.t, y=run.T_keV, name=f"{key} · T [keV]",
+            line=dict(color=col, width=2.2),
+            meta={"qty": "T", "machine": key},
+        ))
+        fig.add_trace(go.Scatter(
+            x=run.t, y=run.P_fus_MW, name=f"{key} · P_fus [MW]",
+            line=dict(color=col, width=1.6, dash="dot"), yaxis="y2",
+            meta={"qty": "P_fus", "machine": key},
+        ))
     fig.add_vline(x=5.0, line=dict(color=_C["muted"], dash="dash", width=1),
                   annotation_text="P_aux step", annotation_position="top")
+    if cfg.TOK_MACHINE_SPARC in runs:
+        # Shared 0–80 s settle window: call out SPARC pulsed flat-top framing.
+        fig.add_annotation(
+            xref="paper", yref="paper", x=0.99, y=0.02,
+            text="SPARC: 0–80 s demo window (pulsed flat-top, not sustained)",
+            showarrow=False, xanchor="right", yanchor="bottom",
+            font=dict(size=10, color=_C["muted"]),
+        )
     fig.update_layout(
         xaxis_title="Time [s]",
         yaxis=dict(title="Temperature [keV]"),
@@ -561,8 +666,8 @@ def _transient_pulse_caption(machine_key: str) -> str:
     if machine_key == cfg.TOK_MACHINE_SPARC:
         return (
             "**SPARC is a pulsed experiment.** Its flat-top burn lasts only "
-            "seconds-to-tens-of-seconds per shot, with long dwell between shots — the curve "
-            "below is the 0D burn settling [T-15] on a **0–80 s** demonstration window "
+            "seconds-to-tens-of-seconds per shot, with long dwell between shots — this is "
+            "the 0D burn settling [T-15] on a **0–80 s** demonstration window "
             "(not a sustained steady state, and not the 120 s operating-point settle)."
         )
     return (
@@ -581,8 +686,10 @@ def _limit_bars_figure(run: _TokTransientRun) -> go.Figure:
               for v in vals]
     fig = go.Figure(go.Bar(x=labels, y=vals, marker_color=colors,
                            text=[f"{v:.2f}" for v in vals], textposition="outside"))
-    fig.add_hline(y=1.0, line=dict(color="#e05260", dash="dash", width=1.5),
-                  annotation_text="disruption boundary")
+    fig.add_hline(
+        y=1.0, line=dict(color="#e05260", dash="dash", width=1.5),
+        annotation_text="disruption boundary (inclusive project UI band)",
+    )
     fig.update_layout(xaxis_title="Operating-space limit",
                       yaxis_title="Fraction of limit", yaxis=dict(range=[0, 1.3]),
                       showlegend=False)
@@ -592,6 +699,46 @@ def _limit_bars_figure(run: _TokTransientRun) -> go.Figure:
 # ─────────────────────────────────────────────────────────────────────────────
 # Transient view
 # ─────────────────────────────────────────────────────────────────────────────
+
+def _compare_machine_runs(
+    inputs: dict[str, Any],
+) -> tuple[dict[str, _TokTransientRun], dict[str, tuple[float, float]]]:
+    """
+    Build ITER + SPARC runs from Compare % of design fractions (Phase E).
+
+    Each machine applies the shared fractions to its own design refs
+    (fG_ref, Zeff_ref, P_aux_ref, Ip, B0). At 100% defaults SPARC keeps
+    f_G=0.37, Z_eff=1.5, P_aux=11 MW → T~7.27 keV, Q~10.4 — not ITER absolutes.
+
+    Returns ``(runs, zeff_clamps)`` where clamps map machine → (raw, applied) when
+    the UI domain [1.0, 3.0] clips % of design (disclosed, never silent).
+    """
+    paux_frac = float(inputs.get("P_aux_frac", 1.0))
+    fg_frac = float(inputs.get("f_G_frac", 1.0))
+    zeff_frac = float(inputs.get("Z_eff_frac", 1.0))
+    ip_frac = float(inputs.get("Ip_frac", 1.0))
+    b0_frac = float(inputs.get("B0_frac", 1.0))
+    h98 = float(inputs["H98"])
+    runs: dict[str, _TokTransientRun] = {}
+    clamps: dict[str, tuple[float, float]] = {}
+    for k in _ALL_MACHINES:
+        m = get_machine(k)
+        # Z_eff UI slider domain is [1.0, 3.0]; disclose clamp when % of design exits it.
+        z_raw = float(m.Zeff_ref) * zeff_frac
+        z_eff = max(1.0, min(3.0, z_raw))
+        if abs(z_eff - z_raw) > 1e-12:
+            clamps[k] = (z_raw, z_eff)
+        runs[k] = _run_transient(
+            k,
+            float(m.fG_ref) * fg_frac,
+            z_eff,
+            float(m.P_aux_ref) * paux_frac,
+            h98,
+            float(m.Ip) * ip_frac,
+            float(m.B0) * b0_frac,
+        )
+    return runs, clamps
+
 
 def render_tokamak_transient(inputs: dict[str, Any]) -> None:
     """
@@ -603,36 +750,36 @@ def render_tokamak_transient(inputs: dict[str, Any]) -> None:
     eta_electric = inputs["eta_electric"]
 
     if compare:
-        ip_frac = float(inputs.get("Ip_frac", 1.0))
-        b0_frac = float(inputs.get("B0_frac", 1.0))
-        # R3.2: one house-load story per machine — scale each machine's own P_aux_ref
-        # by the shared slider fraction (slider is keyed to ITER's MW in Compare).
-        _iter_aux_ref = float(get_machine(cfg.TOK_MACHINE_ITER).P_aux_ref)
-        _aux_frac = (
-            float(inputs["P_aux_MW"]) / _iter_aux_ref if _iter_aux_ref > 0.0 else 1.0
-        )
-        runs = {
-            k: _run_transient(
-                k, inputs["f_G"], inputs["Z_eff"],
-                get_machine(k).P_aux_ref * _aux_frac, inputs["H98"],
-                get_machine(k).Ip * ip_frac, get_machine(k).B0 * b0_frac,
+        runs, clamps = _compare_machine_runs(inputs)
+        # House load from each machine's actual aux / η_aux (not hardcoded 27.5/125).
+        house_bits = []
+        for k in _ALL_MACHINES:
+            bop_k = plant.plant_output(
+                runs[k].op.P_fus, runs[k].op.P_aux, runs[k].op.P_brem,
+                eta_electric=eta_electric,
             )
-            for k in _ALL_MACHINES
-        }
+            house_bits.append(f"{k} {bop_k.P_recirc / 1e6:.1f} MWe")
         render_chart_title(
             "How close to the walls am I?", "tok_kpi_strip",
             subtitle=(
-                "ITER vs SPARC at the same *fractions* of each machine’s design — "
-                "aux/house-load is per-machine (SPARC ≈ 28 MWe house, not ITER’s 125)"
+                "ITER vs SPARC at the same fractions of each machine's design — "
+                "aux/house-load is per-machine (" + "; ".join(house_bits) + ")"
             ),
         )
         for k in _ALL_MACHINES:
             st.caption(f"**{k}**")
+            if k in clamps:
+                z_raw, z_eff = clamps[k]
+                st.caption(
+                    f"Z_eff clamped for UI domain [1.0, 3.0]: "
+                    f"raw {z_raw:.3f} → applied {z_eff:.3f} (disclosed, not hidden)."
+                )
             _render_disruption_banner(runs[k].op, k)
             render_kpi_grid(_transient_kpi_cards(runs[k], eta_electric=eta_electric),
                             cols_desktop=4)
         render_chart_title("Self-regulating burn", "tok_transient_chart")
-        render_plotly_chart(_transient_figure(runs), use_container_width=True)
+        burn = _collapse_terminated_burn_traces(_transient_figure(runs), runs)
+        render_plotly_chart(burn, use_container_width=True)
         for k in _ALL_MACHINES:
             st.caption(_transient_pulse_caption(k))
         with st.expander("POPCON maps", expanded=False):
@@ -667,12 +814,9 @@ def render_tokamak_transient(inputs: dict[str, Any]) -> None:
     col3, col4 = st.columns((3, 2))
     with col3:
         render_chart_title("Temperature & fusion power", "tok_transient_chart")
-        fig = _transient_figure({machine_key: run})
-        if _shot_terminated(run.op):
-            # Collapse displayed fusion-power trace for the terminated shot.
-            for tr in fig.data:
-                if getattr(tr, "name", "") and "fusion" in str(tr.name).lower():
-                    tr.y = [0.0] * len(tr.y)
+        fig = _collapse_terminated_burn_traces(
+            _transient_figure({machine_key: run}), {machine_key: run},
+        )
         render_plotly_chart(fig, use_container_width=True)
         st.caption(_transient_pulse_caption(machine_key))
     with col4:

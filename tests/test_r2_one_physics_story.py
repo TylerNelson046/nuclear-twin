@@ -81,7 +81,7 @@ def test_msr_reactivity_figure_includes_bias_and_dbeta_line(control_pcm: float) 
         "Fuel salt (fast feedback)",
         "Graphite (slower feedback)",
         "Xenon poison",
-        "Criticality bias",
+        "Calibrated criticality plug",
         "Net",
     )
     for name in required:

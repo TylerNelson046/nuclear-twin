@@ -112,9 +112,9 @@ def build_steady_state_msr(
     """
     Build a self-consistent critical steady state and its reactivity bias. Spec [M-1]..[M-9].
 
-    Every state variable is set to its equilibrium value; rho_bias cancels the static
-    reactivity so ρ_net(t=0) = 0 (critical). The fuel-salt temperature is the reference
-    (ρ_fuel = 0) — that is the definition of the nominal operating point.
+    Every state variable is set to its equilibrium value; rho_bias is chosen so
+    ρ_net(t=0) = Δβ_circ (critical for circulating fuel). The fuel-salt temperature
+    is the reference (ρ_fuel = 0) — that is the definition of the nominal operating point.
 
     Args:
         power_fraction: initial power fraction n0 [dimensionless], in (0, 1]
@@ -122,7 +122,7 @@ def build_steady_state_msr(
         fuel_cycle:     ENRICHED_U or THORIUM [M-18]
         eps_strip:      off-gas strip efficiency [dimensionless]
     Returns:
-        (y0, rho_bias): length-18 state and the constant criticality bias [dk/k]
+        (y0, rho_bias): length-18 state and the calibrated criticality plug [dk/k]
     """
     n0 = power_fraction
     P0 = P_RATED_MSR_TH * n0
