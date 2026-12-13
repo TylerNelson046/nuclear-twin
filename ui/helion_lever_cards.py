@@ -272,7 +272,14 @@ class KpiStrip:
 
 def faithful_q_eng(faithful_traj, baseline: dict[str, float]) -> float:
     """Q_eng of the Faithful anchor: floor trajectory, η_recover at its locked default [H-15]."""
-    return q_eng_at_recovery(faithful_traj, eta_recover=ETA_RECOVER_DEFAULT, baseline=baseline)
+    return q_eng_at_recovery(
+        faithful_traj, eta_recover=ETA_RECOVER_DEFAULT, baseline=baseline, eta_circuit=0.0,
+    )
+
+
+# Separate η_circuit contribution id (Decision 8 / Phase E) — not folded into L1–L4.
+ETA_CIRCUIT_LEVER_ID: str = "η_circuit"
+ETA_CIRCUIT_LEVER_NAME: str = "Magnetic circuit recovery"
 
 
 def lever_sensitivities(
@@ -282,11 +289,10 @@ def lever_sensitivities(
 ) -> tuple[LeverSensitivity, ...]:
     """Rank levers by isolated Q_eng swing (Faithful → that lever alone at its ceiling).
 
-    L1 swings η_recover to its 0.95 ceiling on the *faithful* trajectory ([H-15], post-hoc).
-    L3 swings T_i/T_e to its ceiling — read from ``ceiling_ratio_traj`` (a re-run at the
-    dialed ratio) at the Faithful η_recover. L2/L4 do not move per-pulse Q_eng (§4.1, §3.2),
-    so their swing is 0 by construction. Ranked descending so L1's dominance is explicit
-    (HelionTwoModeSpec.md §3.3, [H-15] linearity).
+    L1 swings η_recover to its 0.95 ceiling on the *faithful* trajectory ([H-15], post-hoc),
+    with η_circuit pinned at 0. L3 swings T_i/T_e to its ceiling at Faithful η_recover /
+    η_circuit = 0. η_circuit swings alone to ETA_CIRCUIT_MAX on the faithful trajectory.
+    L2/L4 do not move per-pulse Q_eng (§4.1, §3.2). Ranked descending by |delta_q_eng|.
 
     Args:
         faithful_traj:      single-pulse trajectory at the Faithful (floor) ratio.
@@ -296,13 +302,24 @@ def lever_sensitivities(
         LeverSensitivity tuple, sorted by |delta_q_eng| descending.
     """
     base_q = faithful_q_eng(faithful_traj, baseline)
-    l1_q = q_eng_at_recovery(faithful_traj, eta_recover=ETA_RECOVER_CEILING, baseline=baseline)
-    l3_q = q_eng_at_recovery(ceiling_ratio_traj, eta_recover=ETA_RECOVER_DEFAULT, baseline=baseline)
+    l1_q = q_eng_at_recovery(
+        faithful_traj, eta_recover=ETA_RECOVER_CEILING, baseline=baseline, eta_circuit=0.0,
+    )
+    l3_q = q_eng_at_recovery(
+        ceiling_ratio_traj, eta_recover=ETA_RECOVER_DEFAULT, baseline=baseline, eta_circuit=0.0,
+    )
+    circuit_q = q_eng_at_recovery(
+        faithful_traj,
+        eta_recover=ETA_RECOVER_DEFAULT,
+        baseline=baseline,
+        eta_circuit=float(cfg.ETA_CIRCUIT_MAX),
+    )
     by_id: dict[str, float] = {
         "L1": l1_q - base_q,
         "L2": 0.0,
         "L3": l3_q - base_q,
         "L4": 0.0,
+        ETA_CIRCUIT_LEVER_ID: circuit_q - base_q,
     }
     sens = [
         LeverSensitivity(
@@ -313,6 +330,14 @@ def lever_sensitivities(
         )
         for card in LEVER_CARDS
     ]
+    sens.append(
+        LeverSensitivity(
+            lever_id=ETA_CIRCUIT_LEVER_ID,
+            name=ETA_CIRCUIT_LEVER_NAME,
+            delta_q_eng=by_id[ETA_CIRCUIT_LEVER_ID],
+            moves_per_pulse_qeng=True,
+        )
+    )
     return tuple(sorted(sens, key=lambda s: abs(s.delta_q_eng), reverse=True))
 
 
@@ -346,20 +371,33 @@ def lever_contributions(
     eta_recover: float,
     eta_circuit: float = 0.0,
 ) -> tuple[LeverContribution, ...]:
-    """Each lever's live Q_eng contribution at the *current* slider values (vs Faithful).
+    """Each lever's *isolated* live Q_eng contribution at current sliders (vs Faithful).
 
-    L1 is the marginal effect of the current η_recover on the faithful trajectory; L3 is the
-    marginal effect of the current ratio (read from ``current_ratio_traj``, a re-run at the
-    dialed ratio) at the Faithful η_recover; L2/L4 contribute 0 to per-pulse Q_eng (§4.1, §3.2).
+    Decision 8 / Phase E — isolated marginals, no double attribution:
+      - L1: change η_recover only (η_circuit pinned at 0)
+      - L3: change T_i/T_e only (η_recover = default, η_circuit = 0)
+      - η_circuit: change η_circuit only on the faithful trajectory
+      - L2/L4: 0 for per-pulse Q_eng (§4.1, §3.2)
+
+    Returns L1–L4 contributions followed by a dedicated η_circuit contribution.
     """
     base_q = q_eng_at_recovery(
         faithful_traj, eta_recover=ETA_RECOVER_DEFAULT, baseline=baseline, eta_circuit=0.0,
     )
+    # L1 — η_recover only; never fold η_circuit into this marginal.
     l1_q = q_eng_at_recovery(
-        faithful_traj, eta_recover=eta_recover, baseline=baseline, eta_circuit=eta_circuit,
+        faithful_traj, eta_recover=eta_recover, baseline=baseline, eta_circuit=0.0,
     )
+    # L3 — ratio trajectory only; Faithful η_recover and η_circuit = 0.
     l3_q = q_eng_at_recovery(
         current_ratio_traj,
+        eta_recover=ETA_RECOVER_DEFAULT,
+        baseline=baseline,
+        eta_circuit=0.0,
+    )
+    # Separate η_circuit lever — only this axis moves on the faithful trajectory.
+    circuit_q = q_eng_at_recovery(
+        faithful_traj,
         eta_recover=ETA_RECOVER_DEFAULT,
         baseline=baseline,
         eta_circuit=eta_circuit,
@@ -370,7 +408,7 @@ def lever_contributions(
         "L3": l3_q - base_q,
         "L4": 0.0,
     }
-    return tuple(
+    cards = tuple(
         LeverContribution(
             lever_id=card.lever_id,
             name=card.name,
@@ -379,6 +417,13 @@ def lever_contributions(
         )
         for card in LEVER_CARDS
     )
+    circuit = LeverContribution(
+        lever_id=ETA_CIRCUIT_LEVER_ID,
+        name=ETA_CIRCUIT_LEVER_NAME,
+        delta_q_eng=circuit_q - base_q,
+        moves_per_pulse_qeng=True,
+    )
+    return cards + (circuit,)
 
 
 def kpi_strip(

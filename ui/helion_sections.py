@@ -95,13 +95,19 @@ def compute_polaris_snapshot(
     *,
     eta_circuit: float = 0.0,
 ) -> PolarisSnapshot:
-    """Faithful single-pulse run: tie_te_mode='seeded', POLARIS, parasitic inactive."""
+    """Faithful single-pulse run: tie_te_mode='seeded', POLARIS, parasitic inactive.
+
+    Decision 8 / Phase E: Faithful always pins ``eta_circuit = 0``. The keyword is
+    accepted for call-site compatibility but ignored — exploration levers never move
+    the Faithful Beat / Polaris snapshot results.
+    """
+    _ = float(eta_circuit)  # ignored — Faithful lock (Decision 8)
     p = params.model_copy(update={"n_points": _SECTION_N_POINTS})
     result = run_mode_a(
         p,
         profile=POLARIS,
         tie_te_mode="seeded",
-        lever_overrides={"eta_circuit": float(eta_circuit)},
+        lever_overrides={"eta_circuit": float(cfg.ETA_CIRCUIT_DEFAULT)},
     )
     diag = extract_burn_peak_diagnostics(result)
     gain = dual_gain_for(result)                       # parasitic_active=False (default)
@@ -163,15 +169,16 @@ def _narrative_base_params() -> SinglePulseParams:
 
 
 def _ensure_faithful_snapshot(
-    params: SinglePulseParams, *, eta_circuit: float, force: bool = False,
+    params: SinglePulseParams, *, force: bool = False,
 ) -> PolarisSnapshot:
-    """Faithful (seeded, Polaris) snapshot — beats ①②③. Cached by η_circuit (Phase 5.7)."""
+    """Faithful (seeded, Polaris) snapshot — always pins η_circuit = 0 (Decision 8)."""
+    pinned = float(cfg.ETA_CIRCUIT_DEFAULT)
     snap = st.session_state.get("polaris_snapshot")
     cached_eta = st.session_state.get("polaris_snapshot_eta_circuit")
-    if force or snap is None or cached_eta != float(eta_circuit):
-        snap = compute_polaris_snapshot(params, eta_circuit=eta_circuit)
+    if force or snap is None or cached_eta != pinned:
+        snap = compute_polaris_snapshot(params, eta_circuit=pinned)
         st.session_state["polaris_snapshot"] = snap
-        st.session_state["polaris_snapshot_eta_circuit"] = float(eta_circuit)
+        st.session_state["polaris_snapshot_eta_circuit"] = pinned
     return snap
 
 
@@ -270,7 +277,8 @@ def render_helion_narrative_sidebar() -> None:
     # Slider label carries the plain-language name — no duplicate heading.
     _render_eta_circuit_slider()
     st.caption(
-        "Feeds the faithful pulse accounting; changing the slider recomputes it automatically."
+        "Exploration-only. Faithful baseline pins η_circuit = 0 (Decision 8); moving "
+        "this slider never changes the Faithful ledger."
     )
 
 
@@ -394,14 +402,12 @@ def _render_reading_map() -> None:
 def render_helion_narrative() -> None:
     """Single-mode educational Helion page — the five-beat Lackner-dispute walkthrough.
 
-    Auto-computes the faithful snapshot on first load (lever-independent), then renders
-    beats ①–⑤ top to bottom. The rebuttal levers in the sidebar drive beat ④'s
-    comparison charts live on rerun; nothing forces the reader to click Run."""
+    Auto-computes the faithful snapshot on first load (lever-independent; Decision 8
+    pins η_circuit = 0), then renders beats ①–⑤ top to bottom. The rebuttal levers in
+    the sidebar drive beat ④'s comparison charts live on rerun; nothing forces the
+    reader to click Run. Faithful beats never read the session η_circuit slider."""
     params = _narrative_base_params()
-    eta_circuit = float(
-        st.session_state.get("helion_lever_eta_circuit", cfg.ETA_CIRCUIT_DEFAULT)
-    )
-    faithful = _ensure_faithful_snapshot(params, eta_circuit=eta_circuit)
+    faithful = _ensure_faithful_snapshot(params)
 
     st.markdown(blurb("helion_intro"))
     _render_reading_map()

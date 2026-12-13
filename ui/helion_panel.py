@@ -272,11 +272,28 @@ def _init_session_state() -> None:
             st.session_state[key] = val
 
 
+def _eta_frac_from_session(key: str, default_frac: float) -> float:
+    """Read an efficiency session value as a 0–1 fraction (supports % widget storage)."""
+    raw = st.session_state.get(key, default_frac)
+    try:
+        raw_f = float(raw)
+    except (TypeError, ValueError):
+        return float(default_frac)
+    # Percent widget storage is > 1 (e.g. 95); legacy / test fractions stay ≤ 1.
+    if raw_f > 1.0:
+        return raw_f / 100.0
+    return raw_f
+
+
 def _lever_overrides_from_session() -> dict[str, float]:
     """Resolved §3.2 lever values from Exploration card session keys."""
     return {
-        "eta_recover": float(st.session_state.get("helion_lever_eta_recover", cfg.ETA_RECOVER_DEFAULT)),
-        "eta_circuit": float(st.session_state.get("helion_lever_eta_circuit", cfg.ETA_CIRCUIT_DEFAULT)),
+        "eta_recover": _eta_frac_from_session(
+            "helion_lever_eta_recover", cfg.ETA_RECOVER_DEFAULT,
+        ),
+        "eta_circuit": _eta_frac_from_session(
+            "helion_lever_eta_circuit", cfg.ETA_CIRCUIT_DEFAULT,
+        ),
         "f_rep": float(st.session_state.get("helion_lever_f_rep", cfg.F_REP_DEFAULT_HZ)),
         "ti_te_ratio": float(st.session_state.get("helion_lever_ti_te", cfg.TI_TE_RATIO_FLOOR)),
         "breeding_enabled": bool(st.session_state.get(
@@ -544,26 +561,43 @@ def _render_two_axis_gain_readout(readout: TwoAxisGainReadout) -> None:
 
 
 def _render_eta_circuit_slider() -> float:
-    """Circuit round-trip recovery slider [H-15]."""
-    cur = _clamp(
-        float(st.session_state.get("helion_lever_eta_circuit", cfg.ETA_CIRCUIT_DEFAULT)),
-        cfg.ETA_CIRCUIT_FLOOR,
-        cfg.ETA_CIRCUIT_SLIDER_MAX,
-    )
-    st.session_state["helion_lever_eta_circuit"] = cur
+    """Circuit round-trip recovery slider [H-15], labelled in % (cross-family convention).
+
+    Demonstrated ceiling is ETA_CIRCUIT_MAX (0.95 / 95%); the slider may go to
+    ETA_CIRCUIT_SLIDER_MAX (0.975 / 97.5%) and that beyond-demonstrated band is labelled.
+    """
+    key = "helion_lever_eta_circuit"
+    raw = st.session_state.get(key, cfg.ETA_CIRCUIT_DEFAULT)
+    try:
+        raw_f = float(raw)
+    except (TypeError, ValueError):
+        raw_f = float(cfg.ETA_CIRCUIT_DEFAULT)
+    # Migrate legacy 0–1 fraction storage to percent widget storage.
+    if raw_f <= 1.0:
+        st.session_state[key] = int(round(raw_f * 100.0))
+    lo_pct = int(round(float(cfg.ETA_CIRCUIT_FLOOR) * 100.0))
+    hi_pct = int(round(float(cfg.ETA_CIRCUIT_SLIDER_MAX) * 100.0))
+    demo_pct = int(round(float(cfg.ETA_CIRCUIT_MAX) * 100.0))
     st.slider(
-        "η_circuit — Magnetic circuit recovery [—]",
-        min_value=float(cfg.ETA_CIRCUIT_FLOOR),
-        max_value=float(cfg.ETA_CIRCUIT_SLIDER_MAX),
-        step=0.01,
-        key="helion_lever_eta_circuit",
+        "η_circuit — Magnetic circuit recovery [%]",
+        min_value=lo_pct,
+        max_value=hi_pct,
+        step=1,
+        key=key,
+        format="%d%%",
         help=(
             "Magnetic circuit recovery (η_circuit) — round-trip magnetic energy "
-            "returned to the capacitors [H-15]. Changing this re-runs the "
-            "demonstration automatically."
+            f"returned to the capacitors [H-15]. Demonstrated ceiling {demo_pct}% "
+            f"(S10); slider may go to {hi_pct}% and that band is beyond demonstrated. "
+            "Exploration-only — never moves the Faithful baseline (Decision 8)."
         ),
     )
-    return float(st.session_state["helion_lever_eta_circuit"])
+    frac = float(st.session_state[key]) / 100.0
+    if frac > float(cfg.ETA_CIRCUIT_MAX):
+        st.caption(
+            f"Beyond demonstrated ceiling ({demo_pct}%, S10) — hypothetical range only."
+        )
+    return frac
 
 
 def render_helion_pulse_kpis(diag: BurnPeakDiagnostics, *, hide_q_eng_headline: bool = False) -> None:
@@ -1048,15 +1082,20 @@ _LEVER_SLIDER_LABELS: dict[str, str] = {
     "L2": "f_rep — Repetition Rate",
     "L3": "T_i/T_e — Ion vs Electron Temp Ratio",
     "L4": "Fuel Breeding",
+    "η_circuit": "η_circuit — Magnetic Circuit Recovery",
 }
 
 
 def _render_exploration_lever_charts(base_params: SinglePulseParams) -> None:
     """L1–L4 comparison charts — sensitivity, KPI strip, radiation loss."""
     baseline = effective_constants(POLARIS)
-    eta_recover_cur = float(st.session_state["helion_lever_eta_recover"])
+    eta_recover_cur = _eta_frac_from_session(
+        "helion_lever_eta_recover", cfg.ETA_RECOVER_DEFAULT,
+    )
     ti_te_cur = float(st.session_state["helion_lever_ti_te"])
-    eta_circuit_cur = float(st.session_state.get("helion_lever_eta_circuit", cfg.ETA_CIRCUIT_DEFAULT))
+    eta_circuit_cur = _eta_frac_from_session(
+        "helion_lever_eta_circuit", cfg.ETA_CIRCUIT_DEFAULT,
+    )
 
     with st.spinner("Resolving lever comparison…"):
         faithful_traj = _lever_trajectory(base_params, ti_te_ratio=TI_TE_RATIO_FLOOR)
@@ -1071,48 +1110,32 @@ def _render_exploration_lever_charts(base_params: SinglePulseParams) -> None:
 
     st.markdown("**Q eng Contribution**")
     st.caption(
-        "Each lever's change in per-pulse Q_eng against the faithful 0D baseline, at its "
-        "**current sidebar setting**. The levers open *at* that baseline (η_recover starts "
-        "at the locked η_DEC), so these read 0.0000 until you move them — that is the "
-        "starting line, not a missing result. Move a slider, or read the **Target** column "
-        "below, to see where Helion's stated maxima land."
+        "Each lever's *isolated* change in per-pulse Q_eng against the faithful 0D "
+        "baseline (Decision 8): L1 changes η_recover only, L3 changes T_i/T_e only, and "
+        "η_circuit is its own marginal — never double-counted into L1/L3. f_rep is "
+        "average-power only (ΔQ = 0). Values open at the faithful floor until you move "
+        "a slider."
     )
-    cc = st.columns(len(LEVER_CARDS))
-    for col, card in zip(cc, LEVER_CARDS):
+    # Exhibit levers: L1, L3, η_circuit, and f_rep (ΔQ=0, labelled). L4 stays off the
+    # live strip (inventory-only; Phase F may delete the dead panel).
+    exhibit_ids = ("L1", "L3", "η_circuit", "L2")
+    cc = st.columns(len(exhibit_ids))
+    for col, lid in zip(cc, exhibit_ids):
         with col:
-            c = contrib_by_id[card.lever_id]
-            label = _LEVER_SLIDER_LABELS.get(card.lever_id, card.name)
-            if card.lever_id == "L4":
-                lt_bundle = st.session_state.get(_RESULT_KEY_C)
-                if lt_bundle is not None:
-                    ro = l4_fuel_inventory_readout(lt_bundle.lifetime)
-                    st.metric(
-                        f"{label} ΔHe³", f"{ro.delta_N_He3_bulk:.2e}",
-                        help="Net change in bulk ³He inventory over the lifetime run "
-                             "[H-14] — the breeding trend, not a gain claim.",
-                    )
-                else:
-                    # No lifetime run in this view. L4 is a cumulative-inventory lever and
-                    # contributes nothing to per-pulse Q_eng, so say that rather than
-                    # showing a bare dash that reads as a broken readout.
-                    st.metric(
-                        f"{label} ΔQ eng", "n/a",
-                        help="L4 breeds ³He/T across many pulses [H-14]; it does not move "
-                             "per-pulse Q_eng, so there is no single-pulse contribution "
-                             "to report. Its effect is a lifetime inventory trend — see "
-                             "the L4 card above.",
-                    )
-            elif card.moves_per_pulse_qeng:
-                st.metric(
-                    f"{label} ΔQ eng", f"{c.delta_q_eng:+.4f}",
-                    help="Change in per-pulse Q_eng [H-15] contributed by this lever at "
-                         "its current setting, measured against the faithful 0D baseline.",
-                )
-            else:
+            c = contrib_by_id[lid]
+            label = _LEVER_SLIDER_LABELS.get(lid, c.name)
+            if lid == "L2":
                 st.metric(
                     f"{label} ΔQ eng", "0.0000",
                     help="Exactly zero by construction: repetition rate raises AVERAGE "
-                         "power, never per-pulse Q_eng (HelionTwoModeSpec §4.1).",
+                         "power only — per-pulse Q_eng is invariant (ΔQ = 0).",
+                )
+            else:
+                st.metric(
+                    f"{label} ΔQ eng", f"{c.delta_q_eng:+.4f}",
+                    help="Isolated change in per-pulse Q_eng [H-15] from this lever alone "
+                         "at its current setting, measured against the faithful 0D "
+                         "baseline (η_circuit pinned at 0 for L1/L3).",
                 )
 
     _render_lever_sensitivity(faithful_traj, ceiling_traj, baseline)
