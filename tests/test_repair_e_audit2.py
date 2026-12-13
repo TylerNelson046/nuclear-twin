@@ -158,7 +158,7 @@ def test_e_helion_levers_retain_across_family_switch_and_move_exploration() -> N
 
 
 def test_e_helion_one_bundle_ledger_reconciles_with_fusion() -> None:
-    """Ledger / levers / gap share one Faithful result; fusion present; numbers reconcile."""
+    """Faithful ledger: E_cap partition ≡ 100%; fusion aside with useful precision."""
     params = nominal_single_pulse_params()
     faithful = compute_polaris_snapshot(params)
     bundle = build_exhibit_bundle(
@@ -170,15 +170,23 @@ def test_e_helion_one_bundle_ledger_reconciles_with_fusion() -> None:
 
     budget = cycle_budget_for(bundle.faithful.result)
     gain = dual_gain_for(bundle.faithful.result)
-    data = build_net_energy_bar_data(budget, gain, always_show_fusion=True)
-    labels = [s.label for s in data.sources]
-    assert "Fusion Recovery" in labels
+    data = build_net_energy_bar_data(
+        budget, gain, always_show_fusion=True, show_all_terms=True,
+    )
+    # Fusion is NOT an E_cap partition slice.
+    assert "Fusion Recovery" not in [s.label for s in data.sources]
+    assert data.fusion_recovery_pct > 0.0
+    assert data.fusion_recovery_pct < 0.01  # tiny but nonzero (~9e-5%)
+    # Every E_cap term present (including zeros).
+    src_labels = {s.label for s in data.sources}
+    snk_labels = {s.label for s in data.sinks}
+    assert "Compression Recovery" in src_labels
+    assert "Vacuum / Coil Field Recovery" in src_labels
+    assert "Vacuum / Coil Field (unrecovered)" in snk_labels
+    assert "Plasma Cycle Losses" in snk_labels
     # Recovered bar matches Q_eng·100
     assert data.pct_recovered == pytest.approx(min(data.q_eng, 1.0) * 100.0, rel=1e-9)
-    src = sum(s.pct for s in data.sources)
-    snk = sum(s.pct for s in data.sinks)
-    assert src + snk == pytest.approx(100.0, abs=0.05)
-    # Isolated contribs are exactly the three contested levers
+    assert data.e_cap_partition_pct == pytest.approx(100.0, abs=1e-6)
     ids = {c.lever_id for c in bundle.contributions}
     assert ids == {"L1", "L3", "η_circuit"}
 
