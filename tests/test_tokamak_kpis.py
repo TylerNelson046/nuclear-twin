@@ -152,17 +152,18 @@ def test_reference_discharge_is_inside_the_operating_box(machine_key):
 
 def _viable_ignited_point():
     """
-    Max-viable-Q corner: Q ~ 3140 with NO boundary crossed (f_beta 0.92, f_G 1.00).
+    Max-viable-Q corner: Q ~ 3100 with NO boundary crossed (f_beta ~0.91, f_G 0.99).
 
-    This is the important case — a huge Q that is NOT explained away by disruption. The
-    plasma has ignited, so P_fus no longer responds to P_aux and Q = P_fus/P_aux just
-    reports the shrinking denominator.
+    Phase E audit: the inclusive project UI band treats f_G >= 1.0 as TRIP + terminated,
+    so this fixture sits just inside (0.99) rather than on the Greenwald wall. Huge Q here
+    is NOT explained away by disruption — the plasma has ignited, so P_fus no longer
+    responds to P_aux and Q = P_fus/P_aux just reports the shrinking denominator.
     """
     from dataclasses import replace
 
     m = replace(get_machine(cfg.TOK_MACHINE_ITER), Ip=18.0, B0=6.9)
     return solve_operating_point(
-        TokamakDrivers(machine=m, f_G=1.0, Z_eff=1.0, P_aux_MW=1.0, H98=1.0),
+        TokamakDrivers(machine=m, f_G=0.99, Z_eff=1.0, P_aux_MW=1.0, H98=1.0),
     )
 
 

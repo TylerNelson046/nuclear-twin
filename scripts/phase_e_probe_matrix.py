@@ -6,6 +6,12 @@ import json
 import re
 import sys
 from dataclasses import asdict, dataclass
+from pathlib import Path
+
+# Allow `python3 scripts/phase_e_probe_matrix.py` from repo root without PYTHONPATH.
+_ROOT = Path(__file__).resolve().parents[1]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
 
 from conftest import make_app_test
 import config as cfg
