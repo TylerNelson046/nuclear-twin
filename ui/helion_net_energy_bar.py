@@ -1,7 +1,8 @@
 # ui/helion_net_energy_bar.py — Net-energy distance bar for Helion results [H-15].
 #
 # Horizontal stacked bar: recovered energy (green) vs deficit to Q_eng = 1 (red).
-# Optional breakdown rows label energy sources (green) and sinks (red) as % of E_cap.
+# Ledger breakdown: E_cap partition (sources+sinks ≡ 100%) plus fusion recovery
+# reported separately (fusion yield is not an E_cap slice).
 
 from __future__ import annotations
 
@@ -13,8 +14,6 @@ import streamlit as st
 
 from physics.helion.gain import CycleEnergyBudget, DualGain
 from ui.theme import COLORS, apply_plotly_theme, render_plotly_chart
-
-_MIN_BREAKDOWN_PCT = 0.05  # hide negligible slices in the breakdown rows
 
 
 @dataclass(frozen=True)
@@ -35,6 +34,21 @@ class NetEnergyBarData:
     at_or_above_unity: bool
     sources: tuple[EnergyBreakdownItem, ...]
     sinks: tuple[EnergyBreakdownItem, ...]
+    # Fusion yield recovery — NOT an E_cap partition slice (shown separately).
+    fusion_recovery_pct: float
+    e_cap_partition_pct: float  # sources + sinks; must be 100 within float noise
+
+
+def _fmt_ledger_pct(pct: float) -> str:
+    """Useful precision for tiny fusion slices (e.g. 9.437e-05%), not 0.0%."""
+    ap = abs(float(pct))
+    if ap == 0.0:
+        return "0%"
+    if ap < 0.01:
+        return f"{pct:.3e}%"
+    if ap < 1.0:
+        return f"{pct:.4f}%"
+    return f"{pct:.2f}%"
 
 
 def build_net_energy_bar_data(
@@ -42,8 +56,16 @@ def build_net_energy_bar_data(
     gain: DualGain | None = None,
     *,
     always_show_fusion: bool = False,
+    show_all_terms: bool = False,
 ) -> NetEnergyBarData:
-    """Derive chart fractions from the [H-15] cycle budget (and optional DualGain)."""
+    """Derive chart fractions from the [H-15] cycle budget (and optional DualGain).
+
+    Denominator is ``E_cap``. The E_cap partition (compression recovery + circuit
+    recovery + unrecovered vacuum + circuit loss + recovery inefficiency + plasma
+    cycle losses) sums to exactly 100%. Fusion recovery is *additional* recovered
+    energy from fusion yield and is **not** added into that partition.
+    """
+    _ = always_show_fusion  # retained for call-site compat; fusion always tracked
     E_cap = float(budget.E_cap)
     q_eng = float(gain.Q_eng_gross if gain is not None else budget.Q_eng)
     if not math.isfinite(q_eng) or E_cap <= 0.0:
@@ -54,44 +76,33 @@ def build_net_energy_bar_data(
             at_or_above_unity=False,
             sources=(),
             sinks=(),
+            fusion_recovery_pct=float("nan"),
+            e_cap_partition_pct=float("nan"),
         )
 
     pct_recovered = min(q_eng, 1.0) * 100.0
     pct_deficit = max(0.0, 1.0 - q_eng) * 100.0
     scale = 100.0 / E_cap
 
-    # The ledger is derived from the authoritative [H-15] budget (single source of
-    # truth); ``gain`` is used only for the headline q_eng, which — after the matching
-    # compute_dual_gain fix — equals ``budget.Q_eng`` when a gain is supplied.
     part = budget.partition
     stages = budget.stages
-    eta = float(budget.eta_recover)          # [H-15] plasma-coupled recovery factor
-    eta_circuit = float(budget.eta_circuit)  # [H-15] §3.9 vacuum-field circuit recovery
+    eta = float(budget.eta_recover)
+    eta_circuit = float(budget.eta_circuit)
     w_in = float(stages.W_in)
     w_exp = float(stages.W_exp)
     e_vacuum = float(part.E_vacuum_field)
 
     e_recov_comp = eta * w_exp
-    e_recov_fus = eta * float(stages.E_fus_charged_coupled)  # charged-fusion recovery (tiny in 0D)
-    # [H-15] §3.9 (S10): the vacuum/coil field is the LARGEST slice (~94% of E_cap) and is
-    # mostly RECOVERABLE on the resonant RLC round-trip — treating it as pure loss is the
-    # "(b) vacuum-field unrecoverable" fallacy the spec marks False. Split it into the
-    # recovered part (a source) and only the unrecovered remainder (a sink).
+    e_recov_fus = eta * float(stages.E_fus_charged_coupled)
     e_recov_circuit = eta_circuit * e_vacuum
     e_vacuum_unrecovered = max(0.0, (1.0 - eta_circuit) * e_vacuum)
-
-    # Partition E_cap into non-overlapping slices that sum to 100% (E_recov_fus tiny in 0D):
-    #   E_cap = E_recov_comp + E_recov_circuit                         (recovered sources)
-    #         + E_vacuum_unrecovered + E_circuit + (1−η)·W_exp + (W_in − W_exp)   (sinks)
-    # The three recovered slices sum to budget.E_recovered = Q_eng·E_cap, so the green
-    # source total matches the headline "recovered" fraction exactly.
     e_recovery_ineff = max(0.0, (1.0 - eta) * w_exp)
-    e_plasma_gap = max(0.0, w_in - w_exp)  # brems, transport, thermal retention (plasma leg)
+    e_plasma_gap = max(0.0, w_in - w_exp)
 
+    # E_cap partition — must sum to 100% (fusion excluded).
     sources: list[EnergyBreakdownItem] = [
         EnergyBreakdownItem("Compression Recovery", e_recov_comp * scale),
         EnergyBreakdownItem("Vacuum / Coil Field Recovery", e_recov_circuit * scale),
-        EnergyBreakdownItem("Fusion Recovery", e_recov_fus * scale),
     ]
     sinks: list[EnergyBreakdownItem] = [
         EnergyBreakdownItem("Vacuum / Coil Field (unrecovered)", e_vacuum_unrecovered * scale),
@@ -100,23 +111,26 @@ def build_net_energy_bar_data(
         EnergyBreakdownItem("Plasma Cycle Losses", e_plasma_gap * scale),
     ]
 
-    def _keep(items: list[EnergyBreakdownItem]) -> tuple[EnergyBreakdownItem, ...]:
-        out: list[EnergyBreakdownItem] = []
-        for item in items:
-            if item.pct >= _MIN_BREAKDOWN_PCT:
-                out.append(item)
-            elif always_show_fusion and item.label == "Fusion Recovery":
-                # Phase E audit: fusion is material to the story even when ≪ 0.05%.
-                out.append(item)
-        return tuple(out)
+    fusion_pct = e_recov_fus * scale
+    partition_pct = sum(s.pct for s in sources) + sum(s.pct for s in sinks)
+
+    if show_all_terms:
+        out_sources: tuple[EnergyBreakdownItem, ...] = tuple(sources)
+        out_sinks: tuple[EnergyBreakdownItem, ...] = tuple(sinks)
+    else:
+        # Non-exhibit call sites: drop tiny / zero E_cap slices.
+        out_sources = tuple(s for s in sources if s.pct >= 0.05)
+        out_sinks = tuple(s for s in sinks if s.pct >= 0.05)
 
     return NetEnergyBarData(
         q_eng=q_eng,
         pct_recovered=pct_recovered,
         pct_deficit=pct_deficit,
         at_or_above_unity=q_eng >= 1.0,
-        sources=_keep(sources),
-        sinks=_keep(sinks),
+        sources=out_sources,
+        sinks=out_sinks,
+        fusion_recovery_pct=fusion_pct,
+        e_cap_partition_pct=partition_pct,
     )
 
 
@@ -158,7 +172,10 @@ def _build_main_bar_figure(data: NetEnergyBarData) -> go.Figure:
         annotation_position="top right",
     )
     fig.update_layout(barmode="stack", showlegend=True)
-    fig.update_xaxes(title_text="% of capacitor input", range=[0, max(105.0, data.pct_recovered + data.pct_deficit + 5.0)])
+    fig.update_xaxes(
+        title_text="% of capacitor input",
+        range=[0, max(105.0, data.pct_recovered + data.pct_deficit + 5.0)],
+    )
     fig.update_yaxes(showticklabels=False)
     return apply_plotly_theme(fig, height=120)
 
@@ -166,20 +183,28 @@ def _build_main_bar_figure(data: NetEnergyBarData) -> go.Figure:
 def _build_breakdown_figure(
     sources: tuple[EnergyBreakdownItem, ...],
     sinks: tuple[EnergyBreakdownItem, ...],
+    *,
+    fusion_pct: float | None = None,
 ) -> go.Figure:
-    """Mini labeled bars — sources (green) above sinks (red)."""
+    """Mini labeled bars — E_cap partition sources/sinks; fusion as a separate note bar."""
     labels = [item.label for item in sources] + [item.label for item in sinks]
     values = [item.pct for item in sources] + [item.pct for item in sinks]
     colors = [COLORS["green"]] * len(sources) + ["#e74c3c"] * len(sinks)
+    texts = [_fmt_ledger_pct(v) for v in values]
+    if fusion_pct is not None and math.isfinite(fusion_pct):
+        labels = labels + ["Fusion Recovery (not an E_cap slice)"]
+        values = values + [fusion_pct]
+        colors = colors + ["#2ecc71"]
+        texts = texts + [_fmt_ledger_pct(fusion_pct)]
     fig = go.Figure(
         go.Bar(
             y=labels,
             x=values,
             orientation="h",
             marker=dict(color=colors),
-            text=[f"{v:.1f}%" for v in values],
+            text=texts,
             textposition="outside",
-            hovertemplate="%{y}<br>%{x:.2f}% of E_cap<extra></extra>",
+            hovertemplate="%{y}<br>%{x:.6g}% of E_cap<extra></extra>",
         )
     )
     fig.update_layout(showlegend=False)
@@ -195,10 +220,13 @@ def render_net_energy_bar(
     key_prefix: str = "helion",
     suppress_headline: bool = False,
     always_show_fusion: bool = False,
+    show_all_terms: bool = False,
 ) -> None:
     """Render the net-energy distance bar and optional energy-ledger breakdown."""
+    # Exhibit path: always show every E_cap term + fusion with precision.
+    show_all = bool(show_all_terms or always_show_fusion)
     data = build_net_energy_bar_data(
-        budget, gain, always_show_fusion=always_show_fusion,
+        budget, gain, always_show_fusion=always_show_fusion, show_all_terms=show_all,
     )
     if not math.isfinite(data.q_eng):
         st.warning("Net energy bar unavailable — invalid Q_eng or E_cap.")
@@ -217,25 +245,33 @@ def render_net_energy_bar(
             )
         st.markdown(headline)
 
-    render_plotly_chart(_build_main_bar_figure(data), use_container_width=True, key=f"{key_prefix}_net_energy_main")
+    render_plotly_chart(
+        _build_main_bar_figure(data),
+        use_container_width=True,
+        key=f"{key_prefix}_net_energy_main",
+    )
 
-    # Numeric reconciliation: sources + sinks ≈ 100% of E_cap; recovered ≈ Q_eng·100.
     src_sum = sum(s.pct for s in data.sources)
     snk_sum = sum(s.pct for s in data.sinks)
     st.caption(
-        f"Ledger reconciliation: sources {src_sum:.4f}% + sinks {snk_sum:.4f}% = "
-        f"{src_sum + snk_sum:.4f}% of E_cap; recovered bar {data.pct_recovered:.4f}% "
-        f"(Q_eng·100)."
+        f"E_cap partition (denominator = E_cap): sources {_fmt_ledger_pct(src_sum)} + "
+        f"sinks {_fmt_ledger_pct(snk_sum)} = {_fmt_ledger_pct(data.e_cap_partition_pct)} "
+        f"(must be 100%). Fusion recovery {_fmt_ledger_pct(data.fusion_recovery_pct)} "
+        f"of E_cap is additional recovered energy from fusion yield — not an E_cap slice. "
+        f"Recovered bar {data.pct_recovered:.4f}% = Q_eng·100 "
+        f"(= E_cap-sourced recovery + fusion)."
     )
 
     show_breakdown = st.checkbox(
         "Show energy sources & sinks",
-        value=bool(always_show_fusion),
+        value=bool(show_all),
         key=f"{key_prefix}_net_energy_breakdown",
     )
-    if show_breakdown and (data.sources or data.sinks):
+    if show_breakdown and (data.sources or data.sinks or math.isfinite(data.fusion_recovery_pct)):
         render_plotly_chart(
-            _build_breakdown_figure(data.sources, data.sinks),
+            _build_breakdown_figure(
+                data.sources, data.sinks, fusion_pct=data.fusion_recovery_pct,
+            ),
             use_container_width=True,
             key=f"{key_prefix}_net_energy_detail",
         )

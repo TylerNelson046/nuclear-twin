@@ -447,12 +447,12 @@ BLURBS: dict[str, str] = {
         "dominated by magnetic compression-recovery, not fusion."
     ),
     "helion_beat_rebuttals": (
-        "Only the levers that materially move the per-pulse answer are shown: "
-        "**η_recover**, **T_i/T_e**, and **η_circuit** (each as an isolated marginal). "
-        "**f_rep** is included only as average-power context — it does not change "
-        "per-pulse Q_eng (ΔQ = 0). Every value is a conditional (**IF**) input on the "
-        "same engine, never a model prediction, and never a claim that net electrical "
-        "gain has been achieved."
+        "Three contested **IF** levers are shown as isolated marginals: "
+        "**η_recover**, **T_i/T_e**, and **η_circuit**. η_circuit dominates the "
+        "modeled ΔQ; T_i/T_e's effect in this 0D closure is tiny. **f_rep** / breeding "
+        "are omitted here — they do not change per-pulse Q_eng. Every value is a "
+        "conditional input on the same engine, never a model prediction, and never a "
+        "claim that net electrical gain has been achieved."
     ),
     "helion_beat_why_0d": (
         "**What public data cannot settle.** Sustaining T_i/T_e against equipartition "
