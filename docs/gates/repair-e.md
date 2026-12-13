@@ -2,7 +2,7 @@
 
 **Base tip:** `37fd9da` (`production`)  
 **Brief:** `RRepair.md` Phase E + Decision 8 + Appendix A (MSR Δβ, Helion residual)  
-**Status:** E.1–E.6 **implemented** on cloud branch. Awaiting independent audit.  
+**Status:** E.1–E.6 **implemented**; independent-audit blockers (slider ownership, one-run exhibit, 3 levers, η_circuit 97.5%, tokamak terminate/POPCON/f_G, Z_eff disclose, MSR xenon axis) fixed with rendered AppTest proof. Awaiting independent audit.  
 **Do not tag. Do not FF `main`. Do not start Phase F / 8 / 9.**
 
 Pinning rule: do not embed this file's own commit SHA as "ending commit."
@@ -20,6 +20,7 @@ Pinning rule: do not embed this file's own commit SHA as "ending commit."
 | E.5 | Lackner exhibit UI (question → ledger → assumptions → levers → gap → conclusion); persist levers; strip sweeps/R7 leakage; calibrated anchor headline | DONE |
 | E.6 | Residual test honesty (no 100% residual under 105% “closes”); Helion AppTests | DONE |
 | Appx A | MSR Δβ + Helion residual cleared; chart residuals live-checked where code-controllable (pixel QA deferred) | DONE / DEFERRED pixel |
+| Audit | Slider ownership (restore only on enter); one shared exhibit bundle; exactly 3 contested levers; η_circuit max 97.5%; gap η_circuit/TiTe/combined @ .95; terminate T+P_fus; POPCON omit when terminated; f_G≥1; Z_eff disclose; house-load from actuals; MSR xenon y2; deep AppTests | DONE |
 
 ---
 
@@ -31,73 +32,78 @@ Pinning rule: do not embed this file's own commit SHA as "ending commit."
 4. `8bec95e` — `repair-e step-e.4: Helion faithful η_circuit pin + isolated lever marginals`
 5. `1ce2d3e` — `repair-e step-e.5: Helion Lackner exhibit UI simplification`
 6. `504b69e` — `repair-e step-e.6: Helion residual test honesty + AppTests`
-7. Integration merges onto `cursor/phase-e-family-coherence-8570`
+7. `3b72fe9` — `repair-e step-e.gate: persistence fix, probe matrix, gate evidence`
+8. Audit-blocker fixups on `cursor/phase-e-family-coherence-8570` (this tip)
 
 ---
 
 ## Code-generated gate values (no physics equation changes)
 
+Generated from live helpers (not hand-copied).
+
 ### Tokamak Compare defaults (100% of each machine’s design)
 
-| Machine | f_G | Z_eff | P_aux [MW] | T [keV] | Q | P_fus [MW] |
-|---------|-----|-------|------------|---------|---|------------|
-| ITER | 0.85 | 1.7 | 50.0 | **8.9584** | **9.3046** | **465.23** |
-| SPARC (AFTER) | 0.37 | 1.5 | 11.0 | **7.2684** | **10.3901** | **114.29** |
-| SPARC (BEFORE — shared ITER abs) | 0.85 | 1.7 | 11.0 | 0.9414 | 0.0053 | 0.06 |
+| Machine | f_G | Z_eff | P_aux [MW] | T [keV] | Q | P_fus [MW] | House [MWe] |
+|---------|-----|-------|------------|---------|---|------------|-------------|
+| ITER | 0.85 | 1.7 | 50.0 | **8.9584** | **9.3046** | **465.23** | **125.0** |
+| SPARC | 0.37 | 1.5 | 11.0 | **7.2684** | **10.3901** | **114.29** | **27.5** |
 
-SPARC house load display: **27.5 MWe** (`P_aux_ref/η_aux = 11/0.4`). Was ≈28 via `.0f`.
+House-load subtitle uses `plant_output(...).P_recirc` per machine (not hardcoded 27.5/125).  
+Z_eff % of design that exits UI domain **[1.0, 3.0]** returns `(raw, applied)` clamps — disclosed in Compare UI (never silent). At 100% design, clamps = `{}`.
 
-Z_eff when applying % of design is clamped to UI range **[1.0, 3.0]** (display/control plumbing only).
+### Terminated ITER
 
-### Terminated ITER (`f_G=1.15`)
+| Case | Result |
+|------|--------|
+| `f_G=1.15` | Temp / Confinement / Ignition / Fusion → 0 + `TERMINATED`; Density TRIP; burn **T and P_fus** traces zeroed by meta qty |
+| `f_G=1.000` | Inclusive: Density TRIP **and** `_shot_terminated` True; Plasma temperature → 0 |
+| POPCON when terminated | Operating-point star **omitted**; annotation contains `TERMINATED` |
 
-Plasma temperature / Confinement time / Ignition margin / Fusion power → `value=0`, `value_override=0`, description `TERMINATED — …`. Density limit TRIP; Pressure limit remains NORMAL (Troyon not crossed). Burn `P_fus` traces collapsed by meta/`P_fus` identity (single + Compare).
+### Helion Decision 8 + audit
 
-### Helion Decision 8
+| Quantity | Value |
+|----------|-------|
+| Faithful Q_eng (η_circuit pinned 0) | **0.032082** |
+| Exploration Q_eng @ η_recover=0.95, T_i/T_e=8, η_circuit=0.9 | **0.882789** |
+| L1 ΔQ (isolated) | **+0.006015** |
+| L3 ΔQ (isolated) | **~0** |
+| η_circuit ΔQ @ 0.9 (isolated) | **+0.844690** |
+| Contested levers on exhibit | **exactly 3** (η_recover, T_i/T_e, η_circuit) — f_rep / L4 breeding off page |
+| η_circuit slider max | **97.5%** (`_frac_to_pct_tenths(0.975)`; `int(round(0.975*100))=98` trap avoided) |
+| Faithful baseline η_circuit | **0** |
+| Ledger | Fusion Recovery always shown; sources+sinks ≈ **100.0001%** of E_cap; one shared `HelionExhibitBundle` |
+| Gap table | η_circuit requirement + T_i/T_e closure + combined-bound @ η_recover=.95, η_circuit=.95, T_i/T_e=10 |
+| Slider ownership | `restore_helion_levers` only on family **enter**; persist only on **leave**; same-family rerun never overwrites widgets |
 
-| Quantity | BEFORE | AFTER |
-|----------|--------|-------|
-| Faithful Q_eng @ η_circuit arg/slider 0.9 | ~0.877 (leaked) | **0.032082** (pinned = η_circuit=0) |
-| L1 ΔQ @ η_recover=0.95, η_circuit=0.9 | +0.851 (double-count) | **+0.006** |
-| L3 ΔQ @ T_i/T_e=8, η_circuit=0.9 | +0.845 (double-count) | **~0** |
-| η_circuit separate marginal @ 0.9 | missing | **+0.845** |
+### MSR Compare (xenon axis)
 
-Full-pulse / preset residual: no longer asserts “closes” under 105% with ~100% residual. Burn-hold remains `< 12%`. Preset residual documented as order-unity band (does not close).
+Xenon on **yaxis2**; primary net/Δβ autoscale stays readable (`Δβ_circ ≈ +204 / +96` pcm visible; primary range within ±800 pcm, not ±2500).
 
 ### Physics diffs
 
-**None** to governing equations or vault constants. Compare input plumbing (fractions × machine refs) only. Helion accounting attribution fixed in UI orchestration (`lever_contributions` / faithful pin); 0D engine unchanged.
+**None** to governing equations or vault constants. UI plumbing / display / ownership only.
 
 ---
 
-## Failing-before / passing-after tests
+## Deep AppTest proofs (audit)
 
-| Test | Old failure | Now |
-|------|-------------|-----|
-| `test_e2_compare_defaults_*` | SPARC Q≈0.01 / T≈0.94 | SPARC Q≈10.39 / T≈7.27 |
-| `test_e2_terminated_*` | Temp/τ/ignition healthy; burn rose | Collapsed TERMINATED; P_fus zeroed by identity |
-| `test_e2_reset_*` | Machine keys popped | Explicit per-machine defaults written |
-| `test_e2_popcon_annotates_off_range_temperature` | Star clipped silently | Off-range annotation |
-| `test_e3_compare_*` / docstring / demo | Xenon absent + dishonest banner; `++`; ρ_net(0)=0 docstring; expander closed | Fixed |
-| `test_e4_*` / `test_e5_*` (Helion) | Faithful moved; double-count; sprawl; 1.05 residual claim | Pinned; isolated; exhibit; honest residual |
+| Test | Assertion |
+|------|-----------|
+| `test_e_helion_levers_retain_across_family_switch_and_move_exploration` | Every lever non-default → rerun → PWR → drop widgets → Helion; exact retention; exploration moves; Faithful Q invariant; slider max 97.5 |
+| `test_e_helion_one_bundle_ledger_reconciles_with_fusion` | Shared Faithful result; Fusion present; src+sink≈100%; lever ids = {L1,L3,η_circuit} |
+| `test_e_helion_gap_table_names_eta_circuit_and_combined_at_95` | Rendered gap names η_circuit req + combined @ .95 |
+| `test_e_tokamak_*` | Compare KPIs; house from actuals; Z_eff clamp disclosed; T+P_fus zeroed; f_G=1 TRIP+terminate; POPCON omit |
+| `test_e_msr_*` | Xenon secondary axis; demo control_pcm=100 |
+
+Do **not** claim legend/pixel QA from AppTest.
 
 ---
 
 ## Suite / live checks
 
-- Full suite on integration tip (pre-gate-doc fixup): **1153 passed, 3 xfailed, 0 failed**, 10331 warnings (Bosch–Hale [H-12] range noise — Phase F D7).
-- Phase E AppTests: `tests/test_repair_e.py` + `tests/test_repair_e_helion.py` green (incl. seeded T_i/T_e survives first sidebar mount).
-- Probe matrix (`scripts/phase_e_probe_matrix.py`): **22/22 passed** — ITER, SPARC (27.5 MWe), Compare defaults, termination, Restore, MSR Compare/demo/low flow, Helion faithful/favorable, every contested lever low/default/high, family-switch persistence, homepage, PWR defaults. Zero traceback; no absurd NORMAL on terminated plasma performance; Helion ledger Faithful invariant under η_circuit sweep.
-- Browser pixel QA: **deferred** (unavailable) — not claimed from AppTest. Chart residuals (Compare aux label → `% of design`, legend margins, SPARC 27.5 / pulse framing, MSR legend `b=110`) code-fixed where controllable.
-
----
-
-## Decisions Cursor made (brief-unspecified)
-
-1. Compare f_G / Z_eff / aux use `% of design` shared fraction keys (`tok_fg_frac`, etc.); f_G max raised so SPARC can still cross Greenwald (~270%+ of 0.37).
-2. Helion surface replaced with one Lackner exhibit (Tyler ruling) rather than patching five-beat sprawl in place; dead sweep modules left on disk for Phase F.
-3. η_recover / η_circuit sidebar shown as **%** (cross-family convention).
-4. Residual “closes” claim removed; order-unity residual documented rather than inventing new enthalpy accounting (physics change would need approved diff).
+- Full suite: see tip commit message / CI after push.
+- Probe matrix (`scripts/phase_e_probe_matrix.py`): deep retention + η_circuit 97.5 high.
+- Browser pixel QA: **deferred** — not claimed from AppTest.
 
 ---
 

@@ -73,7 +73,8 @@ def _compare_runs_from_ui_inputs(inputs: dict):
     from ui import tokamak_dashboard as td
 
     if hasattr(td, "_compare_machine_runs"):
-        return td._compare_machine_runs(inputs)
+        out = td._compare_machine_runs(inputs)
+        return out[0] if isinstance(out, tuple) else out
 
     # Legacy buggy path: shared absolute ITER f_G / Z_eff + aux frac from ITER MW.
     ip_frac = float(inputs.get("Ip_frac", 1.0))
@@ -130,7 +131,7 @@ def test_e2_compare_defaults_sparc_not_collapsed_unit() -> None:
     assert hasattr(td, "_compare_machine_runs"), (
         "Compare must expose _compare_machine_runs so per-machine fractions are applied"
     )
-    runs = td._compare_machine_runs(inputs_frac)
+    runs, _clamps = td._compare_machine_runs(inputs_frac)
     op = runs[cfg.TOK_MACHINE_SPARC].op
     assert op.T_keV == pytest.approx(7.27, abs=0.15)
     assert op.Q == pytest.approx(10.4, abs=0.4)
@@ -185,7 +186,7 @@ def test_e2_compare_defaults_apptest_sparc_alive() -> None:
         except Exception:
             pytest.fail(f"Compare sidebar missing % of design slider key={key}")
 
-    runs = td._compare_machine_runs(inputs)
+    runs, _clamps = td._compare_machine_runs(inputs)
     cards = {
         c.label: c
         for c in _transient_kpi_cards(
@@ -220,7 +221,7 @@ def test_e2_terminated_collapses_temp_confinement_ignition() -> None:
 
 
 def test_e2_burn_chart_collapses_pfus_by_trace_identity() -> None:
-    """P_fus traces collapse by meta/uid or P_fus marker — not fragile 'fusion' substring."""
+    """T and P_fus traces collapse by meta qty — not fragile 'fusion' substring."""
     from ui import tokamak_dashboard as td
 
     m = get_machine(cfg.TOK_MACHINE_ITER)
@@ -234,14 +235,44 @@ def test_e2_burn_chart_collapses_pfus_by_trace_identity() -> None:
         tr for tr in fig.data
         if "P_fus" in str(getattr(tr, "name", ""))
     ]
+    t_traces = [
+        tr for tr in fig.data
+        if "T [keV]" in str(getattr(tr, "name", ""))
+    ]
     assert pfus_traces, "expected a P_fus trace"
+    assert t_traces, "expected a T [keV] trace"
     assert all("fusion" not in str(tr.name).lower() for tr in pfus_traces)
 
     assert hasattr(td, "_collapse_terminated_burn_traces")
     td._collapse_terminated_burn_traces(fig, {cfg.TOK_MACHINE_ITER: run})
-    for tr in pfus_traces:
+    for tr in list(pfus_traces) + list(t_traces):
         y = np.asarray(tr.y, dtype=float)
         assert np.all(y == 0.0), f"{tr.name} not collapsed after termination"
+
+
+def test_e2_fg_equals_one_is_trip_and_terminated() -> None:
+    """f_G = 1.000: Density TRIP and discharge termination must agree (inclusive)."""
+    m = get_machine(cfg.TOK_MACHINE_ITER)
+    run = _run_transient(
+        cfg.TOK_MACHINE_ITER, 1.0, m.Zeff_ref, m.P_aux_ref, 1.0, m.Ip, m.B0,
+    )
+    assert run.op.f_G == pytest.approx(1.0)
+    assert _shot_terminated(run.op), "f_G=1.000 must terminate (inclusive band)"
+    cards = {c.label: c for c in _transient_kpi_cards(run, eta_electric=0.40)}
+    assert cards["Density limit"].status == StatusLevel.TRIP
+    assert cards["Plasma temperature"].value == pytest.approx(0.0)
+
+
+def test_e2_popcon_omits_star_when_terminated() -> None:
+    m = get_machine(cfg.TOK_MACHINE_ITER)
+    run = _run_transient(
+        cfg.TOK_MACHINE_ITER, 1.15, m.Zeff_ref, m.P_aux_ref, 1.0, m.Ip, m.B0,
+    )
+    fig = _popcon_figure(run)
+    names = [str(getattr(tr, "name", "")) for tr in fig.data]
+    assert "Operating point" not in names
+    blob = str(fig.to_plotly_json())
+    assert "TERMINATED" in blob
 
 
 def test_e2_terminated_apptest_banner_and_no_healthy_temp() -> None:

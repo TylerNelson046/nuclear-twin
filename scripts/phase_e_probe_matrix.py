@@ -192,19 +192,26 @@ def main() -> int:
         exc,
     ))
 
-    # Helion favorable
+    # Helion favorable — exploration IF metric must move; η_circuit max is 97.5
     at = _run(
         REACTOR_HELION,
         helion_lever_eta_recover=int(round(cfg.ETA_RECOVER_CEILING * 100)),
         helion_lever_ti_te=float(cfg.TI_TE_RATIO_CEILING),
-        helion_lever_eta_circuit=int(round(cfg.ETA_CIRCUIT_MAX * 100)),
+        helion_lever_eta_circuit=90.0,
     )
     exc = _exc(at)
     body = _text(at)
+    circ = next(
+        (s for s in at.sidebar.slider
+         if "η_circuit" in str(s.label) or "circuit" in str(s.label).lower()),
+        None,
+    )
+    explor_ok = "IF · exploration Q eng" in body or "IF" in body
     probes.append(Probe(
         "Helion favorable levers",
-        exc is None and ("IF" in body or "favorable" in body.lower()),
-        f"IF_present={'IF' in body}",
+        exc is None and explor_ok and circ is not None and abs(float(circ.max) - 97.5) < 1e-9
+        and abs(float(circ.value) - 90.0) < 1e-9,
+        f"IF={explor_ok}; circ_val={getattr(circ, 'value', None)}; max={getattr(circ, 'max', None)}",
         exc,
     ))
 
@@ -221,42 +228,62 @@ def main() -> int:
             float(cfg.TI_TE_RATIO_CEILING),
         ]),
         ("η_circuit", "helion_lever_eta_circuit", [
-            0,
-            0,
-            int(round(cfg.ETA_CIRCUIT_MAX * 100)),
+            0.0,
+            0.0,
+            97.5,
         ]),
     ]
     for lever, key, values in sweeps:
         for label, val in zip(("low", "default", "high"), values):
             at = _run(REACTOR_HELION, **{key: val})
             exc = _exc(at)
+            # Same-family rerun must not snap η_circuit high back to 0.
+            stuck = True
+            if key == "helion_lever_eta_circuit" and label == "high":
+                stuck = abs(float(_ss(at, key, -1)) - 97.5) < 1e-9
             probes.append(Probe(
                 f"Helion {lever} {label}={val}",
-                exc is None,
-                "ok" if exc is None else "exception",
+                exc is None and stuck,
+                "ok" if (exc is None and stuck) else f"exception/stuck key={_ss(at, key)}",
                 exc,
             ))
 
-    # Family switch persistence via production route helpers
-    at = _run(REACTOR_HELION, helion_lever_ti_te=8.0)
-    persisted = _ss(at, "helion_persisted_levers")
+    # Family switch persistence: every contested lever non-default → leave → return
+    at = _run(
+        REACTOR_HELION,
+        helion_lever_eta_recover=95,
+        helion_lever_eta_circuit=90.0,
+        helion_lever_ti_te=8.0,
+    )
     at.session_state["app_view"] = REACTOR_PWR
     at.session_state["active_reactor"] = REACTOR_PWR
     at.run()
+    persisted = _ss(at, "helion_persisted_levers")
+    for k in (
+        "helion_lever_eta_recover",
+        "helion_lever_eta_circuit",
+        "helion_lever_ti_te",
+    ):
+        if k in at.session_state:
+            del at.session_state[k]
     at.session_state["app_view"] = REACTOR_HELION
     at.session_state["active_reactor"] = REACTOR_HELION
-    if persisted is not None:
-        at.session_state["helion_persisted_levers"] = persisted
     at.run()
     exc = _exc(at)
     ti = _ss(at, "helion_lever_ti_te")
+    circ_v = _ss(at, "helion_lever_eta_circuit")
+    recover_v = _ss(at, "helion_lever_eta_recover")
+    retain_ok = (
+        ti is not None and abs(float(ti) - 8.0) < 1e-9
+        and circ_v is not None and abs(float(circ_v) - 90.0) < 1e-9
+        and recover_v is not None and int(recover_v) == 95
+        and isinstance(persisted, dict)
+        and abs(float(persisted.get("eta_circuit", -1)) - 0.90) < 1e-9
+    )
     probes.append(Probe(
         "Family switch persistence",
-        exc is None and (
-            (ti is not None and abs(float(ti) - 8.0) < 1e-9)
-            or (isinstance(persisted, dict) and abs(float(persisted.get("ti_te", 0)) - 8.0) < 1e-9)
-        ),
-        f"ti={ti}; persisted={persisted}",
+        exc is None and retain_ok,
+        f"ti={ti}; circ={circ_v}; recover={recover_v}; persisted={persisted}",
         exc,
     ))
 

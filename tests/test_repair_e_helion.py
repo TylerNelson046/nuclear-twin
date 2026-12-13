@@ -256,7 +256,11 @@ def test_e5_lever_persistence_across_family_switch() -> None:
 
 
 def test_e5_seeded_ti_te_survives_first_sidebar_mount() -> None:
-    """Pre-seeded T_i/T_e must not be overwritten by first-visit ceiling init."""
+    """Pre-seeded T_i/T_e must not be overwritten by first-visit ceiling init.
+
+    Persistence is leave/enter only — same-family mount must not write
+    ``helion_persisted_levers`` (that path was the η_circuit 90%→0% bug).
+    """
 
     def _script() -> None:
         import streamlit as st
@@ -269,5 +273,5 @@ def test_e5_seeded_ti_te_survives_first_sidebar_mount() -> None:
     at.run(timeout=300)
     assert not at.exception, [str(e) for e in at.exception]
     assert float(at.session_state["helion_lever_ti_te"]) == pytest.approx(8.0)
-    persisted = at.session_state["helion_persisted_levers"]
-    assert float(persisted["ti_te"]) == pytest.approx(8.0)
+    # Must NOT restore-overwrite on same-family rerun: persist bag stays absent.
+    assert "helion_persisted_levers" not in at.session_state
