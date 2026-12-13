@@ -516,6 +516,8 @@ def _reactivity_figure(
         ylab = "Reactivity [pcm]"
     fig = _base_fig(title, "Time [s]", ylab, height=300)
     if net_only:
+        # Net + Δβ_circ on the primary axis (∼±few×100 pcm). Xenon (∼−2500 pcm)
+        # would squash those — put it on a secondary axis so +204/+96 stay readable.
         for fc, run in runs.items():
             meta = _CYCLE_META[fc]
             fig.add_trace(go.Scatter(
@@ -523,13 +525,13 @@ def _reactivity_figure(
                 line=dict(color=meta["color"], width=2.5),
                 name=f"Net · {meta['short']}",
             ))
-            # Phase E: keep xenon visible in Compare even when net_only (banner honesty).
             fig.add_trace(go.Scatter(
                 x=t, y=run.comps["xenon"], mode="lines",
                 line=dict(color=meta["color"], width=1.4, dash="dot"),
                 name=f"Xenon · {meta['short']}",
+                yaxis="y2",
             ))
-        # Per-cycle Δβ_circ critical hlines (circulation offset).
+        # Per-cycle Δβ_circ critical hlines (circulation offset) on the net axis.
         for fc, run in runs.items():
             meta = _CYCLE_META[fc]
             dbeta_circ_pcm = float(run.circ_loss)
@@ -541,6 +543,23 @@ def _reactivity_figure(
                 ),
                 annotation_position="top left",
                 annotation_font=dict(color=meta["color"], size=10),
+            )
+        # Autoscale the net axis around net + Δβ (not xenon).
+        net_vals = []
+        for run in runs.values():
+            net_vals.extend(float(v) for v in run.comps["total"])
+            net_vals.append(float(run.circ_loss))
+        if net_vals:
+            lo, hi = min(net_vals), max(net_vals)
+            pad = max(20.0, 0.15 * (hi - lo if hi > lo else 100.0))
+            fig.update_layout(
+                yaxis=dict(title="Net / Δβ_circ [pcm]", range=[lo - pad, hi + pad]),
+                yaxis2=dict(
+                    title="Xenon [pcm]",
+                    overlaying="y",
+                    side="right",
+                    showgrid=False,
+                ),
             )
         return fig
 
@@ -555,13 +574,20 @@ def _reactivity_figure(
         "graphite": "Graphite (slower feedback)", "xenon": "Xenon poison",
         "bias": "Calibrated criticality plug", "total": "Net",
     }
-    for key in ("external", "fuel", "graphite", "xenon", "bias", "total"):
+    for key in ("external", "fuel", "graphite", "bias", "total"):
         width = 3 if key == "total" else 1.8
         dash = "dot" if key == "bias" else "solid"
         fig.add_trace(go.Scatter(
             x=t, y=run.comps[key], mode="lines",
             line=dict(color=palette[key], width=width, dash=dash), name=labels[key],
         ))
+    # Xenon ∼−2500 pcm on a secondary axis so net / Δβ_circ (∼+204 pcm) stay readable.
+    fig.add_trace(go.Scatter(
+        x=t, y=run.comps["xenon"], mode="lines",
+        line=dict(color=palette["xenon"], width=1.8, dash="dot"),
+        name=labels["xenon"],
+        yaxis="y2",
+    ))
     # Mark Δβ_circ critical level (circulation offset; ≈ +204 pcm at rated U-235 flow).
     # No leading '+' on the symbol — the value's sign comes from {:+.0f}.
     dbeta_circ_pcm = float(run.circ_loss)
@@ -571,6 +597,20 @@ def _reactivity_figure(
         annotation_text=f"Δβ_circ = {dbeta_circ_pcm:+.0f} pcm (critical)",
         annotation_position="top left",
         annotation_font=dict(color="#f3a033", size=10),
+    )
+    net_vals = [float(v) for v in run.comps["total"]] + [
+        float(v) for key in ("external", "fuel", "graphite", "bias") for v in run.comps[key]
+    ] + [dbeta_circ_pcm]
+    lo, hi = min(net_vals), max(net_vals)
+    pad = max(20.0, 0.15 * (hi - lo if hi > lo else 100.0))
+    fig.update_layout(
+        yaxis=dict(title="Reactivity / Δβ_circ [pcm]", range=[lo - pad, hi + pad]),
+        yaxis2=dict(
+            title="Xenon [pcm]",
+            overlaying="y",
+            side="right",
+            showgrid=False,
+        ),
     )
     return fig
 

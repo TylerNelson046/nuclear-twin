@@ -122,11 +122,13 @@ def _terminating_limits(d: power_balance.TokamakDiagnostics) -> list[str]:
     Uses existing limits diagnostics [T-3], [T-4]; no new physics.
     """
     out: list[str] = []
-    if d.f_G > 1.0:
+    # Inclusive boundary: matches Density/Pressure KPI TRIP at/above 1.0 so
+    # f_G = 1.000 is both TRIP and terminated (Phase E audit alignment).
+    if d.f_G >= 1.0:
         out.append(
             f"Greenwald density limit [T-3] — density is {d.f_G:.2f}× the ceiling"
         )
-    if d.f_beta > 1.0:
+    if d.f_beta >= 1.0:
         out.append(
             f"Troyon beta limit [T-4] — plasma pressure is {d.f_beta:.2f}× the magnetic limit"
         )
@@ -469,28 +471,37 @@ def _popcon_figure(run: _TokTransientRun) -> go.Figure:
             line=dict(width=0.5),
         )
     )
-    # Operating point — if T is outside the map y-range, mark the clipped edge and annotate.
+    # Operating point — omit/annotate when terminated; else mark off-range T.
+    terminated = _shot_terminated(run.op)
     T_op = float(run.op.T_keV)
     off_range = T_op < T_lo or T_op > T_hi
-    T_plot = float(np.clip(T_op, T_lo, T_hi))
-    fig.add_trace(go.Scatter(
-        x=[run.op.f_G], y=[T_plot], mode="markers",
-        marker=dict(size=13, color=_C["orange"], symbol="star",
-                    line=dict(width=1, color="#0a0e14")),
-        name="Operating point",
-    ))
-    if off_range:
+    if terminated:
         fig.add_annotation(
-            x=float(run.op.f_G),
-            y=T_plot,
-            text=f"Operating T = {T_op:.2f} keV (off-range)",
-            showarrow=True,
-            arrowhead=2,
-            ax=40,
-            ay=-30 if T_op > T_hi else 30,
-            font=dict(color=_C["orange"], size=11),
-            bgcolor="rgba(10,14,20,0.65)",
+            xref="paper", yref="paper", x=0.5, y=0.95,
+            text="Operating point omitted — discharge TERMINATED (not a viable POPCON star)",
+            showarrow=False, font=dict(color="#e05260", size=12),
+            bgcolor="rgba(10,14,20,0.75)",
         )
+    else:
+        T_plot = float(np.clip(T_op, T_lo, T_hi))
+        fig.add_trace(go.Scatter(
+            x=[run.op.f_G], y=[T_plot], mode="markers",
+            marker=dict(size=13, color=_C["orange"], symbol="star",
+                        line=dict(width=1, color="#0a0e14")),
+            name="Operating point",
+        ))
+        if off_range:
+            fig.add_annotation(
+                x=float(run.op.f_G),
+                y=T_plot,
+                text=f"Operating T = {T_op:.2f} keV (off-range)",
+                showarrow=True,
+                arrowhead=2,
+                ax=40,
+                ay=-30 if T_op > T_hi else 30,
+                font=dict(color=_C["orange"], size=11),
+                bgcolor="rgba(10,14,20,0.65)",
+            )
     # Troyon beta boundary [T-4]: beta ~ n*T, so the pressure limit is a curve across the
     # (n, T) plane. Points ABOVE it are MHD-disruptive. Without it the map's whole upper
     # region reads as high-Q "good" when it is in fact unreachable.
@@ -547,29 +558,36 @@ def _power_balance_figure(run: _TokTransientRun) -> go.Figure:
     return apply_plotly_theme(fig, height=380)
 
 
-def _is_pfus_trace(tr: Any) -> bool:
-    """Identify fusion-power traces by meta uid / exact P_fus marker (not 'fusion' substring)."""
+_TERMINATED_BURN_QTYS: frozenset[str] = frozenset({"P_fus", "T"})
+
+
+def _trace_qty(tr: Any) -> str | None:
+    """Trace identity for burn collapse — meta qty first, then exact name markers."""
     meta = getattr(tr, "meta", None)
-    if isinstance(meta, dict) and meta.get("qty") == "P_fus":
-        return True
+    if isinstance(meta, dict) and meta.get("qty"):
+        return str(meta["qty"])
     name = str(getattr(tr, "name", "") or "")
-    return "P_fus" in name
+    if "P_fus" in name:
+        return "P_fus"
+    if "T [keV]" in name or name.endswith("· T"):
+        return "T"
+    return None
 
 
 def _collapse_terminated_burn_traces(
     fig: go.Figure, runs: dict[str, _TokTransientRun],
 ) -> go.Figure:
-    """Zero displayed P_fus for terminated machines — by trace identity, not name heuristics."""
+    """Zero T and P_fus for terminated machines — by trace identity, not name heuristics."""
     terminated = {k for k, run in runs.items() if _shot_terminated(run.op)}
     if not terminated:
         return fig
     for tr in fig.data:
-        if not _is_pfus_trace(tr):
+        qty = _trace_qty(tr)
+        if qty not in _TERMINATED_BURN_QTYS:
             continue
         meta = getattr(tr, "meta", None)
         machine = meta.get("machine") if isinstance(meta, dict) else None
         if machine is None:
-            # Fall back: name is "{machine} · P_fus [MW]".
             name = str(getattr(tr, "name", "") or "")
             machine = name.split("·", 1)[0].strip() if "·" in name else None
         if machine in terminated:
@@ -658,13 +676,18 @@ def _limit_bars_figure(run: _TokTransientRun) -> go.Figure:
 # Transient view
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _compare_machine_runs(inputs: dict[str, Any]) -> dict[str, _TokTransientRun]:
+def _compare_machine_runs(
+    inputs: dict[str, Any],
+) -> tuple[dict[str, _TokTransientRun], dict[str, tuple[float, float]]]:
     """
     Build ITER + SPARC runs from Compare % of design fractions (Phase E).
 
     Each machine applies the shared fractions to its own design refs
     (fG_ref, Zeff_ref, P_aux_ref, Ip, B0). At 100% defaults SPARC keeps
     f_G=0.37, Z_eff=1.5, P_aux=11 MW → T~7.27 keV, Q~10.4 — not ITER absolutes.
+
+    Returns ``(runs, zeff_clamps)`` where clamps map machine → (raw, applied) when
+    the UI domain [1.0, 3.0] clips % of design (disclosed, never silent).
     """
     paux_frac = float(inputs.get("P_aux_frac", 1.0))
     fg_frac = float(inputs.get("f_G_frac", 1.0))
@@ -673,9 +696,14 @@ def _compare_machine_runs(inputs: dict[str, Any]) -> dict[str, _TokTransientRun]
     b0_frac = float(inputs.get("B0_frac", 1.0))
     h98 = float(inputs["H98"])
     runs: dict[str, _TokTransientRun] = {}
+    clamps: dict[str, tuple[float, float]] = {}
     for k in _ALL_MACHINES:
         m = get_machine(k)
-        z_eff = max(1.0, min(3.0, float(m.Zeff_ref) * zeff_frac))
+        # Z_eff UI slider domain is [1.0, 3.0]; disclose clamp when % of design exits it.
+        z_raw = float(m.Zeff_ref) * zeff_frac
+        z_eff = max(1.0, min(3.0, z_raw))
+        if abs(z_eff - z_raw) > 1e-12:
+            clamps[k] = (z_raw, z_eff)
         runs[k] = _run_transient(
             k,
             float(m.fG_ref) * fg_frac,
@@ -685,7 +713,7 @@ def _compare_machine_runs(inputs: dict[str, Any]) -> dict[str, _TokTransientRun]
             float(m.Ip) * ip_frac,
             float(m.B0) * b0_frac,
         )
-    return runs
+    return runs, clamps
 
 
 def render_tokamak_transient(inputs: dict[str, Any]) -> None:
@@ -698,16 +726,30 @@ def render_tokamak_transient(inputs: dict[str, Any]) -> None:
     eta_electric = inputs["eta_electric"]
 
     if compare:
-        runs = _compare_machine_runs(inputs)
+        runs, clamps = _compare_machine_runs(inputs)
+        # House load from each machine's actual aux / η_aux (not hardcoded 27.5/125).
+        house_bits = []
+        for k in _ALL_MACHINES:
+            bop_k = plant.plant_output(
+                runs[k].op.P_fus, runs[k].op.P_aux, runs[k].op.P_brem,
+                eta_electric=eta_electric,
+            )
+            house_bits.append(f"{k} {bop_k.P_recirc / 1e6:.1f} MWe")
         render_chart_title(
             "How close to the walls am I?", "tok_kpi_strip",
             subtitle=(
                 "ITER vs SPARC at the same fractions of each machine's design — "
-                "aux/house-load is per-machine (SPARC 27.5 MWe house, not ITER's 125)"
+                "aux/house-load is per-machine (" + "; ".join(house_bits) + ")"
             ),
         )
         for k in _ALL_MACHINES:
             st.caption(f"**{k}**")
+            if k in clamps:
+                z_raw, z_eff = clamps[k]
+                st.caption(
+                    f"Z_eff clamped for UI domain [1.0, 3.0]: "
+                    f"raw {z_raw:.3f} → applied {z_eff:.3f} (disclosed, not hidden)."
+                )
             _render_disruption_banner(runs[k].op, k)
             render_kpi_grid(_transient_kpi_cards(runs[k], eta_electric=eta_electric),
                             cols_desktop=4)
