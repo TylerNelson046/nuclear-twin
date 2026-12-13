@@ -52,11 +52,14 @@ class TestOdeSnapshotDefaultCritical:
         assert abs(s.rho_net_pcm) < 50.0
         assert s.k_eff == pytest.approx(1.0, abs=5e-4)
 
-    def test_b_ref_is_subcritical_at_hfp(self):
-        """B_REF=1200 includes Doppler/MTC; physical net ρ ≈ −1300 pcm at HFP."""
-        s = _ode_hfp(1200.0)
-        assert s.rho_net_pcm < -1000.0
-        assert s.k_eff < 1.0
+    def test_b_ref_is_critical_and_overborated_is_subcritical_at_hfp(self):
+        """Phase D.2 unified calibration: B_REF=1200 is critical (ρ=0); B=1350 is subcritical."""
+        s_ref = _ode_hfp(1200.0)
+        assert abs(s_ref.rho_net_pcm) < 1.0
+        assert s_ref.k_eff == pytest.approx(1.0, abs=1e-5)
+        s_hi = _ode_hfp(1350.0)
+        assert s_hi.rho_net_pcm < -1000.0
+        assert s_hi.k_eff < 1.0
 
     def test_underborated_is_supercritical(self):
         s = _ode_hfp(1000.0)

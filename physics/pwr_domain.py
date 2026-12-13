@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from config import (
+    BETA_TOTAL,
     CP_COOLANT,
     MDOT_RATED,
     P_RATED_TH,
@@ -20,6 +21,8 @@ from config import (
 # Decision 3 warn → exact k for face print (not rounded 1.002).
 REACTIVITY_WARN_PCM = 200.0
 K_EFF_WARN_EXACT = 1.0 / (1.0 - REACTIVITY_WARN_PCM / 1e5)  # ≈ 1.002004008…
+# Prompt-supercritical boundary: ρ ≥ β_eff (Eq I.1.1a, 6-group Keepin β_total = 0.006502).
+BETA_EFF_PCM = float(BETA_TOTAL) * 1e5  # 650.2 pcm
 
 # DNBR project envelope (Tyler Phase C ruling) — not a Tong validation certificate.
 DNBR_FLOW_MIN = 0.50
@@ -61,8 +64,10 @@ def predicted_bulk_outlet_C(
     Power basis: ``commanded_power_frac × P_rated`` (sidebar Power %, not
     criticality-limited operating power). Eq I.1.4b energy balance.
     """
-    if float(flow_frac) <= 0.0:
+    if float(commanded_power_frac) <= 0.0:
         return float(t_inlet_C)
+    if float(flow_frac) <= 0.0:
+        return float("inf")
     mdot = float(flow_frac) * float(mdot_rated_kg_s)
     return float(t_inlet_C) + (
         float(commanded_power_frac) * float(p_rated_th_W) / (mdot * float(cp_J_kgK))
@@ -145,16 +150,25 @@ def dnbr_project_validity(
     T_outlet_C: float,
     total_heat_W: float,
     t_sat_C: float = SAT_TEMP_PRIMARY_C,
+    is_scenario_end_state: bool = False,
+    scenario_key: str | None = None,
 ) -> DnbrValidity:
     """
-    DNBR project envelope (Phase C ruling).
+    DNBR project envelope (Phase C ruling + C.6.3 steady-state-only gate).
 
-    In-domain only when:
+    In-domain only for valid steady-state snapshots when:
+      • not a transient/scenario end-state (SCRAM, REA, LOFA, Boron Dilution, SBO → N/A)
       • flow_frac ∈ [0.50, 1.00]
       • bulk outlet < T_sat
       • total_heat_W finite and > 0
     Labelled project envelope — not a CHF correlation validation range.
     """
+    if is_scenario_end_state:
+        label = scenario_key or "transient scenario"
+        return DnbrValidity(
+            False,
+            f"transient/scenario end-state ({label}) — DNBR is steady-state only",
+        )
     ff = float(flow_frac)
     if not (DNBR_FLOW_MIN <= ff <= DNBR_FLOW_MAX):
         return DnbrValidity(
@@ -182,20 +196,27 @@ def boron_prompt_excursion(
     supercritical: bool,
 ) -> tuple[bool, str]:
     """
-    Boron/reactivity validity — based on ρ / critical-search / excursion, not B=0 alone.
+    Prompt-supercritical / capped-search excursion validity (C.6.2).
+
+    Prompt-supercritical holds ONLY when ρ ≥ β_eff (= BETA_TOTAL × 1e5 = 650.2 pcm).
+    Between +200 pcm and β_eff the core is delayed-supercritical: WARNING/TRIP badges
+    reflect the excess, and the 300 s slider ODE is allowed to run rather than being
+    mislabelled prompt-supercritical or suppressed.
 
     Returns (needs_validity_treatment, reason).
     """
+    _ = supercritical  # delayed-supercritical (< beta_eff) does not trigger prompt suppression
+    rho = float(rho_pcm)
+    if rho >= BETA_EFF_PCM:
+        return (
+            True,
+            f"Prompt-supercritical (ρ = {rho:+.0f} pcm ≥ β_eff = {BETA_EFF_PCM:.1f} pcm) — "
+            "beyond delayed-neutron control; slider ODE suppressed. Increase boron or insert rods.",
+        )
     if crit_search_capped:
         return (
             True,
             "Critical-power search capped — boron/rods cannot find a critical "
             "point inside the search window; slider ODE is not an ordinary HFP twin.",
-        )
-    if supercritical or float(rho_pcm) > REACTIVITY_WARN_PCM:
-        return (
-            True,
-            f"Prompt-supercritical / large positive ρ ({float(rho_pcm):+.0f} pcm) — "
-            "not an ordinary critical snapshot; reduce excess (boron/rods/power).",
         )
     return False, ""

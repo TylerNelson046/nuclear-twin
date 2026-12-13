@@ -171,7 +171,7 @@ pytest tests/ -q                         # AppTest resolves app.py via conftest.
 - **R4:** **1016 passed** (−120 vs R3); dead UI/physics excised; Orion + Lifetime UI + Repeat horizon cut; `helion_*` relocated.
 - **R3:** 1136 passed; KPI card contract `CLAUDE.md` §9.1; centerline APPROXIMATION; nameplate vs η-operating MWe.
 - **Flag (carry):** W-3 DNBR rises as mass flux falls (`G^−0.212`) — LOFA direction unpatched.
-- **R2:** ANS-5.1 finite-irradiation decay heat; Sm −700 pcm; Xe envelope to −4754 pcm.
+- **R2:** Project 3-term finite-irradiation decay heat; Sm −700 pcm; Xe envelope to −4754 pcm.
 - PWR flow below `FLOW_FRACTION_MIN` uses a defined no-forced-flow algebraic seed; Restore clears derived ODE state; scenarios do not rewrite operating sliders (R1).
 
 ---

@@ -35,27 +35,62 @@ def test_samarium_vault_is_minus_700_everywhere() -> None:
 
 
 def test_xenon_peak_envelope_covers_model_peak() -> None:
-    """R2.3: documented envelope magnitude covers the model's −4754 pcm peak."""
-    assert cfg.XENON_PEAK_POISON_PCM >= 4754.0
+    """R2.3 / D.8: run Bateman ODE post-shutdown; verify peak worth, peak time, and project envelope."""
+    import numpy as np
+    from scipy.integrate import solve_ivp
+    from models.pwr import xenon
+
+    I_eq = xenon.iodine_equilibrium(cfg.RATED_FLUX)
+    Xe_eq = xenon.xenon_equilibrium(cfg.RATED_FLUX)
+    sol = solve_ivp(
+        lambda _t, y: list(xenon.xenon_iodine_bateman(y[0], y[1], 0.0)),
+        (0.0, 24.0 * 3600.0),
+        [I_eq, Xe_eq],
+        method="Radau",
+        t_eval=np.linspace(0.0, 24.0 * 3600.0, 2401),
+        rtol=1e-6,
+        atol=1e-9,
+    )
+    assert sol.success
+    rho_xe_pcm = np.array([xenon.xenon_reactivity(x) * 1e5 for x in sol.y[1]])
+    idx_peak = int(np.argmin(rho_xe_pcm))
+    peak_pcm = float(rho_xe_pcm[idx_peak])
+    peak_hr = float(sol.t[idx_peak]) / 3600.0
+
+    assert peak_pcm == pytest.approx(-4754.40, abs=10.0)
+    assert 8.0 <= peak_hr <= 9.0
+    assert cfg.XENON_PEAK_POISON_PCM >= abs(peak_pcm)
 
 
-def test_msr_reactivity_figure_includes_bias_and_dbeta_line() -> None:
-    """R2.5: components chart plots bias; Net reconciles; Δβ_circ marked."""
+@pytest.mark.parametrize("control_pcm", [0.0, 100.0])
+def test_msr_reactivity_figure_includes_bias_and_dbeta_line(control_pcm: float) -> None:
+    """R2.5 / D.8: plotted fig.data traces include Criticality bias & sum to Net over ALL time."""
+    import numpy as np
+
     run = _run_msr_transient(
         power_frac=1.0,
         flow_frac=1.0,
-        control_pcm=0.0,
+        control_pcm=control_pcm,
         fuel_cycle=cfg.MSR_FUEL_CYCLE_ENRICHED_U,
         eps_strip=1.0,
     )
     fig = _reactivity_figure(run.sol.t, {run.fuel_cycle: run}, net_only=False)
-    names = [getattr(tr, "name", None) for tr in fig.data]
-    assert "Criticality bias" in names
-    assert "Net" in names
-    # Visible components sum to Net within 1 pcm at t=0.
-    i0 = 0
-    parts = sum(float(run.comps[k][i0]) for k in ("external", "fuel", "graphite", "xenon", "bias"))
-    assert abs(parts - float(run.comps["total"][i0])) < 1.0
+    by_name = {getattr(tr, "name", None): np.asarray(tr.y, dtype=float) for tr in fig.data}
+    required = (
+        "Control rod",
+        "Fuel salt (fast feedback)",
+        "Graphite (slower feedback)",
+        "Xenon poison",
+        "Criticality bias",
+        "Net",
+    )
+    for name in required:
+        assert name in by_name, f"Missing plotted trace {name!r}"
+        assert len(by_name[name]) == len(run.sol.t)
+    # Plotted component traces sum to plotted Net trace across ALL time points.
+    summed = sum(by_name[k] for k in required[:-1])
+    max_err = float(np.max(np.abs(summed - by_name["Net"])))
+    assert max_err < 1.0, f"Plotted MSR traces diverge from Net by {max_err:.3f} pcm"
     # Δβ_circ critical marker present (Plotly hline → shape with y0=y1).
     assert any(
         abs(float(shape.y0) - float(run.circ_loss)) < 1e-6

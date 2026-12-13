@@ -86,7 +86,7 @@ def test_samarium_stable_after_shutdown():
 
 
 def test_samarium_post_shutdown_peak_magnitude():
-    """Post-shutdown Sm peak reactivity is more negative than equilibrium (~ -1150 pcm scale)."""
+    """Post-shutdown Sm peak reactivity is more negative than equilibrium (−937.19 pcm asymptote vs −700 pcm eq)."""
     Pm_eq = samarium.promethium_equilibrium(RATED_FLUX)
     Sm_eq = samarium.samarium_equilibrium()
     sol = _integrate_sm(Pm_eq, Sm_eq, 0.0, t_end=21 * 24 * 3600.0)

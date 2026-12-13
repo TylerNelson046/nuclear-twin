@@ -237,16 +237,14 @@ def test_core_delta_T_warning_at_reduced_flow():
 
 
 # ────────────────────────────────────────────────────────────────────
-# decay_heat_fraction — ANS-5.1-2014
+# decay_heat_fraction — project 3-term finite-irradiation correlation
 # ────────────────────────────────────────────────────────────────────
 
 def test_decay_heat_at_10s_typical():
     """At t=10 s after shutdown, decay heat ≈ 4.0–5.5% of rated power.
 
-    ANS-5.1 3-term correlation (config DECAY_HEAT_A/ALPHA) with finite-irradiation
-    correction gives ≈4.7% at 10 s for t_op = 1 yr, matching the ANS-5.1 / Glasstone
-    reference (~5%). The previous 3.5–4.5% range reflected the older single-term fit,
-    which was ~20% below the standard reference.
+    Project 3-term correlation (config DECAY_HEAT_A/ALPHA) with finite-irradiation
+    correction gives ≈4.70% at 10 s for t_op = 1 yr.
     """
     f = decay_heat_fraction(10.0)
     assert 0.040 < f < 0.055, f"Decay heat at 10s = {f*100:.2f}%, expected ~4.7%"

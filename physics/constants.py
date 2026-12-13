@@ -115,20 +115,23 @@ alpha_void_pcm_per_percent: float = -100.0
 beta_eff: float = 0.0065
 # Source: Keepin / SPEC Eq I.1.1 — prompt neutron generation time Λ [s].
 prompt_neutron_lifetime_s: float = 2.0e-5
-# Source: Lamarsh & Baratta, *Introduction to Nuclear Engineering* (3rd/4th ed.),
-# Ch. 7 xenon/iodine transients; Duderstadt & Hamilton, *Nuclear Reactor Analysis*,
-# Ch. 15 — post-shutdown Xe-135 peak worth scales strongly with pre-trip flux.
-# Point-model envelopes commonly span ~2500–5000+ pcm for LWR flux levels; this
-# twin's ODE peak at rated flux is −4754 pcm (R2.3). Design envelope covers that.
+# Project envelope for post-shutdown Xe-135 peak worth [pcm].
+# General textbook treatment of Xe-135 post-shutdown peaking: Lamarsh & Baratta,
+# *Introduction to Nuclear Engineering* (Ch. 7); Duderstadt & Hamilton, *Nuclear
+# Reactor Analysis* (Ch. 15) — peak magnitude depends strongly on pre-trip flux.
+# Live Bateman ODE (Eq I.1.5a-c at RATED_FLUX = 3e13 n/cm²·s, K_XE calibrated to
+# −2500 pcm equilibrium) peaks at −4,754.40 pcm at 8.50 h; 5,000 pcm is a project
+# ceiling covering this model's peak (not a verbatim textbook bound).
 xenon_peak_poison_pcm: float = 5000.0
-# Source: IAEA poison equilibrium handbook — equilibrium Sm-149 worth
-# (~600–700 pcm at rated flux). Model target is −700 pcm (R2.2 — single value).
+# Project calibration target for equilibrium Sm-149 worth [pcm] (Eq I.2.3).
+# Live Sm/Pm Bateman ODE (Eq I.1.6a-c at RATED_FLUX) equilibrates at −700.00 pcm
+# and builds after shutdown to −937.19 pcm (asymptote; −937.17 pcm at 30 days).
 samarium_eq_poison_pcm: float = 700.0
 
 # Equilibrium poison reactivity targets for model calibration [pcm].
-# Derived from xenon_peak_poison_pcm / samarium_eq_poison_pcm design envelopes.
+# Derived from project calibration targets above (single source — no duplicate literal).
 xenon_eq_poison_pcm: float = -2500.0  # SPEC Phase-1 validation target
-samarium_eq_poison_pcm_sim: float = -700.0  # aligned with samarium_eq_poison_pcm (R2.2)
+samarium_eq_poison_pcm_sim: float = -samarium_eq_poison_pcm  # aligned with samarium_eq_poison_pcm (R2.2)
 
 # Doppler / moderator reference temperatures [°C] — SPEC Eqs I.1.2, I.1.3.
 # fuel_temp_ref_C is the COLD reference (T_INLET at CZP) so that doppler_feedback

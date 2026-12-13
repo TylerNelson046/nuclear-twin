@@ -30,12 +30,11 @@ project back-fits.
 | Symbol | Value | Kind | Target / role | Source | To replace |
 |--------|-------|------|---------------|--------|------------|
 | `RHO_XE_EQ_TARGET` | −2500 pcm | CALIBRATED | Eq I.2.2 equilibrium Xe worth at rated flux | SPEC Phase-1 target | Compute `K = σ_a,Xe/(ν Σ_f)` and let Eq I.2.2 set worth |
-| `RHO_SM_EQ_TARGET` | −700 pcm | CALIBRATED | Eq I.2.3 equilibrium Sm worth (R2.2) | IAEA band ~600–700 pcm; vault pins −700 | Same microscopic worth for Sm |
+| `RHO_SM_EQ_TARGET` | −700 pcm | CALIBRATED | Eq I.2.3 equilibrium Sm worth (R2.2) | Project calibration target (−700 pcm eq; live shutdown asymptote −937.19 pcm) | Same microscopic worth for Sm |
 | **`K_XE`** | **1.307292×10⁻¹⁷** dk/k per atom/cm³ | CALIBRATED | Scales `ρ_Xe = −K_XE·Xe` to hit −2500 pcm | `config.py` CALIBRATION NOTE (SPEC ~3×10⁻²⁴ rejected as scale-inconsistent) | Microscopic `σ_a/(ν Σ_f)` on the same `Σ_f`, `φ` as Bateman |
 | **`K_SM`** | **2.539823×10⁻¹⁹** dk/k per atom/cm³ | CALIBRATED | Scales `ρ_Sm = −K_SM·Sm` to hit −700 pcm | same CALIBRATION NOTE | Microscopic `σ_a/(ν Σ_f)` for Sm |
 | `BU_EOC_CALIBRATED` | 22950 MWd/tU | CALIBRATED | Per-cycle burnup for boron letdown / EOC detect (`P·t/M_U`) | `config.py` CALIBRATION NOTE; `BU_EOC=45000` remains discharge limit | Multi-batch depletion reactivity curve |
-| `RHO_EXCESS_BOC_PCM` | 15200 pcm | CALIBRATED | Booked BOC excess (Xe+Sm+boron budget) | `config.py` fuel-excess note | Lattice excess including HFP Doppler/moderator defects |
-| `_RHO_EXCESS_DK_K` | ~+16497 pcm | CALIBRATED | Import-time bias so short-scale HFP is critical | `solvers/short_scale.py`; `docs/PHYSICS_ORIENTATION.md` | Fold temperature defects into the excess budget |
+| `RHO_EXCESS_BOC_PCM` / `_RHO_EXCESS_DK_K` | +16,496.94 pcm | CALIBRATED | Unified BOC/HFP excess (Xe + Sm + B_BOC + HFP Doppler/moderator defects; Phase D.2) | `config.py`; `solvers/short_scale.py`; `docs/PHYSICS_ORIENTATION.md` | Full 3D core lattice depletion excess curve |
 | Pressurizer slope | 0.01 MPa/°C about 311 °C | EMPIRICAL | Passive pressure vs coolant average (anchor 15.513 MPa / 2250 psia) | Anchor: NRC GDC-14 design P; slope: APPROXIMATION | Inventory/heater/spray pressurizer ODE |
 | Outlet η correction | 0.001/°C, 325.5 °C, floor 0.85 | EMPIRICAL | Steam-generator outlet factor on MWe | APPROXIMATION (R2.4) | Rankine heat balance vs throttle T |
 | `K_P_LOAD_FOLLOW` / `K_I_LOAD_FOLLOW` | 1e−2 / 1e−5 | CALIBRATED | Load-follow PI gains | Tuned to ~1%/hr ramp | Gains from ramp limit + kinetics response |

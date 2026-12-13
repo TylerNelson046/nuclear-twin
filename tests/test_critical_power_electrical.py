@@ -19,12 +19,12 @@ def test_net_rho_differs_above_rated_when_supercritical() -> None:
 
 def test_critical_power_resolves_above_rated_not_pegged_at_125() -> None:
     crit, capped = tr._find_critical_power_fraction(
-        boron_ppm=1050.0, flow_frac=1.0, rod_frac=0.0,
+        boron_ppm=1180.0, flow_frac=1.0, rod_frac=0.0,
     )
     assert 1.0 < crit < 1.25
     assert capped is False
     assert abs(tr._net_rho_pcm_at_power(
-        crit, boron_ppm=1050.0, flow_frac=1.0, rod_frac=0.0,
+        crit, boron_ppm=1180.0, flow_frac=1.0, rod_frac=0.0,
     )) < 5.0
 
 
@@ -61,7 +61,7 @@ def test_electrical_meta_supercritical_at_zero_boron() -> None:
 def test_kpi_criticality_aligned_at_operating_power() -> None:
     """k, rho, and electrical status share the same operating-power snapshot."""
     # Coastdown region: critical power < commanded → op = p_crit, ρ ≈ 0.
-    boron = 1100.0
+    boron = 1240.0
     crit, _ = tr._find_critical_power_fraction(
         boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
     )
@@ -95,7 +95,7 @@ def test_mwe_rises_with_boron_before_rated_cap() -> None:
             op, 1.0, tr._outlet_temp_from_power(op * P_RATED_TH, 1.0), 0.43,
         )
 
-    assert _mwe_at(1100.0) > _mwe_at(1200.0) + 100.0
+    assert _mwe_at(1240.0) > _mwe_at(1340.0) + 100.0
 
 
 def test_informational_electrical_card_keeps_numeric_mwe_without_safety_badge() -> None:
@@ -116,7 +116,7 @@ def test_coastdown_kpis_reflect_commanded_subcriticality() -> None:
     from config import P_RATED_ELEC, P_RATED_TH
     from ui.kpi_card import make_electrical_power_card, make_keff_card, make_reactivity_card
 
-    boron = 1200.0
+    boron = 1350.0
     crit, _ = tr._find_critical_power_fraction(
         boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
     )
@@ -152,7 +152,7 @@ def test_coastdown_kpis_reflect_commanded_subcriticality() -> None:
 def test_operating_power_respects_command_not_rated_cap() -> None:
     """Sustainable power must be min(command, critical), not min(critical, 1.0)."""
     crit, _ = tr._find_critical_power_fraction(
-        boron_ppm=1200.0, flow_frac=1.0, rod_frac=0.0,
+        boron_ppm=1350.0, flow_frac=1.0, rod_frac=0.0,
     )
     op, _ = tr._operating_power_fraction(0.70, crit)
     assert op == pytest.approx(min(0.70, crit), rel=1e-6)
@@ -178,9 +178,9 @@ def test_dnbr_tracks_boron_in_coastdown_region() -> None:
         h = SAT_LIQUID_ENTHALPY_KJ_KG - (CP_COOLANT / 1000.0) * (SAT_TEMP_PRIMARY_C - t_out)
         return dnbr(q, PRIMARY_PRESSURE_PSIA, tr._G_RATED_KG_M2S, h, flow_frac=1.0).value
 
-    d_hi = _dnbr_at_boron(1200.0)
-    d_mid = _dnbr_at_boron(1100.0)
-    d_lo = _dnbr_at_boron(1080.0)
+    d_hi = _dnbr_at_boron(1350.0)
+    d_mid = _dnbr_at_boron(1260.0)
+    d_lo = _dnbr_at_boron(1220.0)
     assert d_hi > d_mid > d_lo
 
 

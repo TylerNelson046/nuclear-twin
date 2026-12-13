@@ -570,7 +570,7 @@ def render_msr_transient(inputs: dict[str, Any]) -> None:
     if _hr_banner:
         st.warning(_hr_banner)
     st.caption(
-        "MSR short-scale ODE time base · samarium frozen in this twin · "
+        "MSR short-scale ODE time base **0–120 s** · samarium frozen in this twin · "
         "core heat-rise uses actual commanded flow (project envelope ≥20%)."
     )
 

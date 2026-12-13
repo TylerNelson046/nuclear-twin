@@ -45,9 +45,8 @@ from models.pwr.rods import rod_worth_dk_k
 
 # Self-consistently calibrate _RHO_EXCESS_DK_K so rho_net = 0 at the BOC/HFP reference:
 # full power, all rods out, equilibrium Xe/Sm, B = B_REF (1200 ppm).
-# RHO_EXCESS_BOC_PCM (config.py) compensates for Xe + Sm + boron worth but omits the HFP
-# Doppler (~920 pcm) and moderator (~380 pcm) feedbacks, leaving ~1300 pcm subcriticality.
-# Computing here from first principles makes all force_critical=False scenarios physically valid.
+# Phase D.2: unified single excess calibration (+16,496.94 pcm) shared identically by
+# operating snapshots (force_critical=False) and all five HFP scenarios (force_critical=True).
 _T_f_ref, _T_c_ref = thermal.steady_state_temps(P_RATED_TH, MDOT_RATED)
 _rho_static_ref = kinetics.total_reactivity(
     0.0,
@@ -58,6 +57,7 @@ _rho_static_ref = kinetics.total_reactivity(
     kinetics.boron_reactivity(float(B_REF)),
 )
 _RHO_EXCESS_DK_K: float = -_rho_static_ref
+RHO_EXCESS_HFP_BOC_PCM: float = float(_RHO_EXCESS_DK_K * 1e5)
 
 RhoExtFunc = Callable[[float], float]
 
@@ -187,8 +187,9 @@ def build_steady_state(
         y0:       length-13 initial state vector
         rho_bias: constant reactivity offset [dk/k] added to every ODE step.
                   force_critical=True:  rho_bias = -(rho_static + _RHO_EXCESS_DK_K); ρ_net(t=0) = 0
-                  force_critical=False: rho_bias = RHO_EXCESS_BOC_PCM/1e5 - _RHO_EXCESS_DK_K;
-                                        ρ_net(t=0) = rho_static + RHO_EXCESS_BOC_PCM/1e5 (= snapshot)
+                                        (0.0 at BOC/HFP B=B_REF=1200 ppm, rods withdrawn)
+                  force_critical=False: rho_bias = 0.0;
+                                        ρ_net(t=0) = rho_static + _RHO_EXCESS_DK_K (unified calibration)
     """
     n0 = power_fraction
     P0 = P_RATED_TH * n0
@@ -222,17 +223,13 @@ def build_steady_state(
     )
     if force_critical:
         # Bias cancels rho_static AND _RHO_EXCESS_DK_K so ρ_net(t=0) = 0 exactly.
+        # At the BOC/HFP reference (100% power, 100% flow, B=B_REF=1200 ppm, rods out),
+        # rho_static + _RHO_EXCESS_DK_K == 0 so rho_bias == 0.0.
         rho_bias = -(rho_static + _RHO_EXCESS_DK_K)
     else:
-        # Align ODE net reactivity with the snapshot model so that the snapshot-critical
-        # boron is also critical in the ODE.  _RHO_EXCESS_DK_K is computed from first
-        # principles at B_REF=1200 ppm and includes HFP Doppler (~920 pcm) + moderator
-        # (~380 pcm) feedbacks.  RHO_EXCESS_BOC_PCM (config.py) counts only Xe + Sm +
-        # boron(B_REF) and omits those feedbacks — leaving a ~1300 pcm gap.  Without this
-        # correction the ODE sees +1300 pcm of spurious supercriticality at the snapshot-
-        # critical boron concentration, producing the ~500x spike regression.
-        # With the correction: ρ_net = rho_static + RHO_EXCESS_BOC_PCM/1e5  (= snapshot).
-        rho_bias = RHO_EXCESS_BOC_PCM / 1e5 - _RHO_EXCESS_DK_K
+        # Phase D.2 unified single excess calibration: both physical snapshots and
+        # BOC/HFP scenarios use _RHO_EXCESS_DK_K (+16,496.94 pcm) with rho_bias = 0.0.
+        rho_bias = 0.0
     return y0, rho_bias
 
 
@@ -853,6 +850,17 @@ def find_critical_rod_fraction_ode(
     if r1 > 0.0:
         return None, "infeasible_supercritical"
     return float(brentq(residual, 0.0, 1.0)), "ok"
+
+
+def floored_fission_power_fraction(sol: Any) -> np.ndarray:
+    """
+    Return the fission power fraction n(t) from a PWR short-scale ODE solution,
+    consistently floored at 0.0 (Phase D.5).
+
+    Radau can undershoot n by ~1e-15 after deep SCRAM/SBO; flooring consistently
+    prevents display or downstream validity checks from flipping on numerical sign.
+    """
+    return np.maximum(np.asarray(sol.y[IDX_N], dtype=float), 0.0)
 
 
 def snapshot_from_ode_result(
