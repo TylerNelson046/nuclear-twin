@@ -433,7 +433,7 @@ def test_d8_msr_reactivity_figure_bias_traces_reconcile_over_all_time(control_pc
         "Fuel salt (fast feedback)",
         "Graphite (slower feedback)",
         "Xenon poison",
-        "Criticality bias",
+        "Calibrated criticality plug",
         "Net",
     )
     for name in required:
