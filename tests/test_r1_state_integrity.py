@@ -52,6 +52,7 @@ def test_flow_zero_renders_defined_state_no_exception() -> None:
     at = make_app_test(default_timeout=300)
     at.session_state["app_view"] = REACTOR_PWR
     at.session_state["active_reactor"] = REACTOR_PWR
+    at.session_state["pwr_view_mode"] = "snapshot"
     at.session_state["scenario_cache"] = {}
     at.run()
     assert not at.exception
@@ -70,6 +71,7 @@ def test_restore_after_rod_insertion_returns_default_readouts() -> None:
     at = make_app_test(default_timeout=300)
     at.session_state["app_view"] = REACTOR_PWR
     at.session_state["active_reactor"] = REACTOR_PWR
+    at.session_state["pwr_view_mode"] = "snapshot"
     at.session_state["scenario_cache"] = {}
     at.run()
     assert not at.exception
@@ -125,6 +127,7 @@ def test_scenario_does_not_mutate_operating_sliders() -> None:
     at = make_app_test(default_timeout=300)
     at.session_state["app_view"] = REACTOR_PWR
     at.session_state["active_reactor"] = REACTOR_PWR
+    at.session_state["pwr_view_mode"] = "snapshot"
     at.session_state["scenario_cache"] = {}
     at.run()
     assert not at.exception

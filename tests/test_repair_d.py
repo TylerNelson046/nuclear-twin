@@ -47,6 +47,7 @@ def _open_pwr():
     at = make_app_test(default_timeout=300)
     at.session_state["app_view"] = REACTOR_PWR
     at.session_state["active_reactor"] = REACTOR_PWR
+    at.session_state["pwr_view_mode"] = "snapshot"
     at.session_state["scenario_cache"] = {}
     at.run()
     assert not at.exception

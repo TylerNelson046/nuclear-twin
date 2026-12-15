@@ -269,7 +269,7 @@ _VIEW_SELECTION_KEYS: frozenset[str] = frozenset({
 # Session-state combinations needed to render every conditional sidebar widget.
 # PWR is Transient-only after Phase 3 (no Lifetime mode).
 _PWR_STATES = [
-    {"active_tab": "transient"},
+    {"active_tab": "transient", "pwr_view_mode": "snapshot"},
 ]
 _MSR_STATES = [
     {},
@@ -334,7 +334,7 @@ def test_reset_key_list_matches_the_sidebar_it_resets(reactor, states, reset_key
 
 
 def test_reset_restores_pwr_defaults():
-    at = _run(REACTOR_PWR, active_tab="transient")
+    at = _run(REACTOR_PWR, active_tab="transient", pwr_view_mode="snapshot")
     at.slider(key="pwr_boron_ppm").set_value(1800).run()
     at.slider(key="power_pct").set_value(42).run()
     at.slider(key="rod_insertion_pct").set_value(30).run()
@@ -387,7 +387,7 @@ def test_reset_leaves_the_view_selection_alone():
 @pytest.mark.parametrize(
     "reactor, session, button_key",
     [
-        (REACTOR_PWR, {"active_tab": "transient"}, "pwr_reset_defaults"),
+        (REACTOR_PWR, {"active_tab": "transient", "pwr_view_mode": "snapshot"}, "pwr_reset_defaults"),
         (REACTOR_MSR, {}, "msr_reset_defaults"),
         (REACTOR_TOKAMAK, {"tok_machine": c.TOK_MACHINE_ITER}, "tok_reset_defaults"),
     ],
