@@ -42,6 +42,7 @@ from ui.homepage import VIEW_HOME, render_homepage
 from ui.info_blurbs import blurb
 from ui.layout import render_side_reference_panels
 from ui.msr_dashboard import render_msr_transient
+from ui.pwr_live import pause_live_plant_if_present, render_pwr_live_plant
 from ui.reactor_comparison import render_reactor_comparison
 from ui.reactor_selector import (
     REACTOR_COMPARE,
@@ -284,6 +285,7 @@ def _render_pwr_operating_sliders() -> dict[str, Any]:
 
 
 def _go_home() -> None:
+    pause_live_plant_if_present()
     st.session_state["app_view"] = VIEW_HOME
 
 
@@ -315,7 +317,11 @@ def render_pwr_section() -> None:
         render_side_reference_panels("PWR", ACTIVE_TRANSIENT)
 
     st.title("Pressurized Water Reactor")
-    render_transient_tab(transient_inputs)
+    tab_live, tab_snapshot = st.tabs(["Live Plant", "Snapshot & Scenarios"])
+    with tab_live:
+        render_pwr_live_plant()
+    with tab_snapshot:
+        render_transient_tab(transient_inputs)
 
 
 def render_msr_section() -> None:
@@ -512,7 +518,9 @@ def render_tokamak_section() -> None:
 def route_active_reactor(active_reactor: str) -> None:
     """Dispatch the main pane for the selected reactor (or Compare / Helion)."""
     # R5 / repair-a A5: PWR scenario + derived ODE state live only on the PWR path.
+    # Phase 8: Live Plant state is preserved and paused when switching families.
     if active_reactor != REACTOR_PWR:
+        pause_live_plant_if_present()
         _clear_pwr_transient_overlay()
 
     prev = st.session_state.get("_routed_reactor")
