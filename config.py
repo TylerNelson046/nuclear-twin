@@ -1646,4 +1646,6 @@ LIVE_TICK_WALL_S: float = 1.0                   # live fragment auto-run tick in
 LIVE_SPEED_OPTIONS: tuple[int, ...] = (1, 60, 3600)
 LIVE_HISTORY_MAX_POINTS: int = 600              # capped/downsampled history point budget
 LIVE_HERO_POWER_YMAX_PCT: float = 115.0         # fixed percentage frame ceiling (extended only if exceeded)
+LIVE_ACTION_HOLD_WINDOW_S: float = 30.0         # simulated-time gesture window [s] for continuous control edits
+LIVE_MAX_STEP_LONG_S: float = 60.0              # Radau max_step [s] on long/dynamic chunks for chunk invariance
 

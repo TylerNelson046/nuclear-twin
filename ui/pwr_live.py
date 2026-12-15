@@ -95,38 +95,60 @@ def _sync_widgets_from_state(state: LivePlantState) -> None:
 
 # ── Widget callbacks (mutate LivePlantState before rerun body executes) ──────
 
+def _mark_user_action() -> None:
+    """Flag this rerun as user-initiated so scheduled-tick clock does not also advance."""
+    st.session_state["_pwr_live_user_action"] = True
+
+
+def _cb_toggle_running() -> None:
+    _mark_user_action()
+    state = ensure_live_state()
+    set_running(state, not state.running)
+    st.session_state["_pwr_live_mode_rerun"] = True
+
+
 def _cb_speed() -> None:
+    _mark_user_action()
     state = ensure_live_state()
     set_speed(state, int(st.session_state.get("pwr_live_speed", 1)))
 
 
 def _cb_step(dt_s: float) -> None:
+    _mark_user_action()
     state = ensure_live_state()
     advance_live_plant(state, dt_s)
 
 
 def _cb_restore() -> None:
+    _mark_user_action()
+    was_running = bool(ensure_live_state().running)
     fresh = create_initial_live_state()
     st.session_state[LIVE_STATE_KEY] = fresh
     _sync_widgets_from_state(fresh)
+    if was_running:
+        st.session_state["_pwr_live_mode_rerun"] = True
 
 
 def _cb_load_cmd() -> None:
+    _mark_user_action()
     state = ensure_live_state()
     set_load_command(state, float(st.session_state.get("pwr_live_load_cmd", 100.0)))
 
 
 def _cb_rod_cmd() -> None:
+    _mark_user_action()
     state = ensure_live_state()
     set_rod_command(state, float(st.session_state.get("pwr_live_rod_cmd", 0.0)))
 
 
 def _cb_rod_auto() -> None:
+    _mark_user_action()
     state = ensure_live_state()
     set_rod_auto(state, bool(st.session_state.get("pwr_live_rod_auto", False)))
 
 
 def _cb_boron_mode() -> None:
+    _mark_user_action()
     state = ensure_live_state()
     mode = st.session_state.get("pwr_live_boron_mode", "hold")
     if mode in ("dilute", "hold", "add"):
@@ -134,16 +156,19 @@ def _cb_boron_mode() -> None:
 
 
 def _cb_scram() -> None:
+    _mark_user_action()
     state = ensure_live_state()
     trigger_scram(state)
 
 
 def _cb_toggle_pumps() -> None:
+    _mark_user_action()
     state = ensure_live_state()
     set_pumps(state, not state.pumps_on)
 
 
 def _cb_toggle_leak() -> None:
+    _mark_user_action()
     state = ensure_live_state()
     if state.leak_active:
         isolate_leak(state)
@@ -152,11 +177,13 @@ def _cb_toggle_leak() -> None:
 
 
 def _cb_charging() -> None:
+    _mark_user_action()
     state = ensure_live_state()
     set_charging(state, bool(st.session_state.get("pwr_live_charging", False)))
 
 
 def _cb_si() -> None:
+    _mark_user_action()
     state = ensure_live_state()
     set_safety_injection(state, bool(st.session_state.get("pwr_live_si", False)))
 
@@ -562,11 +589,18 @@ def _render_event_log(state: LivePlantState) -> None:
 def _render_live_plant_body(*, auto_tick: bool) -> None:
     state = ensure_live_state()
 
-    # Auto-tick before widget sync so live sliders & KPIs reflect the new step immediately.
-    if auto_tick and state.running and (not state.solver_failed):
+    # Switch between polling (running) and non-polling (paused) fragment on Play/Pause/Restore.
+    # Preserve _pwr_live_user_action across that rerun so Play itself does not advance a tick.
+    if st.session_state.pop("_pwr_live_mode_rerun", False):
+        st.rerun()
+
+    user_action = bool(st.session_state.pop("_pwr_live_user_action", False))
+
+    # Only scheduled fragment ticks advance time; control edits, faults, Step, Play, and Pause do not.
+    if auto_tick and state.running and (not state.solver_failed) and (not user_action):
         advance_live_plant(state, float(state.speed_x) * float(LIVE_TICK_WALL_S))
 
-    # If paused (via Restore or solver freeze) while mounted in the polling fragment,
+    # If paused (e.g. solver freeze during a tick) while mounted in the polling fragment,
     # switch cleanly back to the non-polling paused fragment.
     if auto_tick and (not state.running):
         st.rerun()
@@ -594,14 +628,13 @@ def _render_live_plant_body(*, auto_tick: bool) -> None:
         )
     with top_c3:
         play_label = "⏸ Pause" if state.running else "▶ Play"
-        if st.button(
+        st.button(
             play_label,
             key="pwr_live_btn_play_pause",
             use_container_width=True,
+            on_click=_cb_toggle_running,
             disabled=state.solver_failed,
-        ):
-            set_running(state, not state.running)
-            st.rerun()
+        )
     with top_c4:
         st.button(
             "↺ Restore",

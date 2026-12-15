@@ -23,9 +23,15 @@ from config import (
     B_BOC,
     BETA_TOTAL,
     DECAY_HEAT_T_MIN_S,
+    IDX_C,
+    IDX_I,
     IDX_N,
+    IDX_PM,
+    IDX_SM,
     IDX_TCOOL,
     IDX_TFUEL,
+    IDX_XE,
+    LIVE_ACTION_HOLD_WINDOW_S,
     LIVE_AUTO_KI_PCT_PER_S,
     LIVE_AUTO_KP_PCT,
     LIVE_AUTO_SLEW_SMOOTH_PCT,
@@ -41,6 +47,7 @@ from config import (
     LIVE_LOAD_MIN_PCT,
     LIVE_LOAD_RAMP_PCT_PER_S,
     LIVE_LOW_FLOW_ALARM_FRAC,
+    LIVE_MAX_STEP_LONG_S,
     LIVE_PUMP_NATCIRC_FRAC,
     LIVE_PUMP_RESTART_TAU_S,
     LIVE_PUMP_TRIP_TAU_S,
@@ -197,6 +204,10 @@ class LivePlantState:
     t_s: float
     y: np.ndarray
     rho_bias: float
+    # Exact log-neutronics coordinates (u = ln n, v_i = ln C_i) for positivity-preserving
+    # Radau integration of the canonical 13-state ODE across deep shutdown & recriticality.
+    log_n: float = 0.0
+    log_C: np.ndarray = field(default_factory=lambda: np.zeros(6, dtype=float))
 
     # Operator controls & actual actuator positions
     load_cmd_pct: float = 100.0
@@ -226,11 +237,14 @@ class LivePlantState:
     running: bool = False
     speed_x: int = 1
 
-    # Held "Why it moved" baseline (reset only on distinct deliberate action or Restore)
+    # Held "Why it moved" baseline (held during one continuous action; resets on a later
+    # distinct command — including a later command on the same control — or on Restore).
     why_baseline_pcm: dict[str, float] = field(default_factory=dict)
     why_baseline_t_s: float = 0.0
     why_action_key: str = "initial"
     why_action_label: str = "Initial HFP"
+    why_action_open: bool = False
+    why_action_last_input_t_s: float = 0.0
 
     # Active alarm crossing flags
     alarm_low_flow: bool = False
@@ -425,6 +439,8 @@ def create_initial_live_state() -> LivePlantState:
         t_s=0.0,
         y=np.array(y0, dtype=float),
         rho_bias=float(rho_bias),
+        log_n=float(math.log(max(float(y0[IDX_N]), 1e-300))),
+        log_C=np.log(np.maximum(np.asarray(y0[IDX_C], dtype=float), 1e-300)),
         load_cmd_pct=100.0,
         load_actual_pct=100.0,
         rod_cmd_pct=0.0,
@@ -500,22 +516,47 @@ def _append_event(
     )
 
 
+def _should_reset_why_baseline(state: LivePlantState, action_key: str) -> bool:
+    """
+    Decide whether a user command starts a new distinct deliberate action.
+
+    - Closed action (after initial HFP, Restore, or boron Hold) -> reset.
+    - Different control/action key -> reset.
+    - Continuous boron Dilute/Add while still open -> hold.
+    - Continuous slider adjustments (rods / load_demand) within the continuous
+      gesture window (LIVE_ACTION_HOLD_WINDOW_S) -> hold; a later command after
+      simulated time has elapsed (>= LIVE_ACTION_HOLD_WINDOW_S) -> reset.
+    - Discrete one-shot actions (SCRAM, pump trip/restart, leak, etc.) -> reset.
+    """
+    if (not state.why_action_open) or (action_key != state.why_action_key):
+        return True
+    if action_key in ("boron_dilute", "boron_add"):
+        return False
+    if action_key in ("rods", "load_demand"):
+        elapsed = float(state.t_s) - float(state.why_action_last_input_t_s)
+        return elapsed >= float(LIVE_ACTION_HOLD_WINDOW_S)
+    return True
+
+
 def _maybe_reset_why_baseline(
     state: LivePlantState,
     action_key: str,
     action_label: str,
-) -> None:
+) -> bool:
     """
-    Snapshot 'Why it moved' baseline ONLY when a new distinct deliberate action starts.
+    Snapshot 'Why it moved' baseline when a distinct deliberate action starts.
 
-    Continuous drags of rods, repeated adjustments of load demand, or continuing
-    Dilute/Add do not reset the baseline once that action is underway.
+    Returns True if the baseline was freshly snapshotted, False if held.
     """
-    if action_key != state.why_action_key:
+    reset = _should_reset_why_baseline(state, action_key)
+    if reset:
         state.why_baseline_pcm = dict(current_comps_pcm(state))
-        state.why_baseline_t_s = state.t_s
+        state.why_baseline_t_s = float(state.t_s)
         state.why_action_key = action_key
         state.why_action_label = action_label
+        state.why_action_open = True
+    state.why_action_last_input_t_s = float(state.t_s)
+    return reset
 
 
 def _disengage_auto_for_fault(state: LivePlantState, reason: str) -> None:
@@ -574,8 +615,7 @@ def set_rod_command(state: LivePlantState, rod_cmd_pct: float) -> None:
     clamped = max(0.0, min(100.0, float(rod_cmd_pct)))
     if abs(clamped - state.rod_cmd_pct) < 1e-6:
         return
-    is_new_action = state.why_action_key != "rods"
-    _maybe_reset_why_baseline(state, "rods", "Control rod move")
+    is_new_action = _maybe_reset_why_baseline(state, "rods", "Control rod move")
     state.rod_cmd_pct = clamped
     _append_event(
         state,
@@ -651,8 +691,10 @@ def set_boron_mode(state: LivePlantState, mode: BoronMode) -> None:
             marker=True,
         )
     else:
-        # Stopping Dilute/Add back to Hold intentionally keeps the held baseline
-        # so the user can watch the plant settle after the boron change.
+        # Stopping Dilute/Add back to Hold closes the completed boron action so a later
+        # Dilute/Add starts a fresh baseline, while preserving the current baseline so
+        # the user can watch the plant settle from the just-completed boron change.
+        state.why_action_open = False
         _append_event(
             state,
             "action",
@@ -891,10 +933,11 @@ def _chunk_max_step(
     pump_transient: bool,
 ) -> float:
     """
-    Choose an event-aware Radau max_step for chunk [t_a, t_b].
+    Choose an event/state-aware Radau max_step for chunk [t_a, t_b].
 
-    Resolves sharp actuator ramps (2.2 s SCRAM, 5%/s rods, pump coastdown) without
-    ever clamping slow hour-long segments to 0.05 s.
+    Resolves sharp actuator ramps (2.2 s SCRAM, 5%/s rods, pump coastdown) and caps
+    long segments at LIVE_MAX_STEP_LONG_S (60 s) for +1h vs +1m chunk invariance
+    while keeping ordinary +1h advances well under 500 ms.
     """
     dt = t_b - t_a
     if state.scrammed and state.t_scram_s is not None:
@@ -904,12 +947,119 @@ def _chunk_max_step(
         return min(0.5, max(0.05, dt / 8.0))
     if pump_transient and dt <= 60.0:
         return min(1.0, max(0.1, dt / 12.0))
-    return np.inf
+    return float(LIVE_MAX_STEP_LONG_S)
+
+
+_LOG_SHIFT = 20.0  # w = ln(x) - _LOG_SHIFT keeps |w| >= 5 across all reachable n, C_i (avoids num_jac/scale underflow at w=0)
+
+
+def _eval_log_kinetics_rhs(
+    t: float,
+    w_13: np.ndarray,
+    *,
+    rho_ext_func: Callable[[float], float],
+    rho_bias: float,
+    flow_frac_func: Callable[[float], float],
+    boron_func: Callable[[float], float],
+    decay_heat_func: Callable[[float], float],
+    heatsink_frac_func: Callable[[float], float],
+) -> tuple[np.ndarray, float]:
+    """
+    Exact change-of-variables RHS for canonical 13-state _pwr_rhs in shifted
+    log-neutronics coordinates (w_0 = ln n - _LOG_SHIFT, w_i = ln C_i - _LOG_SHIFT).
+
+    Preserves strict positivity of (n, C1..C6) across deep subcritical shutdown and
+    later recriticality without modifying any equation or clamping any state variable.
+    The constant shift keeps all log states strictly away from 0 across reachable
+    powers so Radau's numerical Jacobian and error scaling stay well-conditioned.
+    """
+    u = float(w_13[IDX_N]) + _LOG_SHIFT
+    v = np.asarray(w_13[IDX_C], dtype=float) + _LOG_SHIFT
+    if (not math.isfinite(u)) or (not np.all(np.isfinite(v))):
+        return np.full_like(w_13, np.nan, dtype=float), float("nan")
+    if u > 50.0 or bool(np.any(v > 50.0)):
+        # Signal Radau's Newton solver to reject oversized trial step and halve h.
+        return np.full_like(w_13, np.nan, dtype=float), float("nan")
+
+    s = max(u, float(np.max(v)))
+    s_min = min(u, float(np.min(v)))
+    if (s - s_min) > 600.0:
+        # Unphysical trial spread in Newton iteration; reject step cleanly without 0/0.
+        return np.full_like(w_13, np.nan, dtype=float), float("nan")
+
+    if s > -500.0 and s_min > -650.0:
+        n_val = math.exp(u)
+        c_val = np.exp(v)
+        y = np.array(w_13, dtype=float)
+        y[IDX_N] = n_val
+        y[IDX_C] = c_val
+        dy = _pwr_rhs(
+            t, y, rho_ext_func, rho_bias, flow_frac_func, boron_func, decay_heat_func, heatsink_frac_func
+        )
+        dz = np.array(dy, dtype=float)
+        dz[IDX_N] = dy[IDX_N] / n_val
+        dz[IDX_C] = dy[IDX_C] / c_val
+        return dz, n_val
+
+    # Deep shutdown (n < 1e-217): thermal/poison equations see zero power/flux;
+    # homogeneous linear point-kinetics shifted by s avoids float64 underflow exactly.
+    y_zero = np.array(w_13, dtype=float)
+    y_zero[IDX_N] = 0.0
+    y_zero[IDX_C] = 0.0
+    dy_phys = _pwr_rhs(
+        t, y_zero, rho_ext_func, rho_bias, flow_frac_func, boron_func, decay_heat_func, heatsink_frac_func
+    )
+    n_sc = math.exp(u - s)
+    c_sc = np.exp(v - s)
+    y_sc = np.array(w_13, dtype=float)
+    y_sc[IDX_N] = n_sc
+    y_sc[IDX_C] = c_sc
+    dy_kin = _pwr_rhs(
+        t, y_sc, rho_ext_func, rho_bias, flow_frac_func, boron_func, decay_heat_func, heatsink_frac_func
+    )
+    dz = np.array(dy_phys, dtype=float)
+    dz[IDX_N] = dy_kin[IDX_N] / n_sc
+    dz[IDX_C] = dy_kin[IDX_C] / c_sc
+    return dz, 0.0
+
+
+def _reconstruct_canonical_state(w_13: np.ndarray) -> np.ndarray:
+    """Map shifted log-neutronics state w_13 back to canonical length-13 PWR state vector y."""
+    y = np.array(w_13, dtype=float)
+    u = float(w_13[IDX_N]) + _LOG_SHIFT
+    v = np.asarray(w_13[IDX_C], dtype=float) + _LOG_SHIFT
+    if u > 50.0 or bool(np.any(v > 50.0)):
+        raise FloatingPointError("Neutronics state exceeded safe exponential bound.")
+    y[IDX_N] = math.exp(u) if u > -700.0 else 0.0
+    y[IDX_C] = np.where(v > -700.0, np.exp(np.maximum(v, -700.0)), 0.0)
+    return y
+
+
+def _validate_physical_state(yk: np.ndarray) -> None:
+    """
+    Validate physical invariants of a canonical 13-state sample without silent clamping.
+
+    Raises RuntimeError on any non-finite value, negative concentration/power, or
+    unphysical non-positive temperature so the solver freezes honestly.
+    """
+    if not np.all(np.isfinite(yk)):
+        raise RuntimeError("Non-finite ODE sample encountered.")
+    if float(yk[IDX_N]) < 0.0 or bool(np.any(yk[IDX_C] < 0.0)):
+        raise RuntimeError("Unphysical negative neutron/precursor population.")
+    if (
+        float(yk[IDX_I]) < 0.0
+        or float(yk[IDX_XE]) < 0.0
+        or float(yk[IDX_PM]) < 0.0
+        or float(yk[IDX_SM]) < 0.0
+    ):
+        raise RuntimeError("Unphysical negative fission-product poison concentration.")
+    if float(yk[IDX_TFUEL]) <= 0.0 or float(yk[IDX_TCOOL]) <= 0.0:
+        raise RuntimeError("Unphysical non-positive fuel or coolant temperature.")
 
 
 def _pwr_rhs_live_auto(
     t: float,
-    y_aug: np.ndarray,
+    z_aug: np.ndarray,
     *,
     rho_bias: float,
     bias_pct: float,
@@ -920,17 +1070,19 @@ def _pwr_rhs_live_auto(
     heatsink_frac_func: Callable[[float], float],
 ) -> np.ndarray:
     """
-    Augmented 15-state RHS for Rod AUTO mode: canonical 13-state _pwr_rhs plus
-    PI integral state eps_I (idx 13) and rate-limited visible rod position (idx 14).
+    Augmented 15-state RHS for Rod AUTO mode in log-neutronics coordinates:
+    canonical 13-state _pwr_rhs plus PI integral state eps_I (idx 13) and
+    rate-limited visible rod position (idx 14).
 
     No invisible external reactivity: rho_ext is strictly rod_worth_dk_k(rod_actual/100).
     Anti-windup clamps eps_I integration whenever commanded rods saturate at 0% or 100%.
     """
-    y = y_aug[:PWR_STATE_LEN]
-    eps_I = float(y_aug[PWR_STATE_LEN])
-    rod_actual_pct = float(y_aug[PWR_STATE_LEN + 1])
+    z_13 = z_aug[:PWR_STATE_LEN]
+    eps_I = float(z_aug[PWR_STATE_LEN])
+    rod_actual_pct = float(z_aug[PWR_STATE_LEN + 1])
 
-    n = float(y[IDX_N])
+    u = float(z_13[IDX_N]) + _LOG_SHIFT
+    n = math.exp(u) if u > -700.0 else 0.0
     demand_frac = max(0.0, float(load_actual_func(t)) / 100.0)
     err = n - demand_frac  # positive => power too high => insert rods
 
@@ -951,22 +1103,22 @@ def _pwr_rhs_live_auto(
         slew = 0.0
 
     rho_ext = rod_worth_dk_k(rod_clamped / 100.0)
-    dy_base = _pwr_rhs(
+    dz_base, _ = _eval_log_kinetics_rhs(
         t,
-        y,
-        lambda _t: rho_ext,
-        rho_bias,
-        flow_frac_func,
-        boron_func,
-        decay_heat_func,
-        heatsink_frac_func,
+        z_13,
+        rho_ext_func=lambda _t: rho_ext,
+        rho_bias=rho_bias,
+        flow_frac_func=flow_frac_func,
+        boron_func=boron_func,
+        decay_heat_func=decay_heat_func,
+        heatsink_frac_func=heatsink_frac_func,
     )
 
-    dy_aug = np.empty(PWR_STATE_LEN + 2)
-    dy_aug[:PWR_STATE_LEN] = dy_base
-    dy_aug[PWR_STATE_LEN] = d_eps_I
-    dy_aug[PWR_STATE_LEN + 1] = slew
-    return dy_aug
+    dz_aug = np.empty(PWR_STATE_LEN + 2)
+    dz_aug[:PWR_STATE_LEN] = dz_base
+    dz_aug[PWR_STATE_LEN] = d_eps_I
+    dz_aug[PWR_STATE_LEN + 1] = slew
+    return dz_aug
 
 
 def _update_alarm_crossings(
@@ -1129,6 +1281,9 @@ def advance_live_plant(state: LivePlantState, dt_s: float) -> bool:
 
     # Work on local copies so failure leaves `state` completely untouched & frozen.
     y_cur = np.array(state.y, dtype=float)
+    z_cur = np.array(state.y, dtype=float)
+    z_cur[IDX_N] = float(state.log_n) - _LOG_SHIFT
+    z_cur[IDX_C] = np.array(state.log_C, dtype=float) - _LOG_SHIFT
     load_cur = float(state.load_actual_pct)
     rod_actual_cur = float(state.rod_actual_pct)
     rod_cmd_cur = float(state.rod_cmd_pct)
@@ -1205,14 +1360,14 @@ def advance_live_plant(state: LivePlantState, dt_s: float) -> bool:
             pump_transient = abs(flow_a - flow_target) > 0.01
 
             if state.rod_auto and not scrammed:
-                y_aug0 = np.concatenate([y_cur, [auto_int_cur, rod_a]])
+                z_aug0 = np.concatenate([z_cur, [auto_int_cur, rod_a]])
                 max_step = _chunk_max_step(
                     state, ta, tb, rod_moving_manual=False, pump_transient=pump_transient
                 )
                 sol = solve_ivp(
-                    lambda t, yv: _pwr_rhs_live_auto(
+                    lambda t, zv: _pwr_rhs_live_auto(
                         t,
-                        yv,
+                        zv,
                         rho_bias=state.rho_bias,
                         bias_pct=state.rod_auto_bias_pct,
                         load_actual_func=_load_fn,
@@ -1222,7 +1377,7 @@ def advance_live_plant(state: LivePlantState, dt_s: float) -> bool:
                         heatsink_frac_func=_heatsink_fn,
                     ),
                     (ta, tb),
-                    y_aug0,
+                    z_aug0,
                     method=ODE_METHOD,
                     rtol=ODE_RTOL,
                     atol=ODE_ATOL,
@@ -1231,12 +1386,13 @@ def advance_live_plant(state: LivePlantState, dt_s: float) -> bool:
                 )
                 if (not sol.success) or (not np.all(np.isfinite(sol.y))):
                     raise RuntimeError(f"AUTO Radau failure: {getattr(sol, 'message', 'non-finite')}")
-                y_samples = sol.y[:PWR_STATE_LEN, :]
+                z_samples = sol.y[:PWR_STATE_LEN, :]
                 rod_samples = np.clip(sol.y[PWR_STATE_LEN + 1, :], 0.0, 100.0)
                 auto_int_cur = float(sol.y[PWR_STATE_LEN, -1])
                 rod_actual_cur = float(rod_samples[-1])
                 # Compute visible commanded rod position & saturation status at chunk end
-                n_end = float(y_samples[IDX_N, -1])
+                y_end_tmp = _reconstruct_canonical_state(z_samples[:, -1])
+                n_end = float(y_end_tmp[IDX_N])
                 dem_end = max(0.0, _load_fn(tb) / 100.0)
                 err_end = n_end - dem_end
                 u_end = (
@@ -1269,35 +1425,37 @@ def advance_live_plant(state: LivePlantState, dt_s: float) -> bool:
                     pump_transient=pump_transient,
                 )
                 sol = solve_ivp(
-                    _pwr_rhs,
+                    lambda t, zv: _eval_log_kinetics_rhs(
+                        t,
+                        zv,
+                        rho_ext_func=_rho_ext_fn,
+                        rho_bias=state.rho_bias,
+                        flow_frac_func=_flow_fn,
+                        boron_func=_boron_fn,
+                        decay_heat_func=_decay_fn,
+                        heatsink_frac_func=_heatsink_fn,
+                    )[0],
                     (ta, tb),
-                    y_cur,
+                    z_cur,
                     method=ODE_METHOD,
                     rtol=ODE_RTOL,
                     atol=ODE_ATOL,
-                    args=(
-                        _rho_ext_fn,
-                        state.rho_bias,
-                        _flow_fn,
-                        _boron_fn,
-                        _decay_fn,
-                        _heatsink_fn,
-                    ),
                     t_eval=t_eval,
                     max_step=max_step,
                 )
                 if (not sol.success) or (not np.all(np.isfinite(sol.y))):
                     raise RuntimeError(f"Radau failure: {getattr(sol, 'message', 'non-finite')}")
-                y_samples = sol.y
+                z_samples = sol.y
                 rod_samples = np.array([_rod_pct_fn(float(ts)) for ts in sol.t], dtype=float)
                 rod_actual_cur = float(rod_samples[-1])
 
-            # Extract chunk samples (skip index 0 to avoid duplicate timestamps)
+            # Extract & validate chunk samples (skip index 0 to avoid duplicate timestamps)
+            y_last = y_cur
             for k in range(1, len(sol.t)):
                 tk = float(sol.t[k])
-                yk = y_samples[:, k]
-                if not np.all(np.isfinite(yk)):
-                    raise RuntimeError("Non-finite ODE sample encountered.")
+                yk = _reconstruct_canonical_state(z_samples[:, k])
+                _validate_physical_state(yk)
+                y_last = yk
                 r_pct = float(rod_samples[k])
                 b_k = _boron_fn(tk)
                 f_k = _flow_fn(tk)
@@ -1329,7 +1487,8 @@ def advance_live_plant(state: LivePlantState, dt_s: float) -> bool:
                 )
                 alarm_samples.append((tk, f_k, inv_k, float(yk[IDX_TCOOL]), rho_pcm_k))
 
-            y_cur = np.array(y_samples[:, -1], dtype=float)
+            z_cur = np.array(z_samples[:, -1], dtype=float)
+            y_cur = np.array(y_last, dtype=float)
             load_cur = _load_fn(tb)
             boron_cur = _boron_fn(tb)
             flow_cur = _flow_fn(tb)
@@ -1354,6 +1513,8 @@ def advance_live_plant(state: LivePlantState, dt_s: float) -> bool:
     # Commit validated end state atomically
     state.t_s = t1
     state.y = y_cur
+    state.log_n = float(z_cur[IDX_N]) + _LOG_SHIFT
+    state.log_C = np.array(z_cur[IDX_C], dtype=float) + _LOG_SHIFT
     state.load_actual_pct = load_cur
     state.rod_actual_pct = rod_actual_cur
     state.rod_cmd_pct = rod_cmd_cur

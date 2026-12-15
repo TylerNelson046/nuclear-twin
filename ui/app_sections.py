@@ -56,6 +56,8 @@ from ui.tokamak_dashboard import render_tokamak_transient
 from ui.transient import render_transient_tab
 
 ACTIVE_TRANSIENT = "transient"
+PWR_VIEW_LIVE = "live"
+PWR_VIEW_SNAPSHOT = "snapshot"
 
 # Widget keys cleared by "Restore default sliders". Deliberately NOT reset:
 # Simulation mode, MSR fuel cycle, tokamak machine (view selectors, not setpoints).
@@ -303,8 +305,28 @@ def render_sidebar_nav() -> str:
 
 
 def render_pwr_section() -> None:
-    """PWR Transient only — 60-year lifetime apparatus excised in Refinement Phase 3."""
+    """PWR section — Live Plant sandbox (first view) + unchanged Snapshot & Scenarios."""
     st.session_state["active_tab"] = ACTIVE_TRANSIENT
+
+    st.title("Pressurized Water Reactor")
+    pwr_view = st.radio(
+        "PWR view",
+        options=[PWR_VIEW_LIVE, PWR_VIEW_SNAPSHOT],
+        format_func=lambda v: {
+            PWR_VIEW_LIVE: "Live Plant",
+            PWR_VIEW_SNAPSHOT: "Snapshot & Scenarios",
+        }[v],
+        horizontal=True,
+        key="pwr_view_mode",
+        label_visibility="collapsed",
+    )
+
+    if pwr_view == PWR_VIEW_LIVE:
+        render_pwr_live_plant()
+        return
+
+    # Switching to Snapshot & Scenarios preserves and pauses Live Plant state.
+    pause_live_plant_if_present()
 
     if "scenario_cache" not in st.session_state:
         with st.spinner("Loading safety scenario library..."):
@@ -316,12 +338,7 @@ def render_pwr_section() -> None:
         st.divider()
         render_side_reference_panels("PWR", ACTIVE_TRANSIENT)
 
-    st.title("Pressurized Water Reactor")
-    tab_live, tab_snapshot = st.tabs(["Live Plant", "Snapshot & Scenarios"])
-    with tab_live:
-        render_pwr_live_plant()
-    with tab_snapshot:
-        render_transient_tab(transient_inputs)
+    render_transient_tab(transient_inputs)
 
 
 def render_msr_section() -> None:
