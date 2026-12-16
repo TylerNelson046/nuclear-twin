@@ -1,13 +1,21 @@
-"""Generate docs/CARD_INVENTORY.md — every KPI card the live app builds at default settings.
+"""Generate docs/CARD_INVENTORY.md — every card the live app builds, as rendered.
 
-Captures the real ``KPICard`` objects by wrapping ``ui.kpi_card.render_kpi_grid`` (and every
-module-level alias) while Streamlit AppTest renders each surface through ``app.py``, so the
-inventory is the production output, not a hand-kept list. Re-run after changing any card.
+Captures the real ``KPICard`` objects by wrapping ``render_kpi_grid`` while Streamlit AppTest drives
+each surface through ``app.py`` (default, scenario, extreme, solo and Compare variants), so the
+inventory is production output, not a hand-kept list. For each card it records the *exact* numeric
+thresholds (``.10g`` — 1.002004 is never truncated), the kind, the status function that produced the
+badge (the factory that built the card), direction + inclusivity, and the strings the card actually
+prints (``kl-number`` / ``kl-limit-readout`` from ``_build_card_html``). Informational/performance
+cards are not status inputs: warn/trip print as "—", never a fake 0.
+
+``render()`` returns the document text; ``main()`` writes it. ``tests/test_phase_f_cleanup.py``
+re-renders it and fails on drift.
 
 Usage: python scripts/card_inventory.py
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -18,88 +26,204 @@ import ui.app_sections  # noqa: E402,F401  (imports every dashboard module)
 import ui.kpi_card as kc  # noqa: E402
 from conftest import make_app_test  # noqa: E402
 
-SURFACES = [
-    ("PWR — Live Plant", "PWR", {}),
-    ("PWR — Snapshot & Scenarios", "PWR", {"pwr_view_mode": "snapshot"}),
-    ("MSR", "MSR", {}),
-    ("Tokamak — ITER", "Tokamak", {"tok_machine": "ITER"}),
-    ("Tokamak — Compare both", "Tokamak", {"tok_machine": "COMPARE"}),
+_PWR_SCEN = ("scram", "rod_ejection", "lofa", "boron_dilution", "sbo")
+
+# (title, reactor, session_state, widget actions run after the first render)
+SURFACES: list[tuple[str, str, dict, list[tuple[str, str]]]] = [
+    ("PWR — Live Plant (default)", "PWR", {}, []),
+    ("PWR — Snapshot (default)", "PWR", {"pwr_view_mode": "snapshot"}, []),
+    *[(f"PWR — Snapshot + scenario `{k}`", "PWR", {"pwr_view_mode": "snapshot"}, [("button", f"btn_scenario_{k}")])
+      for k in _PWR_SCEN],
+    ("PWR — Snapshot, prompt-supercritical (power 100 %, boron 0 ppm, flow 100 %, rods 0 %)", "PWR",
+     {"pwr_view_mode": "snapshot", "power_pct": 100, "pwr_boron_ppm": 0, "coolant_flow_pct": 100,
+      "rod_insertion_pct": 0}, []),
+    ("PWR — Snapshot, invalid domain (power 100 %, boron 2000 ppm, flow 20 %)", "PWR",
+     {"pwr_view_mode": "snapshot", "power_pct": 100, "pwr_boron_ppm": 2000, "coolant_flow_pct": 20,
+      "rod_insertion_pct": 0}, []),
+    ("PWR — Snapshot, deep-subcritical (power 0 %, boron 2000 ppm, flow 100 %, rods 100 %)", "PWR",
+     {"pwr_view_mode": "snapshot", "power_pct": 0, "pwr_boron_ppm": 2000, "coolant_flow_pct": 100,
+      "rod_insertion_pct": 100}, []),
+    ("MSR — enriched U (default)", "MSR", {}, []),
+    ("MSR — thorium (U-233 kinetics)", "MSR", {"msr_fuel_cycle": "THORIUM"}, []),
+    ("MSR — Compare cycles (both fuel cycles)", "MSR", {"msr_fuel_cycle": "COMPARE"}, []),
+    ("Tokamak — ITER", "Tokamak", {"tok_machine": "ITER"}, []),
+    ("Tokamak — SPARC (solo)", "Tokamak", {"tok_machine": "SPARC"}, []),
+    ("Tokamak — Compare both", "Tokamak", {"tok_machine": "COMPARE"}, []),
 ]
+
 _captured: list = []
-_orig = kc.render_kpi_grid
+_origins: dict[int, str] = {}
+_orig_grid = kc.render_kpi_grid
+_orig_post = kc.KPICard.__post_init__
+
+
+def _post(self) -> None:  # record the factory that built each card (the status function's owner)
+    f = sys._getframe(2)
+    while f is not None and f.f_code.co_filename.endswith("kpi_card.py") and f.f_code.co_name.startswith("_"):
+        f = f.f_back
+    _origins[id(self)] = f"{Path(f.f_code.co_filename).stem}.{f.f_code.co_name}" if f else "?"
+    _orig_post(self)
 
 
 def _wrap(cards, *a, **k):
     _captured.extend(cards)
-    return _orig(cards, *a, **k)
+    return _orig_grid(cards, *a, **k)
 
 
 def _install() -> None:
-    import sys as _s
-    for mod in list(_s.modules.values()):
-        if getattr(mod, "render_kpi_grid", None) is _orig:
+    kc.KPICard.__post_init__ = _post
+    for mod in list(sys.modules.values()):
+        if getattr(mod, "render_kpi_grid", None) is _orig_grid:
             mod.render_kpi_grid = _wrap
 
 
-def _fmt(v: float) -> str:
-    return f"{v:.4g}"
+def _uninstall() -> None:
+    kc.KPICard.__post_init__ = _orig_post
+    for mod in list(sys.modules.values()):
+        if getattr(mod, "render_kpi_grid", None) is _wrap:
+            mod.render_kpi_grid = _orig_grid
+
+
+def _g(v) -> str:
+    return "—" if v is None else format(float(v), ".10g")
+
+
+def _printed(c) -> tuple[str, str]:
+    html = kc._build_card_html(c)
+    num = re.search(r'class="kl-number[^"]*">([^<]*)<', html)
+    lim = re.search(r'class="kl-limit-readout">(.*?)</div>', html, re.S)
+    clean = lambda s: " ".join(re.sub(r"<[^>]+>", "", s).split()) if s else "(none)"  # noqa: E731
+    return clean(num.group(1) if num else ""), clean(lim.group(1) if lim else "")
+
+
+def _badge(c) -> str:
+    m = re.search(r'class="kl-badge[^"]*">(.*?)</span>', kc._build_card_html(c), re.S)
+    return " ".join(re.sub(r"<[^>]+>", "", m.group(1)).split()) if m else "(no badge)"
+
+
+def _status_rule(c) -> str:
+    if c.value_override is not None:
+        return f"N/A state (value_override={c.value_override!r}); info badge, not a status"
+    if c.kind is not kc.CardKind.SAFETY:
+        return "not a status input (informational/performance badge only)"
+    if c.status_override is not None:
+        return "status_override from factory (two-sided function of the value)"
+    if c.direction == "lower_is_safer":
+        return "WARNING if v ≥ warn; TRIP if v ≥ trip (inclusive)"
+    return "WARNING if v ≤ warn; TRIP if v ≤ trip (inclusive)"
 
 
 def _row(c) -> str:
-    val = c.value_override if c.value_override is not None else _fmt(c.value)
-    if c.limit_readout_override:
-        lim = c.limit_readout_override
-    elif c.limit_display_label == "" or not c.show_footer:
-        lim = "— (no threshold printed)"  # informational card: no fake 0 limit
-    else:
-        lim = f"{c.limit_display_label or 'limit'} {_fmt(c.limit_display if c.limit_display is not None else c.limit)}"
-    desc = " ".join(str(c.description).split())[:110].replace("|", "/")
-    return (f"| {c.label} | {val} {c.unit} | {c.status.name} | {c.direction.replace('_', ' ')} | "
-            f"{lim} | {_fmt(c.warning_threshold)} | {c.kind.name.lower()} | {desc} |")
+    num, lim = _printed(c)
+    safety = c.kind is kc.CardKind.SAFETY
+    warn, trip = (_g(c.warning_threshold), _g(c.limit)) if safety else ("—", "—")
+    role = c.limit_display_label if c.limit_display_label is not None else "limit"
+    printed_role = f"{role} {_g(c.limit_display if c.limit_display is not None else c.limit)}" if safety else "—"
+    desc = " ".join(str(c.description).split())[:90].replace("|", "/")
+    return (f"| {c.label} | {c.kind.name.lower()} | {num} {c.unit} | {_badge(c)} | "
+            f"{_origins.get(id(c), '?')} | {c.direction.replace('_', ' ')} | {_status_rule(c)} | "
+            f"{warn} | {trip} | {role if safety else '—'} | {lim} | {desc} |")
 
 
-def main() -> None:
+_HEAD = ("| Card | Kind | Printed value | Badge as rendered | Built by (status source) | Direction | Status rule | "
+         "Warn (exact) | Trip/limit (exact) | Threshold role | Printed threshold line | Description |")
+_SEP = "|---|---|---|---|---|---|---|---|---|---|---|---|"
+
+
+def _run(reactor: str, state: dict, actions: list[tuple[str, str]]):
+    _captured.clear()
+    _origins.clear()
+    at = make_app_test(default_timeout=300)
+    at.session_state["app_view"] = reactor
+    at.session_state["active_reactor"] = reactor
+    at.session_state["scenario_cache"] = {}
+    for k, v in state.items():
+        at.session_state[k] = v
+    _install()
+    at.run()
+    for kind, key in actions:
+        getattr(at, kind)(key=key).click().run()
+    return at
+
+
+_HELION_Q = {
+    "Q sci (fusion ÷ heating)": "[H-17] Q_sci = fusion power / plasma heating (Faithful ledger)",
+    "Fusion shortfall vs breakeven": "1 / Q_sci (derived from [H-17]); ~N× short of Q_sci = 1",
+    "Q eng (recovered ÷ input)": "[H-15] Q_eng = recovered energy / E_cap (Faithful ledger, η_circuit = 0)",
+}
+
+
+def helion_contract_rows() -> list[str]:
+    """Helion readouts: kind / source equation / threshold role, from the production maps."""
+    from ui import helion_panel as hp
+
+    at = _run("Helion", {}, [])
+    eq = dict(hp.KPI_EQUATION_MAP)
+    disp = {v[0]: k for k, v in hp.HELION_KPI_DISPLAY_BY_KEY.items()}
+    rows = []
+    for m in at.metric:
+        key = disp.get(m.label)
+        if key is not None:
+            rows.append(f"| {m.label} | informational readout (st.metric) | {m.value} | {eq.get(key, '—')} | "
+                        "none — no status, no limit, no warn/trip (value + unit only) |")
+        elif m.label in _HELION_Q:
+            rows.append(f"| {m.label} | informational readout (st.metric, helion_sections) | {m.value} | "
+                        f"{_HELION_Q[m.label]} | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines "
+                        "(breakeven / net power), not limits or trips |")
+        elif "ΔQ eng" in m.label or m.label.startswith("IF ·"):
+            rows.append(f"| {m.label} | conditional counterfactual (Exploration lever) | {m.value} | "
+                        "HelionTwoModeSpec §3 (L1, L3, η_circuit) via solvers.helion_modes | "
+                        "reference only: net-power line Q_eng = 1 (ui.helion_gap.NET_POWER_Q_ENG); not a limit |")
+        else:
+            rows.append(f"| {m.label} | UNCLASSIFIED | {m.value} | — | — |")
+    return rows
+
+
+def render() -> str:
+    try:
+        return _render()
+    finally:
+        _uninstall()
+
+
+def _render() -> str:
     out = [
-        "# CARD_INVENTORY.md — KPI cards at default settings (generated)",
+        "# CARD_INVENTORY.md — every card as rendered (generated)",
         "",
-        "Generated by `scripts/card_inventory.py` from the production `KPICard` objects (not hand-kept).",
-        "Columns: value + unit, status function result at defaults, direction, printed threshold role + value",
-        "(`limit_display_label` — the role the printed number plays), warning threshold, card kind, source description.",
-        "Helion headline metrics and Compare rows are not `KPICard`s; they are listed in the sections below.",
+        "Generated by `scripts/card_inventory.py` from the production `KPICard` objects; a drift test",
+        "(`tests/test_phase_f_cleanup.py`) re-renders this file and fails if it differs. Thresholds are exact",
+        "(`.10g`); `—` means the card is not a status input (informational/performance) — never a fake 0.",
+        "Boundaries: lower-is-safer cards trip at v ≥ trip; higher-is-safer cards trip at v ≤ trip (inclusive).",
+        "Net-ρ / k_eff cards are two-sided: their status comes from the factory named in *Built by*.",
         "",
     ]
-    for title, reactor, state in SURFACES:
-        _captured.clear()
-        at = make_app_test(default_timeout=300)
-        at.session_state["app_view"] = reactor
-        at.session_state["active_reactor"] = reactor
-        at.session_state["scenario_cache"] = {}
-        for k, v in state.items():
-            at.session_state[k] = v
-        _install()
-        at.run()
-        assert not at.exception, (title, [str(e) for e in at.exception])
-        out += [f"## {title}", "", "| Card | Value | Status | Direction | Threshold readout | Warn at | Kind | Description |",
-                "|---|---|---|---|---|---|---|---|"]
-        seen = set()
+    n_cards = 0
+    for title, reactor, state, actions in SURFACES:
+        at = _run(reactor, state, actions)
+        assert not at.exception, (title, [str(e)[:200] for e in at.exception])
+        out += [f"## {title}", "", _HEAD, _SEP]
+        seen: list[str] = []
         for c in _captured:
-            key = (c.label, c.description)
-            if key in seen:
-                continue
-            seen.add(key)
-            out.append(_row(c))
-        out.append("")
-    # Helion metrics (st.metric) and Compare rows come from rendered widgets / tables.
-    for title, reactor in (("Helion — headline metrics (st.metric)", "Helion"),):
-        at = make_app_test(default_timeout=300)
-        at.session_state["app_view"] = reactor
-        at.session_state["active_reactor"] = reactor
-        at.run()
-        out += [f"## {title}", "", "| Metric | Value (default Faithful pulse) |", "|---|---|"]
-        for m in at.metric:
-            out.append(f"| {m.label} | {m.value} |")
-        out.append("")
-    out += ["_Helion metrics are plain value + unit readouts: they carry no status, threshold or limit by design._", ""]
+            r = _row(c)
+            if r not in seen:  # only exact-duplicate rows (an identical card rendered twice) collapse
+                seen.append(r)
+        if not seen:
+            banner = " ".join(str(w.value) for w in at.warning)[:140]
+            assert banner, f"{title}: no cards and no banner — surface is silently empty"
+            out.append("| _no KPICards: the surface renders the invalid-domain banner instead_ | | | | | | "
+                       f"| | | | {banner.replace('|', '/')} | |")
+        out += seen + [""]
+        n_cards += len(seen)
+    from ui.reactor_cards import REACTORS
+
+    out += ["## Homepage — reactor cards (static descriptive cards, not KPICards)", "",
+            "| Card | Type | Power line | Value/status/threshold |", "|---|---|---|---|"]
+    for k, info in REACTORS.items():
+        out.append(f"| {info['name']} | {info.get('type', '')} | {' '.join(str(info['power']).split())} | "
+                   "none — static facts; no status, no limit |")
+    out += ["", "## Helion — headline / section readouts (`st.metric`) with kind · source · threshold contract", "",
+            "| Metric | Kind | Value (default Faithful pulse) | Source equation | Threshold |", "|---|---|---|---|---|"]
+    out += helion_contract_rows() + [""]
     from ui.layout import _helion_limit_groups, _pwr_limit_groups
 
     for name, groups in (("PWR", _pwr_limit_groups()), ("Helion", _helion_limit_groups())):
@@ -108,22 +232,24 @@ def main() -> None:
             out.append(f"**{gtitle}**")
             out += [f"- {a} → {' '.join(str(b).split())[:140]}" for a, b in rows]
             out.append("")
-    at = make_app_test(default_timeout=300)
-    at.session_state["app_view"] = "Compare"
-    at.session_state["active_reactor"] = "Compare"
-    at.run()
-    out += ["## Compare — table rows (row label → per-family text)", ""]
-    import re
-    for m in at.markdown:
-        if "<table" in m.value.lower() or "<tr" in m.value.lower():
-            for row in re.findall(r"<tr.*?</tr>", m.value, re.S):
-                cells = [re.sub(r"<[^>]+>", " ", c) for c in re.findall(r"<t[hd].*?</t[hd]>", row, re.S)]
-                cells = [" ".join(c.split()).replace("|", "/") for c in cells]
-                if cells:
-                    out.append("- " + " · ".join(cells[:5]))
-            break
-    (REPO / "docs" / "CARD_INVENTORY.md").write_text("\n".join(out) + "\n", encoding="utf-8")
-    print("wrote docs/CARD_INVENTORY.md", sum(1 for ln in out if ln.startswith("| ")), "table rows")
+    from ui.reactor_comparison import build_comparison, cascade_rows, design_point_rows
+
+    profs = build_comparison()
+    for title, rows in (("Compare — design-point rows", design_point_rows(profs)),
+                        ("Compare — cascade (primary power → grid)", cascade_rows(profs))):
+        out += [f"## {title} (row label → per-family text: " + " · ".join(p.key for p in profs) + ")", ""]
+        for label, cells in rows:
+            out.append("- " + label + " → " + " · ".join(" ".join(re.sub(r"<[^>]+>", " ", str(c)).split())
+                                                         for c in cells))
+        out.append("")
+    out.append(f"_Total KPICard rows across surfaces: {n_cards}._")
+    return "\n".join(out) + "\n"
+
+
+def main() -> None:
+    text = render()
+    (REPO / "docs" / "CARD_INVENTORY.md").write_text(text, encoding="utf-8")
+    print("wrote docs/CARD_INVENTORY.md", sum(1 for ln in text.splitlines() if ln.startswith("| ")), "table rows")
 
 
 if __name__ == "__main__":

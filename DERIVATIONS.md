@@ -23,6 +23,16 @@ project back-fits.
    Chip column have **no equation-guide entry** (the quantity is a KPI/scenario/UI
    parameter); the reason is in the Role column.
 
+5. **value level:** every config symbol named in a row must have its actual value(s) present in the
+   row's Value cell (unit scalings such as pcm ↔ Δk/k, % ↔ fraction, min ↔ s allowed), and every
+   decimal literal in a `path::marker` row's Value cell must occur in that file.
+
+**Scanner scope (honest limits).** Automatic *discovery* of un-registered calibrations covers only
+the config / `physics/constants.py` vault (the labels above). Inline literals in model code are
+registered by hand as `path::marker` rows (efficiency exponent, pressurizer slope, Doppler/MTC
+clamps, flux shape, scenario durations, KPI warning bands); a **new** inline literal is not found
+automatically — the marker rows only guarantee that the registered ones still exist and match.
+
 It does not claim every approximation in the repository is listed — only the labelled and
 named ones above. Dead constants were **deleted** in Phase F (git history is the vault,
 RRepair Decision 7), not marked.
@@ -65,11 +75,27 @@ RRepair Decision 7), not marked.
 | `LIVE_AUTO_KP_PCT`, `LIVE_AUTO_KI_PCT_PER_S` | 35 %/unit, 2.5 %/(s·unit) | ILLUSTRATIVE | Phase 8 Rod-AUTO PI gains (move the visible commanded rod only) | none — tuned for visible response | Controller design from loop transfer function | — (Live Plant control, labelled illustrative) |
 | `LIVE_LEAK_RATE_FRAC_PER_H`, `LIVE_CHARGING_RATE_FRAC_PER_H`, `LIVE_SI_RATE_FRAC_PER_H` | 10, 5, 20 %/h | ILLUSTRATIVE | Phase 8 primary-inventory surrogate rates (leak / charging / SI) | none — illustrative | Pressurizer/RCS inventory ODE with real makeup curves | — (Live Plant surrogate, labelled illustrative) |
 | `LIVE_INVENTORY_KNEE_FRAC`, `LIVE_INVENTORY_EPS_FLOOR` | 0.85, 0.25 | ILLUSTRATIVE | Phase 8 simplified heat-sink effectiveness knee/floor ε(M) | none — illustrative | Steam-generator inventory-dependent heat transfer model | — (Live Plant surrogate, labelled illustrative) |
+| `SCRAM_TRIP_TIME_S`, `REA_EJECT_TIME_S`, `REA_EVENT_TIME_S`, `LOFA_EVENT_TIME_S` | 0 s, 0.1 s, 10 s, 5 s | ILLUSTRATIVE | Scenario event timing (SCRAM trip, rod-ejection travel, REA / LOFA onset) | none — scenario design choices | Plant-specific event timelines | — (scenario parameters, not an equation) |
+| `BORON_DILUTION_FLOOR_PPM` | 0 ppm | ILLUSTRATIVE | Lower bound of the boron-dilution ramp | none — scenario design choice | Plant chemistry limit | — (scenario parameter, not an equation) |
+| `SBO_EVENT_TIME_S`, `SBO_HEATSINK_DERATE_FRAC`, `SBO_DURATION_S`, `SBO_SG_DRYOUT_TAU_S` | 10 s, 0.1, 3600 s, 1800 s | ILLUSTRATIVE | Station-blackout onset, residual heat-sink fraction, run length and steam-generator dry-out time constant | none — scenario design choices | Plant-specific SBO analysis | — (scenario parameters, not an equation) |
+| `scenarios/library.py::duration_s=` | SCRAM 300 s; others per scenario | ILLUSTRATIVE | Scenario run durations (literals in each `Scenario(...)`) | none — chosen to show each transient to its end state | Per-analysis run lengths | — (scenario parameters, not an equation) |
+| `LIVE_LOAD_MIN_PCT`, `LIVE_LOAD_MAX_PCT`, `LIVE_LOAD_RAMP_PCT_PER_MIN` | 0 %, 110 %, 5 %/min | ILLUSTRATIVE | Phase 8 Live Plant load-demand clamp and actual load ramp rate | none — teaching actuator limits | Plant grid-code ramp limits | — (Live Plant actuator, not an equation) |
+| `LIVE_ROD_RATE_PCT_PER_S`, `LIVE_AUTO_SLEW_SMOOTH_PCT` | 5 %/s, 0.2 % | ILLUSTRATIVE | Phase 8 rod travel-rate limit and the smoothing scale of the AUTO slew limiter | none — teaching actuator limits | Rod-drive design speed | — (Live Plant actuator, not an equation) |
+| `LIVE_BORON_RATE_PPM_PER_MIN`, `LIVE_BORON_MIN_PPM`, `LIVE_BORON_MAX_PPM` | 10 ppm/min, 0 ppm, 2000 ppm | ILLUSTRATIVE | Phase 8 boron dilution/boration rate and the allowed concentration band | none — teaching actuator limits | CVCS design rates | — (Live Plant actuator, not an equation) |
+| `LIVE_PUMP_TRIP_TAU_S`, `LIVE_PUMP_RESTART_TAU_S`, `LIVE_PUMP_NATCIRC_FRAC` | 10 s, 5 s, 0.05 | ILLUSTRATIVE | Phase 8 pump coast-down / restart time constants and natural-circulation flow floor | none — teaching actuator limits (trip τ shares the LOFA value) | RCP inertia and loop hydraulics | — (Live Plant actuator, not an equation) |
+| `LIVE_LOW_FLOW_ALARM_FRAC` | 0.8 of rated flow | ILLUSTRATIVE | Phase 8 low primary-flow alarm crossing (an operator alert, not a protection setpoint) | none — teaching alarm level | Plant protection setpoints | — (Live Plant alarm, not an equation) |
+| `LIVE_HERO_POWER_YMAX_PCT`, `LIVE_ACTION_HOLD_WINDOW_S` | 100 %, 30 s | ILLUSTRATIVE | Phase 8 hero-chart frame ceiling and the operator-action hold window | none — display / interaction choices | — | — (Live Plant display, not an equation) |
+| `models/pwr/efficiency.py::flow_frac) ** 0.3` | exponent 0.3 | EMPIRICAL | η_SG flow correction in the live MWe: (ṁ/ṁ_rated)^0.3 (Eq I.2.5c) | SPEC Eq I.2.5c (as written) | Heat-exchanger performance curve | I.2.5a-c |
+| `models/pwr/efficiency.py::0.01 * (float(T_cool_avg_C)` | 0.01 MPa/°C slope (≈10 kPa/°C) | ILLUSTRATIVE | Pressurizer pressure readout slope about the 2250 psia anchor — live and rendered as the “Pressurizer pressure · passive” KPI (APPROXIMATION, display only) | none — soft teaching slope | Pressurizer level/spray model | — (display-only KPI, no equation-guide entry) |
+| `models/pwr/kinetics.py::np.maximum(T_fuel_C + 273.15, 400.0)` | 400 K floor; 12 %/cycle Pu factor | APPROXIMATION | Doppler coefficient: low-T guard on α_D ∝ 1/√T and the burnup (Pu-239) correction `0.12·BU/BU_EOC` (SPEC A5 override) | NUREG/CR-6665 (qualitative) | SPEC-constant α_D | I.1.2 |
+| `models/pwr/kinetics.py::np.clip(alpha_B + alpha_T, -50.0, 5.0)` | MTC at 0 ppm −40 pcm/°C; −0.02 pcm/°C² ; clip [−50, +5] pcm/°C | APPROXIMATION | Moderator coefficient: boron-linear α_MTC, density correction and the physical clamp (SPEC A5 override) | NUREG-1430 §4.3 (qualitative) | SPEC-constant α_MTC | I.1.3 |
+| `models/pwr/flux_shape.py::_MIGRATION_M` | λ_rod 1.0 m, migration 0.075 m | ILLUSTRATIVE | Axial flux-shape teaching chart (bare cosine with rod depression) — APPROXIMATION, not a SPEC equation | none — illustrative | Nodal diffusion solve | — (teaching chart, no equation-guide entry) |
 
 PWR items deleted or already resolved (not live; no row needed): the outlet-temperature
 efficiency correction (deleted Phase C), burnup-linear `RHO_BURNUP_PCM_PER_MWDTU`, the
-per-cycle `BU_EOC_CALIBRATED`, the load-follow PI gains (`K_P/K_I_LOAD_FOLLOW`), pressurizer
-slope (no live caller) — all deleted in Phase F or earlier with the machinery that used them.
+per-cycle `BU_EOC_CALIBRATED`, and the load-follow PI gains (`K_P/K_I_LOAD_FOLLOW`) — all
+deleted in Phase F or earlier with the machinery that used them. The **pressurizer slope is
+live and rendered** (the “Pressurizer pressure · passive” KPI) and is registered above.
 
 ---
 
@@ -88,8 +114,10 @@ slope (no live caller) — all deleted in Phase F or earlier with the machinery 
 | `HELION_E_CAP`, `HELION_ETA_DEC` | 5.0 MJ, 0.8 | ANCHORED | Capacitor energy per pulse and direct-conversion efficiency — **proprietary, not modeled**; Faithful locks; η_direct stays user-supplied | `config.py` proprietary-device note; HelionTwoModeSpec §3 | Disclosed device data | [H-15] |
 | `CHARGED_FUSION_RECOVERY_COUPLING` | 1.0 | EMPIRICAL | Fraction of charged-fusion energy credited into the [H-15] recovery term | FaithfulHelionSpec §3.9 closure choice | Direct-conversion expansion model | [H-15] |
 | `HELION_T_BURN_KEV`, `HELION_B_MAX_T`, `DPA_COIL_LIMIT` | 100 keV, 20 T, 10 dpa | ILLUSTRATIVE | Display-only Theoretical Limits labels | Legacy SPEC Part II | Drop or derive from pulse / materials | — (Theoretical Limits labels, not an equation) |
-| `F_REP_DEFAULT_HZ`, `F_REP_CEILING_HZ` | 1 Hz, 10 Hz | ILLUSTRATIVE | L2 slider default and ceiling (not Helion-sourced) | HelionTwoModeSpec §3.2 | Thermal/capacitor duty limit | — (L2 slider bound, no equation) |
+| `F_REP_DEFAULT_HZ`, `F_REP_CEILING_HZ` | 1 Hz, 10 Hz | ILLUSTRATIVE | Declared-only f_rep lever bounds (the exhibit shows exactly three levers; f_rep is not on the page; not Helion-sourced) | HelionTwoModeSpec §3.2 | Thermal/capacitor duty limit | — (declared lever bound, not exposed; no equation) |
 | `HELION_STABILITY_S_STAR_OVER_E_MAX`, `HELION_STABILITY_ELONGATION_MIN` | 3.0, 2.0 | EMPIRICAL | [H-16] tilt proxies | Belova / Tuszewski (spec R6) | Tilt-MHD eigenvalue | [H-16] |
+| `HELION_SYS_OVERHEAD_MAGNET_MW`, `HELION_SYS_OVERHEAD_CONTROLS_MW`, `HELION_SYS_OVERHEAD_GRID_MW` | 0.5, 0.1, 0.05 MW | ILLUSTRATIVE | Balance-of-plant overheads subtracted in the net-energy view (not Helion-sourced) | none — placeholders, disclosed | Engineering design data | — (net-energy overhead, no equation-guide entry) |
+| `ETA_RECOVER_CEILING`, `TI_TE_RATIO_CEILING` | 0.95, 10 | ILLUSTRATIVE | Exploration slider ceilings for η_recover (L1) and T_i/T_e (L3) — claimed, not demonstrated | HelionTwoModeSpec §3; Kirtley & Milroy assumption | Demonstrated hardware limits | — (Exploration slider bounds, no equation) |
 
 ---
 
@@ -112,12 +140,15 @@ slope (no live caller) — all deleted in Phase F or earlier with the machinery 
 
 | Symbol | Value | Kind | Target / role | Source | To replace | Chip |
 |--------|-------|------|---------------|--------|------------|------|
-| `TOK_MACHINES` (`f_prof`) | ITER 1.25, SPARC 2.0 | CALIBRATED | Profile peaking → ~465 MW / Q~9.3 (ITER), Q~11 / 140 MW (SPARC) | `[CAL]` A1–A3, A6–A7, A12 | Profile average of `n²⟨σv⟩` | [T-2] |
-| `TOK_MACHINES` (`A_wall`) | ITER 680 m², SPARC 60 m² | CALIBRATED | First-wall area for neutron wall loading | `[CAL]` S8 | Published wall area or [T-1] surface | [T-7] |
+| `TOK_MACHINES` (`f_prof`) | ITER 1.25, SPARC 2.0 | CALIBRATED | Profile peaking → ~465 MW / Q~9.3 (ITER), Q~11 / 140 MW (SPARC) | `[CAL]` A1–A3, A6–A7, A12 | Profile average of `n²⟨σv⟩` | [T-7] |
+| `TOK_MACHINES` (`A_wall`) | ITER 680 m², SPARC 60 m² | CALIBRATED | First-wall area for neutron wall loading | `[CAL]` S8 | Published wall area or [T-1] surface | [T-1] |
 | `PROFILE_PEAKING_TOK` | 1.2 | CALIBRATED | Fallback peaking [T-7] | TokamakSpec [T-7] | Delete once every machine has `f_prof` | [T-7] |
 | `RHO_STAR_HE_TOK` | 5.0 | CALIBRATED | `τ_He/τ_E` [T-9]/[T-15] ash retention | `[CAL]` | Measured ash confinement ratio | [T-9] |
 | `ETA_AUX_TOK` | 0.40 | CALIBRATED | Heating wall-plug efficiency [T-16] | `[CAL]` S8 | Published aux-system efficiency | [T-16] |
-| `BETA_N_LIMIT_TOK`, `Q95_MIN_TOK` | 2.8 %·m·T/MA, 2.0 | EMPIRICAL | Troyon β_N and q95 boundaries drawn on the operating map (diagnostic, imposed — not solved) | TokamakSpec S5 | MHD stability calculation | [T-4] |
+| `BETA_N_LIMIT_TOK` | 2.8 %·m·T/MA | EMPIRICAL | Troyon β_N boundary drawn on the operating map (diagnostic, imposed — not solved) | TokamakSpec S5 | MHD stability calculation | [T-4] |
+| `Q95_MIN_TOK` | 2.0 | EMPIRICAL | Minimum safe q95 boundary (diagnostic, imposed — not solved) | TokamakSpec S5 | MHD stability calculation | [T-5] |
+| `TOK_UPTIME_FRACTION`, `CF_TARGET_TOK` | 0.75, 0.75 | ILLUSTRATIVE | Flat-top duty fraction; Compare capacity-factor seed = uptime (availability 1) | none — hypothetical duty cycle | Operating history | [T-16] |
+| `ui/tokamak_dashboard.py::warning_threshold=0.85` | Greenwald warn 0.85; Troyon warn 0.8; q95 warn 2.5 | ILLUSTRATIVE | UI warning bands on the three margin cards (the trips are the ceilings 1.0 / 1.0 / `Q95_MIN_TOK`) | none — project UI bands | Machine-specific margins | — (KPI card bands, not an equation) |
 
 Greenwald density [T-3] uses the published Greenwald scaling `n_G = I_p/(π a²)`; it is a
 transcribed empirical law (see Published fits), not a project back-fit.
