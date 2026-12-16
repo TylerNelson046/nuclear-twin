@@ -7,10 +7,14 @@ from __future__ import annotations
 
 import ast
 import builtins
-import subprocess
 import symtable
 import sys
 from pathlib import Path
+
+import sys as _sys
+from pathlib import Path as _P
+_sys.path.insert(0, str(_P(__file__).resolve().parent))
+from _files import py_files  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 _BUILTINS = set(dir(builtins)) | {"__file__", "__name__", "__doc__", "__path__"}
@@ -42,7 +46,14 @@ def _undefined(path: Path) -> list[str]:
 def _unused_imports(path: Path) -> list[str]:
     if path.name == "__init__.py":
         return []
-    tree = ast.parse(path.read_text())
+    text = path.read_text()
+    tree = ast.parse(text)
+    lines = text.splitlines()
+
+    def _noqa(ln: int) -> bool:  # explicit side-effect import: `# noqa` or `# noqa: F401`
+        line = lines[ln - 1] if 0 < ln <= len(lines) else ""
+        return "noqa" in line and ("F401" in line or line.rstrip().endswith("noqa") or "noqa:" not in line)
+
     imported: dict[str, int] = {}
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):
@@ -56,7 +67,7 @@ def _unused_imports(path: Path) -> list[str]:
     # names in string annotations / __all__
     used |= {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
     return [f"{path.relative_to(ROOT)}:{ln}: unused import {name!r}"
-            for name, ln in sorted(imported.items(), key=lambda kv: kv[1]) if name not in used]
+            for name, ln in sorted(imported.items(), key=lambda kv: kv[1]) if name not in used and not _noqa(ln)]
 
 
 def audit(path: Path) -> dict[str, list[str]]:
@@ -64,7 +75,7 @@ def audit(path: Path) -> dict[str, list[str]]:
 
 
 def audit_repo(include_tests: bool = False) -> dict[str, list[str]]:
-    files = subprocess.run(["git", "ls-files", "*.py"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    files = py_files()
     res: dict[str, list[str]] = {"undefined": [], "unused_imports": []}
     for f in files:
         if not include_tests and f.startswith("tests/"):

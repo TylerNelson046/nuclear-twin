@@ -10,16 +10,20 @@ Usage: ``python scripts/dead_code_audit.py [--list dead|test|all]``
 from __future__ import annotations
 
 import ast
-import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
+
+import sys as _sys
+from pathlib import Path as _P
+_sys.path.insert(0, str(_P(__file__).resolve().parent))
+from _files import py_files  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def _py_files() -> list[Path]:
-    out = subprocess.run(["git", "ls-files", "*.py"], cwd=ROOT, capture_output=True, text=True).stdout
+    out = "\n".join(py_files())
     return [ROOT / p for p in out.split() if p]
 
 

@@ -7,8 +7,12 @@ DEAD otherwise.  ``python scripts/dead_constants_audit.py`` lists TEST-ONLY and 
 from __future__ import annotations
 
 import ast
-import subprocess
 from pathlib import Path
+
+import sys as _sys
+from pathlib import Path as _P
+_sys.path.insert(0, str(_P(__file__).resolve().parent))
+from _files import py_files  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 VAULT = ("config.py", "physics/constants.py")
@@ -25,7 +29,7 @@ def _names(node: ast.AST) -> set[str]:
 
 
 def analyse() -> dict[str, list[str]]:
-    files = subprocess.run(["git", "ls-files", "*.py"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    files = py_files()
     defs: dict[str, ast.AST] = {}
     for v in VAULT:
         tree = ast.parse((ROOT / v).read_text())

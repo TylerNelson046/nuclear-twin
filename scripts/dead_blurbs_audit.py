@@ -6,8 +6,12 @@ f-string whose literal fragment is a prefix/suffix of it (dynamic key constructi
 from __future__ import annotations
 
 import ast
-import subprocess
 from pathlib import Path
+
+import sys as _sys
+from pathlib import Path as _P
+_sys.path.insert(0, str(_P(__file__).resolve().parent))
+from _files import py_files  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -18,7 +22,7 @@ def analyse() -> tuple[list[str], list[str]]:
     sys.path.insert(0, str(ROOT))
     from ui.info_blurbs import BLURBS
 
-    files = subprocess.run(["git", "ls-files", "*.py"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    files = py_files()
     exact: set[str] = set()
     frags: set[str] = set()
     tests: set[str] = set()
