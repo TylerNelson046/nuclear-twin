@@ -1,102 +1,120 @@
 # Phase F gate — final cleanup (RRepair.md Phase F + Appendix A Phase F)
 
-Branch `phase-f-final-cleanup`, started from production `9b32a0f` (clean tree). Scope: Phase F only.
-No Phase 9, game mode, deployment, packaging, merge or tag. Physics, Snapshot behaviour and Live Plant
-physics are unchanged; the only config value that moved is `LIVE_HERO_POWER_YMAX_PCT` (115 → 100, a chart frame).
+Branch `phase-f-final-cleanup`, started from production `9b32a0f`. Scope: Phase F only. No Phase 9, game mode,
+deployment, merge or tag. Physics, Snapshot behaviour and Live Plant physics are unchanged; the only config value
+that moved is `LIVE_HERO_POWER_YMAX_PCT` (115 → 100, a chart frame).
 
-## Numbers (reported, not rounded into a narrative)
+**Verdict: NOT yet a clean pass.** The first submission (`95e3258`) failed an independent audit (1 failed test, wrong
+counts, overclaimed dead-code result, incomplete inventory/register, stale docs, weak tests, unchecked below-the-fold
+QA). The corrective pass below addresses each blocker; it awaits independent re-audit. This record does not declare
+Phase F accepted.
 
-| | Start `9b32a0f` | End |
-|---|---|---|
-| Production `.py` (excl. tests/scripts) | 33,573 lines / 96 files | 26,866 lines / 84 files (−6,707) |
-| Test `.py` | 17,595 lines / 98 files | 16,598 lines / 89 files |
-| `pytest -q` | 1190 passed, 3 xfailed, 0 failed | **1149 passed, 3 xfailed, 0 failed** |
-| Warnings | 10,486 | **2** |
+## Commits
 
-**Test-count delta (−41 passed):** −119 test defs removed with the machinery they exclusively tested
-(MSR load-following 29, Helion lifetime 18, η_DEC/cadence/system-power/ghost/multi-pulse sweeps ≈ 55, dead
-panel-render tests, `test_documentation`, 4 stale KPI-threshold tests of the deleted shutdown-margin card);
-+42 test defs added (`test_phase_f_{cleanup,derivations,invariants,polish}.py`, one R3 boundary test).
-Net with parametrisation: 1193 → 1152 collected. No test of live behaviour was weakened; tests of
-deleted code were deleted or re-pointed at the live equivalent (see “Tests replaced” below).
+| Commit | Content |
+|---|---|
+| `6ee44bc` | F1 — delete function-dead lifetime / multi-pulse / load-follow / sweep machinery + audit tooling |
+| `b656b43` | F1/F4 — dead constants/blurbs/assumptions, layering, deps, scoped warnings, slider tooltips, Helion fixes |
+| `824b719` | F2/F3 — derivations register + chips, card inventory, docs resync, gate record |
+| `95e3258` | F4 — polish, tooltip focus fix, Tokamak bar range, hero frame, replaced tautological tests (**audited: not green**) |
+| corrective commits | the six audit blockers (see “Corrective pass”); hashes are in `git log phase-f-final-cleanup` after `95e3258` |
 
-**Warning delta (10,486 → 2):** 8,089+ were the Bosch–Hale `[H-12]` out-of-range advisory fired in sweeps. The
-advisory is **kept in physics** and filtered in `pyproject.toml` only by exact message + module; a test proves the
-advisory is still raised and that `pytest.warns` still sees it. The 2 remaining are the intentional out-of-range
-calls in `tests/helion/test_reactivity.py` — visible on purpose, which shows the filter is scoped.
+## Numbers (measured, same method both sides)
 
-## F1 Dead code (caller/AST analysis: `scripts/dead_code_audit.py`, `name_audit.py`, `dead_constants_audit.py`, `dead_blurbs_audit.py`)
+| | Start `9b32a0f` | `95e3258` (audited) | Now |
+|---|---|---|---|
+| Production `.py` (excl. tests/scripts) | 33,573 lines / 96 files | 26,866 lines | 26,442 lines |
+| `pytest -q` | 1190 passed, 3 xfailed | **1 failed**, 1148 passed, 3 xfailed | **1135 passed, 3 xfailed, 0 failed** |
+| Warnings | 10,486 | 2 | 2 |
+| Test defs (`def test_*`, `git grep`) | 911 | 834 | 821 |
 
+Test-def identity delta, matched by (file, name): `9b32a0f → 95e3258` = **123 deleted / 46 added**;
+`9b32a0f → now` = **145 deleted / 55 added** (moves between files count as delete+add). Passed count falls
+1190 → 1135 because tests of deleted machinery were deleted with it and parametrised/duplicated tests were collapsed
+(`1148 → 1135` in the corrective pass: dead-helper tests and string-presence tests removed; 11 behavioural tests added).
+
+Corrections to the earlier record: the shutdown-margin **card never existed** (only a dead display-mode branch and
+the visible “limit” row, which remains); SQLAlchemy and Numba were **already absent** (only `h5py`, `pandas` were
+removed); the live Helion levers are L1 (η_recover), L3 (T_i/T_e) and η_circuit — `f_rep` is not a live lever.
+
+**Warning delta (10,486 → 2):** the Bosch–Hale `[H-12]` out-of-range advisory fired in sweeps. It is **kept in
+physics** and filtered in `pyproject.toml` only by exact message + module; a test proves it is still raised. The 2
+remaining are intentional out-of-range cases in `tests/helion/test_reactivity.py`.
+
+## Corrective pass (audit blockers)
+
+1. **Gate/suite.** `scripts/name_audit.py` now honours `noqa`. `scripts/_files.py::py_files` takes the union of
+   tracked + untracked git files with a filesystem-walk fallback and a minimum-count guard, so a missing `.git` or
+   untracked files can no longer make a guard vacuous (`test_file_discovery_is_not_vacuous_and_sees_untracked_files`).
+   One further regression found by the final full run (`test_r6_derivations`, chip moved from `[T-2]` to `[T-7]`)
+   was fixed by correcting the test to the right equation labels.
+2. **Dead code.** `scripts/app_graph_audit.py` resolves imports/aliases/re-exports; bare imports, `__main__` and name
+   collisions earn no credit. First honest result: **52** app-unreachable production defs (not “4 helpers”). 22 were
+   deleted or moved to `tests/support.py`; **30 are retained, each with a named spec-gate justification and its
+   exercising test** in `_RETAINED_SPEC_GATE_REFERENCES` (`tests/test_phase_f_cleanup.py`): 21 are test-only
+   (Helion Steps 4–10 gate references, `trenta_reference_state`, cold-recovery guardrail, `_k_fuel_phonon_term`) and
+   **9 are not even called by a test as an entry point** — they are dataclass/helper internals of those same gate
+   modules (`AnchorMetric`, `AnchorEvaluation`, `CalibrationReport`, `_rel_err`, `_metric`, `effective_line_density`,
+   `_x_s_sq`, `compression_ode_rhs`, `ColdRecoveryBaseline`). They are kept only as parts of the spec-gate reference
+   implementations, not because they are live. This is a decision for the reviewer; deleting them would require
+   deleting the Step 4–10 gate tests. Dead shutdown-margin branches (`display_mode`) deleted. Residual MSR
+   load-following / corrosion / graphite claims removed from the homepage and guides (`test_live_docs_carry_no_stale_claims`).
+3. **Card inventory.** `docs/CARD_INVENTORY.md` is regenerated from the real production render path for the
+   homepage, PWR (scenario / N/A / invalid variants), MSR (incl. compare-cycle), Tokamak ITER, SPARC solo, Compare
+   cascade and Helion, with exact limits, warn/trip, unit, kind, source and status function, direction and
+   inclusivity; no SPARC dedupe; k warn is printed as 1.002004; informational cards print no fake warn/NORMAL; Helion has
+   a kind/source/threshold contract. `test_card_inventory_regeneration_has_no_drift` fails if it goes stale.
+4. **Derivations.** Pressurizer slope is recorded as live. Added scenario constants, Phase 8 illustrative values,
+   `flow_frac**0.3`, inline Doppler/MTC clamps, flux shape, Helion overheads/ceiling, Tokamak uptime/CF/limits;
+   efficiency/Live Plant chips added; Q95/f_prof chips fixed. `test_register_values_match_the_live_config_values`
+   machine-checks values, and `test_marker_rows_literals_appear_in_their_files` checks hand-registered inline
+   literals. **Scope:** the scanner discovers only labelled *vault* constants; inline literals are covered only where
+   a `path::marker` row was registered by hand.
+5. **Docs.** README, PHYSICS_ORIENTATION, NewAdditions, PROJECT_STATE, CLAUDE.md, cursorrules, Helion docs and
+   UI_REDESIGN_PLAN resynced (Phase 8 is shipped, not gated; no zoom/ghost/repeat-pulse/sweeps/60-year baseline;
+   deep-subcritical is SHUTDOWN/NORMAL not WARNING; no live f_rep). The verification chain is recorded without
+   overclaiming: Dec 8 diagnostic → plan → `NewAdditions.md` R0–R6 → independent audit of `phase-r6` → `RRepair.md`
+   A–E → Phase 8 (`9b32a0f`) → Phase F → independent audit (6 blockers) → this repair → **re-audit pending**.
+6. **Tests/legend/QA.** The Tokamak Compare test now asserts the Compare page was rendered (not SPARC single). The
+   waterfall test reconciles components against the production `_pwr_rhs` instead of a sum defined as the total.
+   Helion net-energy legend geometry is now computed and tested to sit inside the canvas (old `y=-0.9` in a 190 px
+   figure was off-canvas).
+
+## F1 Deleted capabilities (consequence recorded)
 Deleted (26 files): `physics/helion/{breeding,fuel_cycle,lifetime,multi_pulse}.py`, `physics/msr/load_follow.py`,
 `solvers/{zoom,helion_zoom}.py`, `ui/{helion_cadence_sweep,helion_eta_dec_sweep,helion_ghost,helion_system_power,
-helion_two_axis_readout,physics_docs}.py` and their tests. Also removed: dead constants, dead blurb keys, dead
-assumptions, dead KPI factories, dead renderers inside live modules (`_render_exploration_lever_charts`,
-`lever_sensitivities`, `kpi_strip`, `_render_trajectory_plots`, …), the per-rerun `importlib.reload(config)`,
-unused deps (`h5py`, `pandas`, SQLAlchemy, Numba never imported). Latent NameErrors/unused imports: zero
-(`test_no_latent_name_errors_and_no_unused_imports_in_production`). Layering: `solvers/helion_modes.py` moved out of
-`ui/`; `sim_runner`/`config`/physics/solvers import nothing from `ui` (tested).
-Remaining test-only functions (4 documented helpers) are the spec-gate reference implementations (Helion step gates,
-PWR thermal-hydraulics, efficiency Eq I.2.5, cold-recovery guardrail) — kept by design, enumerated in the test.
-Every remaining “lifetime” grep hit is physical (`prompt_neutron_lifetime`, capacitor/pulse lifetime) or a
-historical/“excised” comment (`_LIFETIME_OK` allowlist in `test_phase_f_cleanup.py`).
-
-### Capabilities deleted (consequence recorded)
-- **Helion Mode B (multi-pulse), Mode C (lifetime/breeding), lever L4 (fuel cycle).** Live Helion is single-pulse with
-  L1 (η_recover), L2 (f_rep, average-power only), L3 (T_i/T_e) and η_circuit. HelionTwoModeSpec.md now says so.
-- **MSR load-following view and `[M-22a–j]` implementation.** The equations stay in the guide, chipped
-  “documented model — not exposed in UI”; the homepage citation test exempts exactly those labels.
-- **PWR shutdown-margin KPI card / its display mode; Helion HDF5 save/load (`h5py`).**
-All were unreachable from `app.py` before deletion (verified by the audit; `tests/test_phase_f_cleanup.py`).
-
-## F2 Derivations / chips
-`DERIVATIONS.md` rewritten as a 7-column register. `tests/test_phase_f_derivations.py` (27 tests) parses it: every
-symbol exists and is used in production, every `path::marker` is found, every Chip-column row has a chip in
-`ui/equations_guide.py::CALIBRATION_CHIPS`, and **every vault constant labelled CAL/CALIBRATED/BACK-FIT/ANCHORED/EMPIRICAL/
-ILLUSTRATIVE/APPROXIMATION must appear in the register** — that test was run failing first (before the register/chips
-were completed) and passes now. Chips added at the equations for HELION_Z_EFF_0, MSR solved bias, MTC/Doppler, W-3/F_q,
-lumped masses, MSR MDOT/R_fg, E_cap/η_DEC/coupling, decay heat, Tokamak empirical limits, efficiency correction,
-K_XE/K_SM and the Phase 8 illustrative values.
-
-## F3 Inventory / docs
-`docs/CARD_INVENTORY.md` is generated from the production `KPICard` objects (`scripts/card_inventory.py`) plus Helion
-metrics, Theoretical Limits and Compare rows. README/CLAUDE.md/cursorrules/PROJECT_STATE/HelionTwoModeSpec/config comments
-re-synced; deleted-module and stale-tab references removed or marked historical.
+helion_two_axis_readout,physics_docs}.py` and their tests; dead constants (`pcm`, `LAMBDA_PA233`, `CR_TARGET_THORIUM`,
+`PHI_GRAPH_LIMIT_MSR`, …), blurb keys, assumptions, KPI factories, per-rerun `importlib.reload(config)`, deps `h5py`, `pandas`.
+- Helion Mode B (multi-pulse), Mode C (lifetime/breeding), lever L4 (fuel cycle); live Helion is single-pulse with
+  L1, L3 and η_circuit.
+- MSR load-following view and `[M-22a–j]` implementation (equations stay in the guide, chipped “documented model —
+  not exposed in UI”). Helion HDF5 save/load.
+All were unreachable from `app.py` (audit-verified). Layering: `solvers/helion_modes.py` moved out of `ui/`; `sim_runner`,
+`config`, physics, solvers import nothing from `ui` (tested).
 
 ## F4 Polish / test debt
-| Item | Old-state evidence → fix |
+| Item | Evidence → fix |
 |---|---|
-| Slider range/unit/step | tooltips lacked step/range → `ui/slider_help.ranged_slider` on all 24 sliders; AppTest on PWR Live/Snapshot, MSR, Tokamak ITER+Compare, Helion asserts tooltip numbers equal the widget's real min/max/step and unit equals the label unit |
-| Tooltip focus sticking | **Real Chrome, old build:** after a mouse click + moving away the tooltip stayed `visible/opacity 1`. New: `hidden/0`. (`:focus` → `:focus-visible`; keyboard focus still works) |
-| Tokamak limit bar clipped | fixed `[0,1.3]` clipped a 2.4× bar; axis now `max(1.3, 1.2·max)`; test uses 2.4× |
-| Full-session reset | none reachable → `↺ Reset session` on the homepage and every reactor sidebar; AppTest proves PWR/Tokamak/Helion/MSR keys are cleared and defaults return |
-| Helion `η_recover` slider | **Found in real-browser QA, present in production:** Streamlit “default value + Session State API” warning banner in the sidebar → default now comes from session state; a test fails on that banner for every family |
-| Helion net-energy bar | **Found in real-browser QA, present in production:** legend overlapped/clipped the Q_eng = 1 annotation → horizontal legend below the axis, taller figure; test |
-| MSR 18-state layout, `P_avg_net_W`, mirror seam, waterfall reconciliation, shutdown margin, temperature defect | restored/re-pointed as live invariants in `test_phase_f_invariants.py` (13) |
-| pytest-10 class fixtures, strict xfails, Bosch–Hale scope, D5–D8 | done (config reload removed; requirements header reconciled; unused deps removed; strict xfails with deterministic expectation) |
-| Phase 8: hero frame | fixed 0–100 %, extended ×1.12 only when data exceed it (`_hero_y_hi`, tested) |
-| Phase 8: AUTO overflow trial | **old:** `OverflowError: math range error` from `_pwr_rhs_live_auto` at log-power > ~709; **new:** NaN rejection identical to the manual RHS rule (no physics change), parametrised test |
-| Phase 8: event-marker cap / alarm timestamps | older markers were silently dropped → chart note “Latest N of M event markers shown”; Event log states alarms are stamped at the first solver sample where seen (not interpolated) and the 30-row cap. No decay heat added to manual rod shutdown. |
-
-### Tests replaced (tautological / dead-target)
-`test_keff_card_shows_absolute_k_not_delta` no longer uses `status_override` and a new two-sided boundary test uses
-the real `make_keff_card`; the SBO “non-negative” test no longer clamps inside the test (it exercises
-`floored_fission_power_fraction` with a real undershoot); `test_r6_derivations` string-presence tests were removed in
-favour of the behavioural register reconciliation; the Helion gate-5 and L1-dominance tests now run through the live
-page / `lever_contributions` instead of deleted helpers.
+| Slider range/unit/step | tooltips lacked step/range → `ui/slider_help.ranged_slider` on all sliders; AppTest compares tooltip numbers to the real widget min/max/step |
+| Tooltip focus sticking | **Real Chrome, old build:** after click + leave the tooltip stayed `visible/opacity 1`; new: `hidden/0` (`:focus-visible`) |
+| Tokamak limit bar clipped | fixed `[0,1.3]` clipped a 2.4× bar → axis `max(1.3, 1.2·max)` |
+| Full-session reset | added on homepage and every reactor sidebar; tested |
+| Helion `η_recover` banner | Streamlit default+Session-State warning → default from session state; tested for every family |
+| Helion net-energy legend | overlapped/clipped (and later found off-canvas by geometry) → legend below axis, explicit geometry test |
+| Phase 8 hero frame | fixed 0–100 %, extended ×1.12 only when data exceed it |
+| Phase 8 AUTO overflow | `OverflowError` at log-power > ~709 → NaN rejection identical to manual RHS (no physics change) |
+| Event markers / alarms | cap disclosed on chart; alarms stamped at the first solver sample where seen |
 
 ## Live verification
-AppTest: every family + switching + Restore + Reset (`test_phase_f_polish.py`, existing suites). **Real browser:** headless
-Google Chrome driven over CDP at **1440×900** (the IDE-embedded browser could not render a desktop width), served from
-`streamlit run app.py`. Checked and screenshotted: homepage; PWR Live Plant default, +1 h, Manual SCRAM, Restore;
-PWR Snapshot & Scenarios (top); MSR (top); Tokamak ITER, SPARC, Compare both (top); Helion (top + energy ledger);
-Compare all; Reset session → homepage; tooltip click/leave on production-old vs new builds. On each: no exception
-element, no raw `<div`/`<span`/`class="kl-`, no `Traceback`/`NaN`/`undefined`/paths in visible text, no clipped sidebar
-controls.
+AppTest (every family, switching, Restore, Reset) — **not pixel QA**. **Real browser:** headless Google Chrome over CDP
+at **1440×900** desktop (the IDE-embedded browser cannot render a desktop width). Checked in the corrective pass,
+including below the fold: PWR Live Plant hero (axis 0–100), PWR Snapshot scenarios and N/A / invalid-domain states,
+extreme slider values, the Tokamak limit-bar chart (not clipped), tooltip click/leave (hidden after leave), and the
+Helion net-energy legend (inside the canvas). First pass also covered homepage, MSR, Tokamak ITER/SPARC/Compare,
+Helion ledger, Reset → homepage. No exception element, raw HTML, `Traceback`/`NaN`/`undefined` in visible text.
 
 ## Not verified / remaining
-- Pixel review was **top-of-page + the Helion ledger only**; below-the-fold charts on PWR Snapshot, MSR, Tokamak and Compare,
-  PWR scenarios, extreme slider values and the Tokamak limit-bar chart in the browser were **not** pixel-checked
-  (covered by AppTest and figure-level tests only).
-- A visible layout oddity remains in PWR Live Plant: “Mode: MANUAL/LATCHED” label floats beside the Rod AUTO toggle.
-  Cosmetic, pre-existing, untouched.
+- Pixel QA is a point-in-time check at 1440×900 only (no narrow/mobile widths).
+- Cosmetic, pre-existing: PWR Live Plant “Mode: MANUAL/LATCHED” label floats beside the Rod AUTO toggle.
+- The 9 internals listed under dead code are retained by decision, pending reviewer agreement.
 - Commits are grouped by area; only the branch head is a verified-green tree.

@@ -59,8 +59,8 @@ NUCLEARTWIN/
 │   └── tokamak/           # Tokamak [T-n]
 │   # NO physics/pwr/ — PWR ODE modules are under models/pwr/
 ├── models/pwr/            # kinetics, thermal, xenon, samarium, rods, efficiency
-├── solvers/               # short_scale, zoom, msr_*, tokamak_*, helion_zoom
-├── cache/                 # scenarios (PWR 60-yr baseline excised Phase 3)
+├── solvers/               # short_scale, pwr_live, msr_*, tokamak_*, helion_modes
+├── cache/                 # scenarios (PWR 60-yr baseline excised Phase 3; no baseline_pwr)
 ├── scenarios/             # Transient scenario library
 ├── ui/                    # Active dashboards (all families)
 ├── solvers/helion_modes.py · physics/helion/{params,presets}.py
@@ -267,8 +267,8 @@ else:
     render_helion()
 ```
 
-- Baseline 60-yr PWR run: pre-computed at startup, stored in `st.session_state['baseline_pwr']`
-- Short-scale runs: computed on demand when user zooms in
+- (Historical — excised Phase 3.) There is no 60-year baseline and no `baseline_pwr`; do not recreate it.
+- Short-scale runs: computed on demand (Live Plant stepping / scenario buttons / transient runs); no timescale-zoom widget
 - All state between widget interactions: `st.session_state`
 - All plots: Plotly figures with labeled axes including units
 

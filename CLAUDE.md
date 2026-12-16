@@ -72,9 +72,9 @@ NUCLEARTWIN/   # = repo root
 │   # NOTE: there is NO physics/pwr/ — PWR ODE modules live under models/pwr/
 │
 ├── models/pwr/            # kinetics, thermal, xenon, samarium, rods, efficiency
-├── solvers/               # short_scale, zoom, msr_short, tokamak_short, helion_zoom
+├── solvers/               # short_scale, pwr_live, msr_short, tokamak_short, helion_modes
 │                          # (PWR/MSR/Tokamak long-scale solvers excised Phases 3 & 6.4)
-├── cache/                 # scenarios (PWR 60-yr baseline excised Phase 3)
+├── cache/                 # scenarios (PWR 60-yr baseline excised Phase 3; no baseline_pwr)
 ├── scenarios/             # Transient scenario library
 ├── ui/                    # Active Streamlit dashboards (all families)
 ├── solvers/helion_modes.py                                      # Faithful/Exploration profiles (R4)
@@ -269,7 +269,7 @@ def test_xenon_equilibrium():
 - **(Historical — excised Phase 3.)** The 60-year long-scale baseline no longer exists; there is no `baseline_pwr`. Do not recreate it.
 - A full-session reset (`ui/app_sections.reset_full_session`, buttons `nav_reset_session` / `home_reset_session`) clears every session key; PWR Live Plant *Restore* only resets the Live Plant.
 - Every slider is built through `ui/slider_help.ranged_slider` so its tooltip states range, unit and step.
-- Short-scale simulations run on demand when user zooms in
+- Short-scale simulations run on demand (Live Plant stepping, Snapshot & Scenarios buttons, per-family transient runs) — there is no timescale-zoom widget
 - All plots use Plotly — no matplotlib
 
 ### 9.1 KPI card contract (R3 — binding)
@@ -283,19 +283,13 @@ Every KPI card (`ui/kpi_card.py`) must satisfy:
    - `min` / `min safe` — a floor (higher is safer)
    - `design target` / `ref` / `breakeven` — performance reference
    - `gauge max` — bar scale only (never printed as “limit”)
-3. **Status is a stated function of value vs thresholds.** `direction` is either `lower_is_safer` or `higher_is_safer` and must match the physics. Where both over- and under-shoot matter (net ρ, k_eff), status is **two-sided**: supercritical TRIP/WARNING above stated pcm/k thresholds; deep subcritical is NORMAL (shutdown), never judged against a one-sided +trip as if it were a ±band.
+3. **Status is a stated function of value vs thresholds.** `direction` is either `lower_is_safer` or `higher_is_safer` and must match the physics. Where both over- and under-shoot matter (net ρ, k_eff), status is **two-sided**: supercritical TRIP/WARNING above stated pcm/k thresholds; deep subcritical is a non-alarm SHUTDOWN/SUBCRITICAL badge (never WARNING/TRIP), never judged against a one-sided +trip as if it were a ±band.
 4. **No fake zeros.** Informational cards must not print `limit 0.00`. Use a real target or omit the limit readout.
 5. **`value_override`** is for non-numeric states (`N/A`, `—`) only — never replace a computable number with the word `"Trip"` (trip belongs in the status badge).
 6. **APPROXIMATION labels** stay on the card description when the value is a radial-profile or other non-ODE extension (e.g. fuel centerline).
 
-### Timescale zoom widget behavior:
-```
-Year slider always visible (0–60 yr PWR, 0–1 yr Helion)
-Month slider appears when year is selected
-Day slider appears when month is selected
-Hour/Minute sliders appear when day is selected
-Pulse selector appears for Helion when hour is selected
-```
+### Timescale zoom widget — **removed**
+The Year/Month/Day/Hour/Pulse zoom widgets belonged to the excised lifetime surfaces (Phases 3 & 6.4). Do not reintroduce them; PWR now has Live Plant + Snapshot & Scenarios views.
 
 ---
 
@@ -309,8 +303,8 @@ Pulse selector appears for Helion when hour is selected
   mdot = scheduler.get_param('mdot', t_years, default=MDOT_RATED)
   ```
 - Event effects are applied before each ODE evaluation, not inside the ODE
-- LOAD_FOLLOW uses the PI controller defined in the spec (Load Following Model section)
-- Power ascension rate during LOAD_FOLLOW is also limited to RAMP_RATE for large changes
+- (Historical — LOAD_FOLLOW machinery excised in Phase 3.)
+- The PWR Live Plant has its own actuator limits (`LIVE_*` in `config.py`, registered in `DERIVATIONS.md`).
 
 ---
 
@@ -363,7 +357,7 @@ Before marking a Phase complete, verify:
 | η_SG degradation | I.4.2a-b |
 | Cladding oxidation | I.4.3a-b |
 | Capacity factor | I.5.1–I.5.2 |
-| Load following PI controller | Load Following Model section (`SPEC.md`) |
+| Load following PI controller | *(excised Phase 3 — historical SPEC section only)* |
 
 **Helion (`FaithfulHelionSpec.md` — implement only in `physics/helion/`):**
 
@@ -391,7 +385,7 @@ Before marking a Phase complete, verify:
 | What you're implementing | Where in spec |
 |--------------------------|---------------|
 | Faithful Mode (0D floor, regression baseline) | §2 |
-| Exploration Mode + levers (live: L1–L3 + η_circuit; L4 deleted Phase F) | §3 |
+| Exploration Mode + levers (live on the page: exactly three levers — L1 η_recover, L3 T_i/T_e, η_circuit; L2 f_rep is declared only and not on the page; L4 deleted Phase F) | §3 |
 | Q_eng approach curve, dispute plot, lever cards | §5 |
 | Single-engine gate, honest-framing tests | §6, §8 |
 | Source citations S1–S9 | §7 |

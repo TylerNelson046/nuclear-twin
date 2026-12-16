@@ -2,8 +2,8 @@
 
 *Companion to `FaithfulHelionSpec.md` (the `[H-n]` governing-equation spec) and `docs/PROJECT_STATE.md`. This document defines the two-section UI/physics architecture for the Helion module: a **Faithful Mode** that demonstrates the honest limits of 0D modeling, and an **Exploration Mode** that models Helion's own published responses to the scientific critique. It does not redefine any `[H-n]` equation; it specifies how the existing physics core is exposed, parameterized, and displayed across the two modes. All external claims are sourced inline (S1–S9) and validated in §7.*
 
-> **Phase F status (live build):** the live Helion exhibit implements **L1 (η_recover), L2 (f_rep),
-> L3 (T_i/T_e) and the η_circuit lever** in a **single-pulse** run. **L4 / Mode C (fuel-cycle breeding,
+> **Phase F status (live build):** the live Helion exhibit shows **exactly three levers — L1 (η_recover), L3 (T_i/T_e) and η_circuit** — in a **single-pulse** run.
+> **L2 (f_rep) is declared only (`ui/helion_lever_cards.py`) and is not on the page; the f_rep rows below are design record.** **L4 / Mode C (fuel-cycle breeding,
 > multi-pulse, device-lifetime)** and Mode B (multi-pulse) were **deleted** as function-dead in
 > Phase F — the L4 rows and the multi/lifetime profile rows below are retained as the design record only.
 > Sections that mention `lifetime.py`, `helion_system_power.py`, or the Mode B/C runners describe code that no longer exists.

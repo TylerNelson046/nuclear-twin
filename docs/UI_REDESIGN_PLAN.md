@@ -1,3 +1,5 @@
+> **Historical plan.** The timescale-zoom rows described here belonged to the excised lifetime surfaces (Phases 3 & 6.4) and no longer exist; see `docs/PROJECT_STATE.md` for the live UI.
+
 # Implementation status
 
 **Completed** — Dashboard UI redesign implemented per this plan (see `ui/` modules and `app.py`).

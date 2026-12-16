@@ -77,4 +77,4 @@ UI and `physics/reactivity.py` both call this module — no duplicate formula in
 - Dual KPI path that could disagree in sign with the ODE after rod ejection
 - UI criticality reconciliation / Xe–Sm pcm back-calc for Transient tiles
 
-Lifetime apparatus (60-year baseline, burnup, aging, events) was excised in Refinement Phase 3. The PWR page is Transient-only.
+Lifetime apparatus (60-year baseline, burnup, aging, events) was excised in Refinement Phase 3. The PWR page has two views over the same ODE path: the **Live Plant** sandbox (default; Phase 8, actuator model in `solvers/pwr_live.py`) and **Snapshot & Scenarios** (steady snapshot + the five scripted transients). There is no lifetime surface on any family.
