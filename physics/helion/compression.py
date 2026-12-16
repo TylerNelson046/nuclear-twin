@@ -1,6 +1,13 @@
 """Adiabatic compression dynamics for the Helion FRC 0D model.
 
 Implements FaithfulHelionSpec.md §3.2 ([H-5], [H-6]).
+
+STATUS — NON-LIVE REFERENCE (Phase F): the live Helion pulse (``physics/helion/single_pulse.py``)
+does not import this module; it integrates [H-5]/[H-6] inside its own right-hand side. This module is
+the Step 2 gate reference implementation, exercised only by ``tests/helion/test_compression.py``, and
+no test cross-checks it against the live pulse. Retained by Tyler's Phase F waiver of literal
+Decision 7 (see ``tests/test_phase_f_cleanup.py``).
+
 Single temperature, losses OFF. B_w(t) externally driven.
 
 Derivation of the T-ODE (form a):

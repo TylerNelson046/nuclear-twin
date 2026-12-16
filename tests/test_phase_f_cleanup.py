@@ -53,128 +53,111 @@ def test_file_discovery_is_not_vacuous_and_sees_untracked_files(tmp_path, monkey
 # app must be named here with a justification and the test that exercises it — otherwise it is
 # deleted. (Phase F corrective pass: the earlier "4 helpers" claim was wrong; 52 were unreachable,
 # 22 were deleted or moved to tests/support.py, 30 remain, all listed below.)
-_RETAINED_SPEC_GATE_REFERENCES: dict[str, tuple[str, str]] = {
-    "physics.helion.calibration.evaluate_trenta_anchor": (
-        "Step 10 gate (FaithfulHelionSpec §4 Step 10: calibration vs §8 anchors; [H-11a] C_tau)",
-        "tests/helion/test_calibration.py",
-    ),
-    "physics.helion.calibration.evaluate_trenta_pulse_plateau": (
-        "Step 10 gate (FaithfulHelionSpec §4 Step 10: calibration vs §8 anchors; [H-11a] C_tau)",
-        "tests/helion/test_calibration.py",
-    ),
-    "physics.helion.calibration.evaluate_polaris_anchor": (
-        "Step 10 gate (FaithfulHelionSpec §4 Step 10: calibration vs §8 anchors; [H-11a] C_tau)",
-        "tests/helion/test_calibration.py",
-    ),
-    "physics.helion.calibration.evaluate_cygnus_mhd_agreement": (
-        "Step 10 gate (FaithfulHelionSpec §4 Step 10: calibration vs §8 anchors; [H-11a] C_tau)",
-        "tests/helion/test_calibration.py",
-    ),
-    "physics.helion.calibration.generate_calibration_report": (
-        "Step 10 gate (FaithfulHelionSpec §4 Step 10: calibration vs §8 anchors; [H-11a] C_tau)",
-        "tests/helion/test_calibration.py",
-    ),
-    "physics.helion.calibration.format_step10_gate_table": (
-        "Step 10 gate (FaithfulHelionSpec §4 Step 10: calibration vs §8 anchors; [H-11a] C_tau)",
-        "tests/helion/test_calibration.py",
-    ),
-    "physics.helion.calibration.format_calibration_report": (
-        "Step 10 gate (FaithfulHelionSpec §4 Step 10: calibration vs §8 anchors; [H-11a] C_tau)",
-        "tests/helion/test_calibration.py",
-    ),
-    "physics.helion.compression.make_linear_ramp": (
-        "Step 2 gate ([H-5],[H-6] compression core; the live pulse uses the integrated ODE, this is the sacred reference path)",
-        "tests/helion/test_compression.py",
-    ),
-    "physics.helion.compression.run_compression": (
-        "Step 2 gate ([H-5],[H-6] compression core; the live pulse uses the integrated ODE, this is the sacred reference path)",
-        "tests/helion/test_compression.py",
-    ),
-    "physics.helion.compression.temperature_from_scaling": (
-        "Step 2 gate ([H-5],[H-6] compression core; the live pulse uses the integrated ODE, this is the sacred reference path)",
-        "tests/helion/test_compression.py",
-    ),
-    "physics.helion.compression.derive_compression_state": (
-        "Step 2 gate ([H-5],[H-6] compression core; the live pulse uses the integrated ODE, this is the sacred reference path)",
-        "tests/helion/test_compression.py",
-    ),
-    "physics.helion.energy_balance.run_two_temp_relaxation": (
-        "Step 3 gate ([H-9] two-temperature equipartition relaxation reference)",
-        "tests/helion/test_equipartition.py",
-    ),
-    "physics.helion.equilibrium.solve_equilibrium": (
-        "Step 2 gate ([H-2]/[H-3] FRC equilibrium solve reference)",
-        "tests/helion/test_equilibrium.py",
-    ),
-    "physics.helion.gain.compute_cold_recovery_baseline": (
-        "Step 9 gate ([H-15] cold-recovery baseline / energy-accounting guardrail)",
-        "tests/helion/test_gain.py",
-    ),
-    "physics.helion.gain.compute_cold_recovery_diagnostic": (
-        "Step 9 gate ([H-15] cold-recovery baseline / energy-accounting guardrail)",
-        "tests/helion/test_gain.py",
-    ),
-    "physics.helion.gain.format_energy_accounting": (
-        "Step 9 gate ([H-15] cold-recovery baseline / energy-accounting guardrail)",
-        "tests/helion/test_gain.py",
-    ),
-    "physics.helion.reactivity.sigma_v_dd_total": (
-        "Step 4 gate ([H-12] DD total reactivity validation table)",
-        "tests/helion/test_reactivity.py",
-    ),
-    "physics.helion.reactivity.sigma_v_dd_total_si": (
-        "Step 4 gate ([H-12] DD total reactivity validation table)",
-        "tests/helion/test_reactivity.py",
-    ),
-    "physics.helion.single_pulse.trenta_reference_state": (
-        "Step 10 anchor (Trenta reference state vs §8 anchors)",
-        "tests/helion/test_single_pulse.py",
-    ),
-    "physics.helion.transport.derive_c_tau_from_anchor": (
-        "Step 5/10 gate ([H-11a] C_tau derived from anchor)",
-        "tests/helion/test_calibration.py",
-    ),
-    "physics.helion.calibration.AnchorMetric": (
-        "Step 10 gate (FaithfulHelionSpec §4 Step 10: calibration vs §8 anchors; [H-11a] C_tau)",
-        "tests/helion/test_calibration.py",
-    ),
-    "physics.helion.calibration.AnchorEvaluation": (
-        "Step 10 gate (FaithfulHelionSpec §4 Step 10: calibration vs §8 anchors; [H-11a] C_tau)",
-        "tests/helion/test_calibration.py",
-    ),
-    "physics.helion.calibration.CalibrationReport": (
-        "Step 10 gate (FaithfulHelionSpec §4 Step 10: calibration vs §8 anchors; [H-11a] C_tau)",
-        "tests/helion/test_calibration.py",
-    ),
-    "physics.helion.calibration._rel_err": (
-        "Step 10 gate (FaithfulHelionSpec §4 Step 10: calibration vs §8 anchors; [H-11a] C_tau)",
-        "tests/helion/test_calibration.py",
-    ),
-    "physics.helion.calibration._metric": (
-        "Step 10 gate (FaithfulHelionSpec §4 Step 10: calibration vs §8 anchors; [H-11a] C_tau)",
-        "tests/helion/test_calibration.py",
-    ),
-    "physics.helion.calibration.effective_line_density": (
-        "Step 10 gate (FaithfulHelionSpec §4 Step 10: calibration vs §8 anchors; [H-11a] C_tau)",
-        "tests/helion/test_calibration.py",
-    ),
-    "physics.helion.compression._x_s_sq": (
-        "Step 2 gate ([H-5],[H-6] compression core; the live pulse uses the integrated ODE, this is the sacred reference path)",
-        "tests/helion/test_compression.py",
-    ),
-    "physics.helion.compression.compression_ode_rhs": (
-        "Step 2 gate ([H-5],[H-6] compression core; the live pulse uses the integrated ODE, this is the sacred reference path)",
-        "tests/helion/test_compression.py",
-    ),
-    "physics.helion.gain.ColdRecoveryBaseline": (
-        "Step 9 gate ([H-15] cold-recovery baseline / energy-accounting guardrail)",
-        "tests/helion/test_gain.py",
-    ),
-    "physics.thermal_hydraulics._k_fuel_phonon_term": (
-        "explicit CLAUDE.md §11 guard: SPEC's k_fuel second (phonon) term is PHYSICS UNDEFINED; raises NotImplementedError and is cited by live k_fuel_W_mK",
-        "tests/test_thermal_hydraulics.py",
-    ),
+# Tyler waived literal Decision 7 for these 30 test-reached spec-gate references (retain, do not delete).
+# Step numbers/titles are verified against FaithfulHelionSpec.md's build list; the named test file must
+# contain the public name as a whole word; each "internal" must be reachable (static call/reference
+# closure inside its module) from a public reference that a test names - so every retained def is
+# test-reached, directly or through a gate function. NOT live: none is reachable from app.py.
+_STEP_TITLES = {
+    1: "State vector + equilibrium", 2: "Compression core", 3: "Split T_i, T_e", 4: "Reactivity",
+    5: "Losses", 7: "Energy budget + Q_eng", 10: "Calibration pass",
 }
+_NON_LIVE_COMPRESSION = (
+    "NON-LIVE reference: the live pulse (single_pulse.py) integrates [H-5]/[H-6] in its own RHS and never "
+    "imports compression.py; no test cross-checks this module against the live pulse"
+)
+# (module, spec step | None, test file, test-named public defs, internals reached only through them, note)
+_GATES: list[tuple[str, int | None, str, list[str], list[str], str]] = [
+    ("physics.helion.calibration", 10, "tests/helion/test_calibration.py",
+     ["evaluate_trenta_anchor", "evaluate_trenta_pulse_plateau", "evaluate_polaris_anchor",
+      "evaluate_cygnus_mhd_agreement", "generate_calibration_report", "format_step10_gate_table",
+      "format_calibration_report"],
+     ["AnchorMetric", "AnchorEvaluation", "CalibrationReport", "_rel_err", "_metric", "effective_line_density"],
+     "calibration vs §8 anchors; [H-11a] C_tau"),
+    ("physics.helion.compression", 2, "tests/helion/test_compression.py",
+     ["make_linear_ramp", "run_compression", "temperature_from_scaling", "derive_compression_state",
+      "compression_ode_rhs"],
+     ["_x_s_sq"], _NON_LIVE_COMPRESSION),
+    ("physics.helion.energy_balance", 3, "tests/helion/test_equipartition.py",
+     ["run_two_temp_relaxation"], [], "[H-9] two-temperature relaxation reference"),
+    ("physics.helion.equilibrium", 1, "tests/helion/test_equilibrium.py",
+     ["solve_equilibrium"], [], "[H-2]/[H-3] FRC equilibrium solve reference"),
+    ("physics.helion.gain", 7, "tests/helion/test_gain.py",
+     ["format_energy_accounting"], [], "[H-15] energy-accounting formatter"),
+    ("physics.helion.gain", 7, "tests/helion/test_eta_circuit.py",
+     ["compute_cold_recovery_baseline", "compute_cold_recovery_diagnostic"], ["ColdRecoveryBaseline"],
+     "[H-15] cold-recovery guardrail"),
+    ("physics.helion.reactivity", 4, "tests/helion/test_reactivity.py",
+     ["sigma_v_dd_total", "sigma_v_dd_total_si"], [], "[H-12] DD total reactivity validation table"),
+    ("physics.helion.single_pulse", 10, "tests/helion/test_single_pulse.py",
+     ["trenta_reference_state"], [], "Trenta reference state vs §8 anchors"),
+    ("physics.helion.transport", 5, "tests/helion/test_calibration.py",
+     ["derive_c_tau_from_anchor"], [], "[H-11a] C_tau derived from the Trenta anchor"),
+]
+
+
+def _build_retained() -> dict[str, tuple[str, str]]:
+    out: dict[str, tuple[str, str]] = {}
+    for mod, step, tf, public, internal, note in _GATES:
+        head = f"Step {step} ({_STEP_TITLES[step]}): {note}"
+        for n in public:
+            out[f"{mod}.{n}"] = (head, tf)
+        for n in internal:
+            out[f"{mod}.{n}"] = (head + " [internal of the gate functions above]", tf)
+    out["physics.thermal_hydraulics._k_fuel_phonon_term"] = (
+        "CLAUDE.md §11 guard: the SPEC k_fuel phonon term is PHYSICS UNDEFINED; raises NotImplementedError, "
+        "cited by live k_fuel_W_mK",
+        "tests/test_phase_f_cleanup.py",  # exercised by test_k_fuel_phonon_guard_raises below
+    )
+    return out
+
+
+_RETAINED_SPEC_GATE_REFERENCES: dict[str, tuple[str, str]] = _build_retained()
+
+
+def _module_refs(module: str) -> dict[str, set[str]]:
+    """name -> names referenced inside that top-level def/class (body, signature, annotations)."""
+    tree = ast.parse((REPO / (module.replace(".", "/") + ".py")).read_text(encoding="utf-8"))
+    out: dict[str, set[str]] = {}
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            out[node.name] = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)} | {
+                n.attr for n in ast.walk(node) if isinstance(n, ast.Attribute)}
+    return out
+
+
+def test_retained_gate_references_are_justified_with_the_right_step_and_test_file() -> None:
+    spec = (REPO / "FaithfulHelionSpec.md").read_text(encoding="utf-8")
+    for step, title in _STEP_TITLES.items():
+        assert re.search(rf"\*\*Step {step} — {re.escape(title)}", spec), f"spec has no 'Step {step} — {title}'"
+    for mod, step, tf, public, internal, _ in _GATES:
+        text = (REPO / tf).read_text(encoding="utf-8")
+        for n in public:  # a whole-word reference in the named test file (this file itself never counts)
+            assert re.search(rf"\b{re.escape(n)}\b", text), f"{mod}.{n}: {tf} never names it"
+        refs, reach, todo = _module_refs(mod), set(), list(public)
+        while todo:  # same-module static reference closure from the test-named public defs
+            n = todo.pop()
+            if n in reach:
+                continue
+            reach.add(n)
+            todo += [r for r in refs.get(n, ()) if r in refs]
+        for n in internal:
+            assert n in reach, f"{mod}.{n}: not reachable from a test-named public reference"
+    q = "physics.thermal_hydraulics._k_fuel_phonon_term"
+    assert q in _RETAINED_SPEC_GATE_REFERENCES and "def test_k_fuel_phonon_guard_raises" in Path(__file__).read_text()
+    assert len(_RETAINED_SPEC_GATE_REFERENCES) == 30
+
+
+def test_compression_module_is_a_labelled_non_live_reference_never_crosschecked_with_the_live_pulse() -> None:
+    doc = (REPO / "physics/helion/compression.py").read_text(encoding="utf-8")[:1200]
+    assert "NON-LIVE REFERENCE" in doc and "no test cross-checks" in doc
+    importers = [f for f in _tracked("*.py")
+                 if re.search(r"(from physics\.helion\.compression import|from physics\.helion import[^\n]*\bcompression\b|"
+                              r"import physics\.helion\.compression)", f.read_text(encoding="utf-8"))
+                 and f.name != "test_phase_f_cleanup.py"]
+    assert [f.relative_to(REPO).as_posix() for f in importers] == ["tests/helion/test_compression.py"], importers
+    live = (REPO / "physics/helion/single_pulse.py").read_text(encoding="utf-8")
+    assert "helion.compression" not in live and "from physics.helion import" not in live.replace("single_pulse", "")
 
 
 def test_no_unreachable_modules_and_every_app_unreachable_def_is_justified() -> None:
@@ -187,13 +170,6 @@ def test_no_unreachable_modules_and_every_app_unreachable_def_is_justified() -> 
     assert found == just, (
         f"unjustified app-unreachable code: {sorted(found - just)}; stale justifications: {sorted(just - found)}"
     )
-    for q, (why, test_file) in _RETAINED_SPEC_GATE_REFERENCES.items():
-        assert len(why) > 20, q
-        path = REPO / test_file
-        assert path.exists(), f"{q}: justification test {test_file} missing"
-        mod_leaf = q.split(".")[1 if q.startswith("physics.thermal") else 2]
-        text = path.read_text()
-        assert mod_leaf in text or q.rsplit(".", 1)[1] in text, f"{q}: {test_file} never exercises it"
 
 
 def test_k_fuel_phonon_guard_raises() -> None:
@@ -391,6 +367,49 @@ def test_card_inventory_regeneration_has_no_drift() -> None:
     for surface in ("SPARC (solo)", "Compare cycles", "`scram`", "invalid domain", "prompt-supercritical",
                     "Homepage", "Compare — cascade"):
         assert surface in fresh, surface
+
+
+_HISTORICAL = re.compile(
+    r"excis|delet|histor|removed|former|legacy|\bwas\b|\bwere\b|no longer|dropped|replaced|archiv|deprecated|"
+    r"gone|not implemented|not reachable|never existed|do not recreate|no such|\(no |\bno\b.*\bexist", re.I)
+_LIVE_DOCS = ["README.md", "docs/PROJECT_STATE.md", "docs/PHYSICS_ORIENTATION.md", "CLAUDE.md", "cursorrules.md"]
+# Modules deleted by Refinement / R4 / Phase F (git history is the vault). A live doc may name them only on a
+# line that says they are gone.
+_DELETED_MODULES = [
+    "physics/reactivity.py", "physics/transient.py", "physics/steady_state.py", "physics/helion/breeding.py",
+    "physics/helion/fuel_cycle.py", "physics/helion/lifetime.py", "physics/helion/multi_pulse.py",
+    "physics/msr/load_follow.py", "solvers/zoom.py", "solvers/helion_zoom.py", "solvers/long_scale.py",
+    "solvers/msr_long.py", "solvers/tokamak_long.py", "ui/helion_cadence_sweep.py", "ui/helion_eta_dec_sweep.py",
+    "ui/helion_ghost.py", "ui/helion_system_power.py", "ui/helion_two_axis_readout.py", "ui/physics_docs.py",
+    "ui/helion_modes.py", "ui/lifetime.py", "cache/baseline.py", "events/scheduler.py",
+    "helion/core/pulse_solver.py",
+]
+
+
+def test_live_docs_name_no_deleted_or_nonexistent_module_as_live() -> None:
+    """Structural stale-reference guard (not a phrase list): every ``*.py`` path in the live docs must exist,
+    and no deleted module / ghost / root-mode / repeat-pulse machinery may appear except on a line that says
+    it is gone."""
+    py_names = {Path(f).name for f in _tracked("*.py")}
+    bad: list[tuple[str, int, str]] = []
+    for f in _LIVE_DOCS:
+        for i, line in enumerate((REPO / f).read_text(encoding="utf-8").splitlines(), start=1):
+            if _HISTORICAL.search(line):
+                continue
+            for m in re.finditer(r"(?<![\w/.])((?:[\w.-]+/)*[\w.-]+\.py)\b", line):
+                tok = m.group(1)
+                if "*" in tok or (REPO / tok).exists() or ("/" not in tok and tok in py_names):
+                    continue
+                bad.append((f, i, tok))
+            for d in _DELETED_MODULES:
+                if d in line:
+                    bad.append((f, i, d))
+            for pat in (r"\bghost", r"repeat[- ]pulse", r"modes?/params/presets at repo root"):
+                if re.search(pat, line, re.I):
+                    bad.append((f, i, pat))
+    assert not bad, bad[:12]
+    # the guard bites: a synthetic live line naming a deleted module is flagged
+    assert not _HISTORICAL.search("`physics/reactivity.py` computes the waterfall")
 
 
 def test_live_docs_carry_no_stale_claims() -> None:
