@@ -43,9 +43,14 @@ CALIBRATION_CHIPS: dict[str, tuple[str, ...]] = {
     ),
     "I.1.2": (
         "ANCHORED · ALPHA_DOPPLER (generic PWR band; HFP-scaled)",
+        "APPROXIMATION · α_D ∝ 1/√T with a 400 K floor and a +12 %/cycle Pu-239 burnup factor (SPEC A5 override)",
     ),
     "I.1.3": (
         "ANCHORED · ALPHA_MOD (HFP-scaled MTC ≈ −20 pcm/°C)",
+        "APPROXIMATION · boron-linear MTC from −40 pcm/°C at 0 ppm, −0.02 pcm/°C² density term, clamped to [−50, +5] pcm/°C",
+    ),
+    "I.2.5a-c": (
+        "EMPIRICAL · η_SG flow correction (ṁ/ṁ_rated)^0.3 in the live MWe (Eq I.2.5c)",
     ),
     "I.1.4a-b": (
         "CALIBRATED · M_FUEL, M_COOLANT lumped masses (τ_fuel ≈ 3.5 s, τ_cool ≈ 5.4 s)",
@@ -79,20 +84,24 @@ CALIBRATION_CHIPS: dict[str, tuple[str, ...]] = {
     "[M-9a-c]": (
         "CALIBRATED · K_XE (shared with PWR) → −2500 pcm; TAU_STRIP_MSR τ_strip [CAL]",
     ),
-    "[T-2]": (
-        "CALIBRATED · TOK_MACHINES f_prof peaking (ITER 1.25 / SPARC 2.0)",
+    "[T-1]": (
+        "CALIBRATED · TOK_MACHINES A_wall first-wall area (ITER 680 m² / SPARC 60 m²)",
     ),
     "[T-4]": (
-        "EMPIRICAL · BETA_N_LIMIT_TOK and Q95_MIN_TOK boundaries (diagnostic, imposed)",
+        "EMPIRICAL · BETA_N_LIMIT_TOK boundary (diagnostic, imposed)",
+    ),
+    "[T-5]": (
+        "EMPIRICAL · Q95_MIN_TOK boundary (diagnostic, imposed)",
     ),
     "[T-7]": (
-        "CALIBRATED · PROFILE_PEAKING_TOK fallback / TOK_MACHINES (f_prof, A_wall)",
+        "CALIBRATED · PROFILE_PEAKING_TOK fallback / TOK_MACHINES (f_prof peaking: ITER 1.25 / SPARC 2.0)",
     ),
     "[T-9]": (
         "CALIBRATED · RHO_STAR_HE_TOK (τ_He/τ_E ash retention)",
     ),
     "[T-16]": (
         "CALIBRATED · ETA_AUX_TOK (heating wall-plug efficiency)",
+        "ILLUSTRATIVE · TOK_UPTIME_FRACTION and CF_TARGET_TOK (0.75 duty / capacity-factor seed)",
     ),
     "[H-2] [H-3] [H-4]": (
         "CALIBRATED · HELION_PROFILE_DENSITY (peak vs volume average)",
@@ -432,8 +441,8 @@ MSR_EQUATIONS: tuple[EquationGroup, ...] = (
                 "\n"
                 "\\text{ENRICHED\\_U}\\Rightarrow(\\beta_i,\\lambda_i,\\Lambda)\\leftarrow{}^{235}\\text{U}\\;\\;(\\beta=0.006502)",
                 "Not a new equation at all — just a different set of numbers dropped into the same ones. Uranium-233 gives only about 40% as many delayed neutrons, so the reactor becomes twitchier.",
-                "Swaps the delayed-neutron data between uranium-235 and uranium-233 and switches "
-                "the breeding chain on.",
+                "Swaps the delayed-neutron data between uranium-235 and uranium-233 "
+                "(kinetics only — no breeding chain is modelled).",
                 "The fuel-cycle selector, and every kinetics number downstream of it.",
                 "Uranium-233 gives only about 40% as many delayed neutrons, so a thorium machine "
                 "is inherently twitchier. Same equations, different constants.",
@@ -935,15 +944,6 @@ SPEC_SOURCES: dict[str, str] = {
 def equation_count(reactor: str) -> int:
     """Number of catalogued equation entries for a reactor."""
     return sum(len(entries) for _, entries in REACTOR_EQUATIONS[reactor])
-
-
-def all_labels(reactor: str) -> list[str]:
-    """Every spec label catalogued for a reactor, in display order."""
-    return [
-        doc.label
-        for _, entries in REACTOR_EQUATIONS[reactor]
-        for doc in entries
-    ]
 
 
 _EQ_CSS = """

@@ -371,9 +371,3 @@ def dual_gain_for(
         P_parasitic=P_parasitic,
     )
 
-
-def run_preset(key: str) -> SinglePulseRunResult:
-    """Run a named scenario preset end to end."""
-    return run_mode_a(preset=get_preset(key))
-
-

@@ -22,7 +22,7 @@ from config import (
     TOK_IDX_W,
 )
 from physics.tokamak import geometry, limits, losses, power_balance, state
-from physics.tokamak.machines import Machine, get_machine
+from physics.tokamak.machines import Machine
 
 PauxFunc = Callable[[float], float]
 
@@ -141,10 +141,3 @@ def solve_operating_point(
         n_e=drv.n_e, Z_eff=drv.Z_eff, P_aux_MW=drv.P_aux_MW, H98=drv.H98,
     )
 
-
-def reference_drivers(machine_key: str) -> TokamakDrivers:
-    """Reference-point drivers for a machine (default slider positions). Spec §3."""
-    m = get_machine(machine_key)
-    return TokamakDrivers(
-        machine=m, f_G=m.fG_ref, Z_eff=m.Zeff_ref, P_aux_MW=m.P_aux_ref, H98=1.0,
-    )

@@ -20,31 +20,20 @@ import math
 from dataclasses import dataclass
 from enum import Enum, auto
 
-import numpy as np
-
 from config import (
     BTU_HRFT2_TO_W_M2,
-    CP_COOLANT,
     DECAY_HEAT_A,
     DECAY_HEAT_ALPHA,
     DECAY_HEAT_T_MIN_S,
     DECAY_HEAT_T_OP_DEFAULT_S,
     DNBR_LIMIT,
     F_Q_HOT_CHANNEL,
-    FUEL_CENTERLINE_TEMP_LIMIT_C,
-    FUEL_MELT_TEMP_C,
-    FUEL_PELLET_RADIUS_M,
     FUEL_ROD_OUTER_RADIUS_M,
-    GAP_CONDUCTANCE_W_M2_C,
     H_FILM,
     HYDRAULIC_DIAMETER_M,
-    K_CLAD,
     KG_M2S_TO_LB_HRFT2,
     LATENT_HEAT_KJ_KG,
-    MDOT_RATED,
-    P_RATED_TH,
     PRIMARY_PRESSURE_PSIA,
-    R_CLAD_IN,
     SAT_LIQUID_ENTHALPY_KJ_KG,
     T_INLET,
 )
@@ -253,7 +242,6 @@ def _k_fuel_phonon_term(T_K: float) -> float:
         "Do not enable without engineering review of the original formula source."
     )
 
-
 def k_fuel_W_mK(T_C: float) -> float:
     """
     Temperature-dependent UO2 thermal conductivity. Lattice-vibration term only.
@@ -273,18 +261,6 @@ def k_fuel_W_mK(T_C: float) -> float:
     """
     T_K = T_C + 273.15
     return 1.0 / (0.0452 + 0.000246 * T_K)
-
-
-def _fuel_surface_temp(q_prime_W_m: float, T_coolant_C: float) -> float:
-    """
-    Pellet surface temperature from coolant via film + cladding + gap resistances.
-    Helper for fuel_centerline_temp and fuel_vol_average_temp.
-    """
-    dT_film = q_prime_W_m / (2.0 * math.pi * FUEL_ROD_OUTER_RADIUS_M * H_FILM)
-    dT_clad = (q_prime_W_m / (2.0 * math.pi * K_CLAD)
-               * math.log(FUEL_ROD_OUTER_RADIUS_M / R_CLAD_IN))
-    dT_gap  = q_prime_W_m / (2.0 * math.pi * FUEL_PELLET_RADIUS_M * GAP_CONDUCTANCE_W_M2_C)
-    return T_coolant_C + dT_film + dT_clad + dT_gap
 
 
 def clad_outer_surface_temp(
@@ -318,115 +294,9 @@ def clad_outer_surface_temp(
     return ThermalResult(value=T_clad_out, status=status)
 
 
-def fuel_centerline_temp(
-    q_linear_kW_m: float,
-    T_coolant_C: float,
-) -> ThermalResult:
-    """
-    Peak fuel centerline temperature using full 1-D cylindrical resistance chain.
-
-    T_center = T_coolant + ΔT_film + ΔT_clad + ΔT_gap + ΔT_pellet_cl
-
-    where ΔT_pellet_cl = q'/(4π·k_f), k_f evaluated at the pellet surface temperature
-    (one-step improvement over evaluating at T_coolant; error < 5% vs. fully iterated).
-
-    Thermal resistance chain:
-      coolant → film (h_film, r_clad_out) → cladding (k_clad, r_in/r_out)
-      → gap (h_gap, r_pellet) → pellet (k_fuel, parabolic profile)
-
-    Flags: T ≥ 2840°C → TRIP  |  T ≥ 1800°C → LIMIT  |  T ≥ 1600°C → WARNING
-
-    Args:
-        q_linear_kW_m: average rod linear heat rate [kW/m]
-        T_coolant_C:   coolant bulk temperature [°C]
-
-    Returns:
-        ThermalResult(T_centerline_C, status)
-    """
-    q_prime_W_m = q_linear_kW_m * 1000.0  # [W/m]
-    T_surface = _fuel_surface_temp(q_prime_W_m, T_coolant_C)
-    # Iteration 1: k at surface → first-pass T_avg
-    k_1 = k_fuel_W_mK(T_surface)
-    T_avg_1 = T_surface + q_prime_W_m / (8.0 * math.pi * k_1)
-    # Iteration 2: k at first-pass T_avg → final centerline (< 1% error vs. converged)
-    k_f = k_fuel_W_mK(T_avg_1)
-    T_center = T_surface + q_prime_W_m / (4.0 * math.pi * k_f)
-
-    if T_center >= FUEL_MELT_TEMP_C:
-        status = SafetyStatus.TRIP
-    elif T_center >= FUEL_CENTERLINE_TEMP_LIMIT_C:
-        status = SafetyStatus.LIMIT
-    elif T_center >= 1600.0:
-        status = SafetyStatus.WARNING
-    else:
-        status = SafetyStatus.NORMAL
-
-    return ThermalResult(value=T_center, status=status)
-
-
 # ──────────────────────────────────────────────────────────────────────────────
 # 3. Coolant outlet temperature and core ΔT
 # ──────────────────────────────────────────────────────────────────────────────
-
-def coolant_outlet_temp(
-    power_frac: float,
-    flow_frac: float,
-    inlet_temp_C: float = T_INLET,
-) -> ThermalResult:
-    """
-    Steady-state core outlet temperature from energy balance.
-
-    T_outlet = T_inlet + P / (mdot · Cp)
-
-    Args:
-        power_frac:   fraction of rated thermal power [dimensionless]
-        flow_frac:    fraction of rated coolant flow [dimensionless]
-        inlet_temp_C: core inlet temperature [°C]
-
-    Returns:
-        ThermalResult(T_outlet_C, status)
-    """
-    mdot = MDOT_RATED * max(flow_frac, 1e-6)
-    P_W = P_RATED_TH * power_frac
-    T_out = inlet_temp_C + P_W / (mdot * CP_COOLANT)
-
-    T_sat = t_sat_psia(PRIMARY_PRESSURE_PSIA)
-    if T_out >= T_sat:
-        status = SafetyStatus.TRIP
-    else:
-        status = SafetyStatus.NORMAL
-
-    return ThermalResult(value=T_out, status=status)
-
-
-def core_delta_T(
-    power_frac: float,
-    flow_frac: float,
-) -> ThermalResult:
-    """
-    Core coolant temperature rise ΔT = T_outlet - T_inlet.
-
-    Flags: ΔT > 50°C → WARNING
-
-    Args:
-        power_frac: fraction of rated thermal power [dimensionless]
-        flow_frac:  fraction of rated coolant flow [dimensionless]
-
-    Returns:
-        ThermalResult(delta_T_C, status)
-    """
-    result = coolant_outlet_temp(power_frac, flow_frac, T_INLET)
-    delta_T = result.value - T_INLET
-
-    if result.status == SafetyStatus.TRIP:
-        status = SafetyStatus.TRIP
-    elif delta_T > _DELTA_T_WARNING_C:
-        status = SafetyStatus.WARNING
-    else:
-        status = SafetyStatus.NORMAL
-
-    return ThermalResult(value=delta_T, status=status)
-
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 4. Decay heat — Project 3-term finite-irradiation correlation
@@ -495,68 +365,6 @@ def decay_heat_power_W(
     return float(P0_W) * decay_heat_fraction(float(t_since_trip_s), t_op_s)
 
 
-def decay_heat_series(
-    t_op_s: float = _T_OP_DEFAULT_S,
-) -> tuple[np.ndarray, np.ndarray]:
-    """
-    ⚠ SAFETY-CRITICAL — Time series of fractional decay heat from 1 to 86400 s post-SCRAM.
-
-    Uses the project 3-term finite-irradiation correlation (see decay_heat_fraction).
-    Intended for display in the safety panel following a simulated reactor trip.
-
-    Args:
-        t_op_s: reactor operating time before shutdown [s] (default ~1 year)
-
-    Returns:
-        t_s:    time array [s], 60 points from 1 to 86400
-        P_frac: fractional decay power array [dimensionless]
-    """
-    t_arr = np.logspace(0, np.log10(86400.0), 60)  # log-spaced 1–86400 s
-    P_arr = np.array([decay_heat_fraction(t, t_op_s) for t in t_arr])
-    return t_arr, P_arr
-
-
 # ──────────────────────────────────────────────────────────────────────────────
 # 5. Void fraction
 # ──────────────────────────────────────────────────────────────────────────────
-
-def void_fraction(
-    T_coolant_C: float,
-    P_psia: float = PRIMARY_PRESSURE_PSIA,
-) -> ThermalResult:
-    """
-    Subchannel void fraction using saturation onset model.
-
-    α = 0                             if T_coolant < T_sat  (subcooled, normal PWR)
-    α = Cp·(T_coolant − T_sat) / h_fg if T_coolant ≥ T_sat  (bulk boiling estimate)
-
-    h_fg in J/kg; Cp in J/(kg·°C).
-
-    Flags: α > 0.25 → TRIP  |  α > 0.10 → LIMIT  |  α > 0.02 → WARNING
-
-    Args:
-        T_coolant_C: bulk coolant temperature [°C]
-        P_psia:      primary pressure [psia]
-
-    Returns:
-        ThermalResult(alpha_void, status)
-    """
-    T_sat = t_sat_psia(P_psia)
-    if T_coolant_C < T_sat:
-        return ThermalResult(value=0.0, status=SafetyStatus.NORMAL)
-
-    # Estimate void using bulk quality (flash fraction from enthalpy excess)
-    h_fg_J_kg = LATENT_HEAT_KJ_KG * 1000.0
-    delta_h = CP_COOLANT * (T_coolant_C - T_sat)  # [J/kg]
-    alpha = max(0.0, delta_h / h_fg_J_kg)
-
-    if alpha >= _VOID_TRIP:
-        status = SafetyStatus.TRIP
-    elif alpha >= _VOID_LIMIT:
-        status = SafetyStatus.LIMIT
-    elif alpha >= _VOID_WARNING:
-        status = SafetyStatus.WARNING
-    else:
-        status = SafetyStatus.NORMAL
-
-    return ThermalResult(value=alpha, status=status)

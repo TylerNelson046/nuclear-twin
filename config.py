@@ -805,11 +805,6 @@ F_REP_CEILING_HZ = 10.0               # L2 illustrative slider bound — NOT ind
                                       # only: "continuing to improve rep rate")
 
 
-def pcm(rho: float) -> float:
-    """Convert reactivity from dimensionless dk/k to pcm (display only)."""
-    return rho * 1e5
-
-
 # ======================================================================
 # Physics invariant test thresholds — tests/test_physics_invariants.py
 # All values are tunable here; no literals in the test file.
@@ -911,18 +906,11 @@ BETA_TOTAL_U233: float = 0.00264      # U-233 total delayed fraction [dimensionl
 BETA_GROUPS_U233 = _A_U233 * BETA_TOTAL_U233                     # absolute β_i for U-233
 LAMBDA_GROUPS_U233 = np.array([0.0126, 0.0337, 0.139, 0.325, 1.13, 2.50])  # U-233 λ_i [s^-1] (Keepin)
 
-LAMBDA_PA233: float = 0.6931 / (26.97 * 86400.0)  # Pa-233 decay constant [s^-1] (t½ = 26.97 d)
-CR_TARGET_THORIUM: float = 1.05       # target breeding ratio, Pa-removed + reprocessed [dimensionless] (A9)
 
 MSR_FUEL_CYCLE_ENRICHED_U: str = "ENRICHED_U"   # default: MSRE-anchored U-235
 MSR_FUEL_CYCLE_THORIUM: str = "THORIUM"          # opt-in: Th-232 → U-233 breeder
 MSR_FUEL_CYCLE_COMPARE: str = "COMPARE"          # UI: overlay Enriched U and Thorium
 MSR_FUEL_CYCLE_DEFAULT: str = MSR_FUEL_CYCLE_ENRICHED_U
-
-# ----------------------------------------------------------------------
-# MSR long-scale aging — MSRSpec.md [M-12],[M-13],[M-14] (S8).
-# ----------------------------------------------------------------------
-PHI_GRAPH_LIMIT_MSR: float = 3.0e22   # graphite fast-fluence replacement limit [n/cm^2, E>50 keV] (S8)
 
 # ----------------------------------------------------------------------
 # MSR balance-of-plant & safety — MSRSpec.md [M-15],[M-16],[M-17] (S8).

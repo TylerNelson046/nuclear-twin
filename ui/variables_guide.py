@@ -161,7 +161,6 @@ PWR_SYMBOLS: tuple[SymbolDoc, ...] = (
     SymbolDoc("R_fc", "Fuel-to-coolant resistance", "How hard it is for heat to get out of the fuel and into the water.", "tuned"),
     SymbolDoc("η_SG", "Steam generator efficiency", "How well the steam plant works — fades slowly over the plant's life.", lambda: f"{cfg.ETA_SG_INIT} when new"),
     SymbolDoc("r_ramp", "Startup ramp limit", "The fastest power may legally rise after refuelling.", lambda: f"{cfg.RAMP_RATE * 3600 * 100:.0f} %/hr"),
-    SymbolDoc("ΔDBTT", "Embrittlement shift", "How much warmer the vessel steel must be to stay tough rather than brittle. Rises for ever.", "°C, accumulates"),
     SymbolDoc("P_0", "Rated thermal power", "Full power for this reference plant.", lambda: _fmt(cfg.P_RATED_TH / 1e6, "MW")),
 )
 
@@ -187,10 +186,6 @@ MSR_SYMBOLS: tuple[SymbolDoc, ...] = (
     SymbolDoc("T_liquidus", "Freezing point", "Below this the salt starts turning solid. The fuel is only fuel while liquid.", lambda: _fmt(cfg.T_LIQUIDUS_MSR, "°C")),
     SymbolDoc("ΔT_core", "Core temperature rise", "How much hotter the salt leaves than it arrives.", lambda: f"≈ {cfg.DELTA_T_RATED_MSR:.0f} °C at full power"),
     SymbolDoc("D(t)", "Grid demand", "The load the plant is asked to serve. In an MSR this is the driver, not the reactor.", "0 to 1"),
-    SymbolDoc("AF,  CF", "Availability / capacity", "Could the plant have run, versus did it run at full power. Equal only at full load.", "0 to 1"),
-    SymbolDoc("λ_Pa", "Protactinium decay", "How fast protactinium becomes uranium-233 — a 27-day half-life, and the reason fuel keeps appearing after shutdown.", lambda: _fmt(cfg.LAMBDA_PA233, "s⁻¹")),
-    SymbolDoc("CR", "Breeding ratio", "Fuel made divided by fuel burned. Above 1 means the reactor makes more than it uses.", lambda: f"target {cfg.CR_TARGET_THORIUM}"),
-    SymbolDoc("Φ_g,limit", "Graphite damage limit", "The radiation dose at which the graphite must be replaced.", lambda: _fmt(cfg.PHI_GRAPH_LIMIT_MSR, "n/cm²")),
     SymbolDoc("M_HM", "Heavy metal mass", "Tonnes of uranium dissolved in the salt — the denominator of burn-up.", lambda: f"{cfg.M_HM_MSR} t"),
     SymbolDoc("P_0", "Rated thermal power", "Full power for this reference plant, anchored to the real MSRE.", lambda: _fmt(cfg.P_RATED_MSR_TH / 1e6, "MW")),
 )

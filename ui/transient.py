@@ -17,7 +17,6 @@ from config import (
     ACTIVE_FUEL_HEIGHT_M,
     B_BOC,
     CP_COOLANT,
-    DNBR_LIMIT,
     FUEL_CENTERLINE_TEMP_LIMIT_C,
     FUEL_MELT_TEMP_C,
     G_RATED_KG_M2S,
@@ -82,12 +81,6 @@ _G_RATED_KG_M2S: float = G_RATED_KG_M2S   # rated mass flux [kg/(m²·s)] (~3884
 # Average rated linear heat rate [kW/m]: q' = P_rated / (N_rods × L_active)
 _Q_LINEAR_RATED_KW_M: float = (P_RATED_TH / 1e3) / (N_FUEL_RODS * ACTIVE_FUEL_HEIGHT_M)
 
-# ── Safety status thresholds — single documented source for the Transient view
-# Source: NRC RG 1.124 (DNBR); NRC SRP 4.2 (fuel centerline temp)
-# T_cladding > T_sat alone is NOT an alarm — subcooled nucleate boiling is normal in a PWR.
-_DNBR_SAFDL: float = float(DNBR_LIMIT)            # 1.30 — W-3 SAFDL (TRIP-preclusion limit)
-_DNBR_PHYSICAL_LIMIT: float = 1.0                  # < 1.0 → physical DNB occurring
-_T_FUEL_WARN_FRAC: float = 0.90                    # 90 % of centerline limit → WARNING
 
 
 def invalid_domain_banner_markdown(domain) -> str:
@@ -924,39 +917,6 @@ def _store_slider_transient(
     _set_active_scenario(None)
 
 
-def _operating_status(
-    k_eff: float,
-    dnbr_val: float | None,
-    T_centerline: float | None,
-) -> str:
-    """
-    PWR operating status — single source of truth for the Transient view Status badge.
-
-    Thresholds (all from module constants above):
-      TRIP:    k_eff > 1.005 | DNBR < 1.0 | T_fuel_center ≥ fuel centerline limit
-      WARNING: DNBR < SAFDL (1.30) | T_fuel_center ≥ 90 % of centerline limit
-      NORMAL:  all margins satisfied
-
-    Note: T_cladding > T_sat is intentionally excluded — subcooled nucleate boiling
-    at the cladding surface is normal in a PWR and does not alone constitute an alarm.
-    """
-    if k_eff > 1.005:
-        return "TRIP"
-    if dnbr_val is not None and dnbr_val < _DNBR_PHYSICAL_LIMIT:
-        return "TRIP"
-    t_limit = float(FUEL_CENTERLINE_TEMP_LIMIT_C)
-    if T_centerline is not None and T_centerline >= t_limit:
-        return "TRIP"
-    if dnbr_val is not None and dnbr_val < _DNBR_SAFDL:
-        return "WARNING"
-    if T_centerline is not None and T_centerline >= _T_FUEL_WARN_FRAC * t_limit:
-        return "WARNING"
-    return "NORMAL"
-
-
-_PWR_CRIT_SEARCH_MAX: float = 3.0
-
-
 def _net_rho_pcm_at_power(
     power_frac: float,
     *,
@@ -973,25 +933,6 @@ def _net_rho_pcm_at_power(
         force_critical=False,
     )
     return snap.rho_net_pcm
-
-
-def _find_critical_power_fraction(
-    *,
-    boron_ppm: float,
-    flow_frac: float,
-    rod_frac: float,
-) -> tuple[float, bool]:
-    """
-    Thermal power fraction where ODE net reactivity = 0 (k = 1).
-
-    Thin UI wrapper around ``solvers.short_scale.find_critical_power_fraction``.
-    """
-    return find_critical_power_fraction(
-        B_ppm=float(boron_ppm),
-        flow_frac=float(flow_frac),
-        rod_fraction=float(rod_frac),
-        p_max=_PWR_CRIT_SEARCH_MAX,
-    )
 
 
 def _k_eff_from_rho_pcm(rho_pcm: float) -> float:

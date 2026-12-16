@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any
 
 import plotly.graph_objects as go
 import streamlit as st
@@ -623,11 +622,3 @@ def render_helion_panel(*, include_sidebar: bool = True) -> None:
 
     render_helion_narrative()
 
-
-def audit_mapping_tables() -> dict[str, Any]:
-    """Return §2b/§2c mapping tables for tests and documentation."""
-    return {
-        "sliders": [{"slider": s, "driver": d, "coupling": c} for s, d, c in SLIDER_DRIVER_MAP],
-        "kpis": [{"kpi": k, "equation": eq} for k, eq in KPI_EQUATION_MAP],
-        "slider_session_keys": list(_SLIDER_KEYS),
-    }

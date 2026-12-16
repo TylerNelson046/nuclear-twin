@@ -214,13 +214,6 @@ class LeverContribution:
     moves_per_pulse_qeng: bool
 
 
-def faithful_q_eng(faithful_traj, baseline: dict[str, float]) -> float:
-    """Q_eng of the Faithful anchor: floor trajectory, η_recover at its locked default [H-15]."""
-    return q_eng_at_recovery(
-        faithful_traj, eta_recover=ETA_RECOVER_DEFAULT, baseline=baseline, eta_circuit=0.0,
-    )
-
-
 # Separate η_circuit contribution id (Decision 8 / Phase E) — not folded into L1–L4.
 ETA_CIRCUIT_LEVER_ID: str = "η_circuit"
 ETA_CIRCUIT_LEVER_NAME: str = "Magnetic circuit recovery"

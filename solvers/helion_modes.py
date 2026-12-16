@@ -326,14 +326,6 @@ PROFILES: dict[str, ModeProfile] = {
 PROFILE_KEYS: tuple[str, ...] = tuple(PROFILES)
 
 
-def get_profile(key: str) -> ModeProfile:
-    """Return a fidelity profile by key."""
-    try:
-        return PROFILES[key]
-    except KeyError as exc:
-        raise KeyError(f"Unknown ModeProfile {key!r}; known: {', '.join(PROFILE_KEYS)}") from exc
-
-
 def effective_constants(
     profile: ModeProfile,
     overrides: Mapping[str, float] | None = None,

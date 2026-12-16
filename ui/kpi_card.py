@@ -15,10 +15,8 @@
 # A bright solid fill shows the current value position; tick marks at
 # warning and limit positions give precise visual anchors.
 #
-# SPECIAL DISPLAY MODES
-# ---------------------
-#   "shutdown_margin"  → displays "+X pcm above minimum" framing
-#   "k_effective"      → displays deviation from 1.000 ("+0.0020 Δk")
+# DISPLAY: every card shows the measured quantity itself with its unit (R3 contract) — the former
+# alternative display modes had no caller and were deleted in Phase F.
 #
 # USAGE
 # -----
@@ -127,7 +125,6 @@ class KPICard:
         delta_unit:         unit for the delta label (e.g. "°C/min"); None → same as unit
         display_max:        right edge of margin bar; auto-computed when None
         display_min:        left edge of margin bar for signed ranges; default 0
-        display_mode:       "default", "shutdown_margin", or "k_effective"
         help_key:           optional BLURBS key for hover tooltip (falls back to description)
     """
 
@@ -142,7 +139,6 @@ class KPICard:
     delta_unit:         str | None = None
     display_max:        float | None = None
     display_min:        float | None = None
-    display_mode:       Literal["default", "shutdown_margin", "k_effective"] = "default"
     help_key:           str | None = None
     show_margin_bar:    bool = True
     compact:            bool = False
@@ -215,12 +211,6 @@ class KPICard:
 
     def _resolve_bar_thresholds(self) -> tuple[float, float, float]:
         """Map display value + thresholds to the scalar tracked on the margin bar."""
-        if self.display_mode == "k_effective":
-            dev = self.value - 1.0
-            bar_value = max(0.0, dev)
-            bar_warning = max(0.0, self.warning_threshold - 1.0)
-            bar_limit = max(0.0, self.limit - 1.0)
-            return bar_value, bar_warning, bar_limit
         return self.value, self.warning_threshold, self.limit
 
     def _status_from_bar(
@@ -621,19 +611,8 @@ def _format_display_value(card: KPICard) -> str:
     """
     Return the formatted value string for the card body.
 
-    Handles special display modes without changing bar / status logic.
+    Formats value + override without changing bar / status logic.
     """
-    if card.display_mode == "shutdown_margin":
-        # "X pcm above minimum" framing — value is already SDM in pcm
-        if card.value >= 0:
-            return f"+{card.value:,.0f}"
-        return f"{card.value:,.0f}"  # negative = below minimum (TRIP condition)
-
-    if card.display_mode == "k_effective":
-        # Deviation from criticality: "+0.0020" not "1.0020"
-        dev = card.value - 1.0
-        return f"{dev:+.4f}"
-
     if card.value_override is not None:
         return card.value_override
 
@@ -803,12 +782,7 @@ def _build_card_html(card: KPICard) -> str:
         badge_text = f"{icon} {_STATUS_LABEL[card.status]}"
         guide_opacity = "0.55" if card.status == StatusLevel.TRIP else "0.28"
 
-    # Unit label — special overrides for display modes
     unit_label = card.unit
-    if card.display_mode == "shutdown_margin":
-        unit_label = "pcm above min" if card.value >= 0 else "pcm BELOW min"
-    elif card.display_mode == "k_effective":
-        unit_label = "Δk"
 
     show_unit = not (
         card.value_override is not None and card.value_override.lower() == "trip"
@@ -961,7 +935,6 @@ def render_kpi_grid(
                 delta_unit=card.delta_unit,
                 display_max=card.display_max,
                 display_min=card.display_min,
-                display_mode=card.display_mode,
                 help_key=card.help_key,
                 show_margin_bar=card.show_margin_bar,
                 compact=True,
@@ -1232,7 +1205,6 @@ def make_keff_card(
         delta=delta,
         display_min=0.90,
         display_max=max(1.02, float(K_EFF_TRIP) * 1.01),
-        display_mode="default",
         status_override=status,
         limit_display=float(K_EFF_TRIP),
         limit_display_label="trip",

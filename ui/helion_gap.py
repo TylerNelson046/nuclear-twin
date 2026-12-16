@@ -28,9 +28,6 @@ import math
 from dataclasses import dataclass
 
 import config as cfg
-from solvers.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
-from physics.helion.params import SinglePulseParams
-from sim_runner import cycle_budget_for, run_mode_a
 
 NET_POWER_Q_ENG: float = 1.0
 _GAP_N_POINTS: int = 120
@@ -135,28 +132,3 @@ def e_cap_requirement(
         unit="J",
     )
 
-
-def gap_to_net_power(
-    base_params: SinglePulseParams,
-    *,
-    baseline: dict[str, float] | None = None,
-    n_points: int = _GAP_N_POINTS,
-) -> GapReadout:
-    """What it takes to reach Q_eng = 1 at ``base_params`` (core sliders + r_w fixed).
-
-    Runs the engine once at the Polaris-baseline constants (via the Experimental
-    profile so out-of-envelope core sliders don't raise), then derives the η_DEC and
-    E_cap requirements analytically. r_w / T_preheat in ``baseline`` shape the
-    trajectory; η_DEC / E_cap set the baseline gain.
-    """
-    if baseline is None:
-        baseline = effective_constants(POLARIS)
-    params = base_params.model_copy(update={"n_points": n_points})
-    result = run_mode_a(params, profile=EXPERIMENTAL, constant_overrides=baseline)
-    q0 = float(cycle_budget_for(result).Q_eng)
-    return GapReadout(
-        q_eng_baseline=q0,
-        baseline_constants=dict(baseline),
-        eta_dec=eta_dec_requirement(q0, baseline["eta_DEC"]),
-        e_cap=e_cap_requirement(q0, baseline["E_cap"]),
-    )

@@ -47,29 +47,6 @@ def rod_worth_dk_k(
     return rod_worth_pcm(rod_fraction_inserted, W_total_pcm=W_total_pcm) / 1e5
 
 
-def rod_diff_worth_pcm_per_pct(
-    rod_fraction_inserted: float,
-    *,
-    W_total_pcm: float = ROD_WORTH_TOTAL_PCM,
-) -> float:
-    """
-    Differential rod worth at insertion fraction [pcm per 1 % insertion]. Eq I.1.1c
-
-    Analytic derivative of the S-curve magnitude:
-        dW/df = W_total · (1 − cos(2π·f))
-
-    Args:
-        rod_fraction_inserted: insertion fraction [0–1]
-        W_total_pcm: total bank worth magnitude [pcm] (≥ 0)
-
-    Returns:
-        dW per 1 % insertion [pcm / %], ≥ 0
-    """
-    f = float(max(0.0, min(1.0, rod_fraction_inserted)))
-    w_total = float(max(0.0, W_total_pcm))
-    return w_total * (1.0 - math.cos(2.0 * math.pi * f)) * 0.01
-
-
 def invert_rod_worth_pcm(
     rod_worth_pcm: float,
     *,

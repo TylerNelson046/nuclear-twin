@@ -439,9 +439,9 @@ BLURBS: dict[str, str] = {
 
     # ── MSR — app & sidebar ─────────────────────────────────────────────────
     "msr_fuel_cycle": (
-        "Enriched uranium is the MSRE-anchored default. The thorium cycle breeds fissile "
-        "uranium-233 and unlocks the breeding-ratio KPI. Compare both (Transient only) "
-        "overlays both curves."
+        "Enriched uranium is the MSRE-anchored default. The thorium option swaps in the "
+        "uranium-233 delayed-neutron data (about 40 % as many delayed neutrons) — kinetics only; "
+        "no breeding chain is modelled. Compare both (Transient only) overlays both curves."
     ),
     "msr_eta_thermal": (
         "Hypothetical commercial power-cycle efficiency — the MSRE had no turbine. "

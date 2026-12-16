@@ -257,9 +257,8 @@ SCIENCE_MSR = [
     (
         "How it stays controlled",
         "Heat the salt and it expands, physically pushing uranium out of the core, so the reaction "
-        "slows instantly. This feedback is so strong that the reactor regulates itself: pull more "
-        "heat out at the far end and power rises to match, with the control rods parked. The load "
-        "leads and the reactor follows.",
+        "slows instantly. This feedback is so strong that the reactor regulates itself, settling "
+        "at whatever power balances the heat being removed, with no rod motion needed for small changes.",
     ),
     (
         "The circulating-fuel catch",
@@ -278,8 +277,9 @@ SCIENCE_MSR = [
         "Safety and growing old",
         "A deliberately frozen plug of salt sits below the core. Lose power and it melts, letting "
         "the fuel drain by gravity into a tank where it cannot sustain a reaction — no operator, "
-        "no signal, no pump required. What wears out instead is the graphite, which swells under "
-        "radiation and must be swapped; that is the plant's only planned outage.",
+        "no signal, no pump required. Nothing "
+        "is modelled as wearing out here: this simulator covers the seconds-to-hours "
+        "response, not the plant's aging.",
     ),
 ]
 

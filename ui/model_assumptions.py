@@ -163,27 +163,6 @@ MSR_ASSUMPTIONS: tuple[tuple[str, str], ...] = (
         "is a plant of its own; here it is one efficiency and one time constant.",
     ),
     (
-        "Load following",
-        "Power follows the heat the plant removes, and temperature feedback does the work. This is "
-        "solved as a steady balance at each moment, which is fair over hours but does not resolve "
-        "the seconds-long response to a sudden demand change.",
-    ),
-    (
-        "Corrosion is empirical",
-        "Metal loss from the vessel is a fitted rate driven by salt temperature, not a chemistry "
-        "model. It captures the trend, not the mechanism.",
-    ),
-    (
-        "Graphite replacement",
-        "Graphite is swapped once radiation damage reaches a set limit, and the swap is treated as "
-        "a fixed-length planned outage.",
-    ),
-    (
-        "Thorium is optional",
-        "Breeding thorium into uranium-233 is a separate mode. With it off, none of that chemistry "
-        "runs and results are identical to a build without it.",
-    ),
-    (
         "Efficiency is your assumption",
         "The real MSRE had no turbine — it dumped its heat to the air. Any electrical output shown "
         "here uses a power-cycle efficiency you choose, not a measured value.",

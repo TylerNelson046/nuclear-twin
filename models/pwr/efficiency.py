@@ -14,9 +14,6 @@
 from __future__ import annotations
 
 from config import (
-    ETA_GENERATOR,
-    ETA_SG_INIT,
-    ETA_TURBINE,
     P_RATED_TH,
     T_COLD,
     T_HOT,
@@ -37,41 +34,6 @@ def carnot_efficiency(T_hot_K: float = T_HOT, T_cold_K: float = T_COLD) -> float
         eta_Carnot: ideal Carnot efficiency [dimensionless]
     """
     return 1.0 - T_cold_K / T_hot_K
-
-
-def actual_efficiency(eta_SG: float = ETA_SG_INIT, mdot_frac: float = 1.0) -> float:
-    """
-    Overall plant thermal-to-electrical efficiency. Eqs I.2.5a, I.2.5c
-
-    η_actual = η_Carnot × η_turbine × η_generator × η_SG_adj
-    where η_SG_adj = η_SG × (ṁ/ṁ_rated)^0.3  (flow correction, Eq I.2.5c)
-
-    Args:
-        eta_SG:    current steam-generator lumped efficiency [dimensionless]
-        mdot_frac: coolant mass-flow fraction of rated (1.0 = rated) [dimensionless]
-
-    Returns:
-        eta_actual: overall efficiency [dimensionless]
-    """
-    eta_SG_adj = eta_SG * (mdot_frac ** 0.3)
-    return carnot_efficiency() * ETA_TURBINE * ETA_GENERATOR * eta_SG_adj
-
-
-def electrical_power(P_th_W: float, eta_SG: float = ETA_SG_INIT, mdot_frac: float = 1.0) -> float:
-    """
-    Net electrical power output. Eq I.2.5b
-
-    P_elec = P_th × η_actual
-
-    Args:
-        P_th_W:    core thermal power [W]
-        eta_SG:    current steam-generator lumped efficiency [dimensionless]
-        mdot_frac: coolant mass-flow fraction of rated [dimensionless]
-
-    Returns:
-        P_elec: electrical power [W]
-    """
-    return P_th_W * actual_efficiency(eta_SG, mdot_frac)
 
 
 def plant_electrical_mwe(

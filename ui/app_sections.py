@@ -381,7 +381,7 @@ def render_msr_section() -> None:
         ]
         fuel_cycle_labels = {
             MSR_FUEL_CYCLE_ENRICHED_U: "Enriched uranium (MSRE)",
-            MSR_FUEL_CYCLE_THORIUM: "Thorium breeding cycle",
+            MSR_FUEL_CYCLE_THORIUM: "Thorium (U-233 kinetics)",
             MSR_FUEL_CYCLE_COMPARE: "Compare both",
         }
         fuel_cycle_mode = st.radio(

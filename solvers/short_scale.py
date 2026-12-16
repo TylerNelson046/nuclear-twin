@@ -58,21 +58,6 @@ RHO_EXCESS_HFP_BOC_PCM: float = float(_RHO_EXCESS_DK_K * 1e5)
 RhoExtFunc = Callable[[float], float]
 
 
-def make_rod_step(t_step_s: float, delta_rho: float) -> RhoExtFunc:
-    """
-    Build an external-reactivity schedule for a single control-rod step (ROD_STEP event).
-    Returns rho_ext(t) = delta_rho for t >= t_step_s, else 0.
-
-    Args:
-        t_step_s:  time of the step [s]
-        delta_rho: inserted reactivity [dk/k] (e.g. +20 pcm = +20e-5)
-
-    Returns:
-        rho_ext(t): callable mapping time [s] -> reactivity [dk/k]
-    """
-    return lambda t: delta_rho if t >= t_step_s else 0.0
-
-
 def _pwr_rhs(
     t: float,
     y: np.ndarray,
