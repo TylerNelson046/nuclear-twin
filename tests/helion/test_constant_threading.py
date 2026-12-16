@@ -19,7 +19,7 @@ import math
 
 import numpy as np
 
-from ui.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
+from solvers.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
 from physics.helion.params import SinglePulseParams
 from sim_runner import cycle_budget_for, run_mode_a
 

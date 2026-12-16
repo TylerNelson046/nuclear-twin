@@ -17,7 +17,6 @@ from scipy.optimize import brentq
 from config import (
     ALPHA_VOID,
     B_REF,
-    BETA_TOTAL,
     CP_COOLANT,
     IDX_C,
     IDX_I,
@@ -27,8 +26,6 @@ from config import (
     IDX_TCOOL,
     IDX_TFUEL,
     IDX_XE,
-    K_I_LOAD_FOLLOW,
-    K_P_LOAD_FOLLOW,
     LATENT_HEAT_KJ_KG,
     MDOT_RATED,
     ODE_ATOL,
@@ -37,7 +34,6 @@ from config import (
     P_RATED_TH,
     PWR_STATE_LEN,
     RATED_FLUX,
-    RHO_EXCESS_BOC_PCM,
     SAT_TEMP_PRIMARY_C,
 )
 from models.pwr import kinetics, samarium, thermal, xenon
@@ -410,177 +406,6 @@ def reactivity_components(
     }
 
 
-def _pwr_rhs_pi(
-    t: float,
-    y_aug: np.ndarray,
-    p_setpoint_func: Callable[[float], float],
-    rho_bias: float,
-    flow_frac_func: Callable[[float], float],
-    boron_func: Callable[[float], float],
-) -> np.ndarray:
-    """
-    Augmented 14-state PWR RHS with PI load-following controller. Eq LF.1
-
-    State layout: [n, C1..C6, T_fuel, T_cool, I, Xe, Pm, Sm, eps_I]
-    Index 0-12: standard PWR state (see config.py PWR_STATE_LEN).
-    Index 13: eps_I = integral of (P_set - n) dt [s · power-fraction]
-
-    rho_ext(t) = K_P*(P_set(t) - n) + K_I*eps_I   (Eq LF.1 proportional + integral)
-
-    The setpoint is a callable of time so the same controller tracks both a
-    constant target and a time-varying daily manoeuvre profile P_set(t).
-
-    Anti-windup: rho_ext clipped to (-5*beta, +0.99*beta) to prevent prompt
-    supercriticality or over-cooling shutdown.
-
-    Args:
-        t:                time [s]
-        y_aug:            length-14 augmented state vector
-        p_setpoint_func:  callable t -> power setpoint [fraction of rated]
-        rho_bias:         criticality bias [dk/k]
-        flow_frac_func:   callable t -> flow fraction of MDOT_RATED [dimensionless]
-        boron_func:       callable t -> boron [ppm]
-
-    Returns:
-        dy/dt: length-14 derivative vector
-    """
-    y = y_aug[:PWR_STATE_LEN]
-    eps_I = float(y_aug[PWR_STATE_LEN])
-
-    n = float(y[IDX_N])
-    error = float(p_setpoint_func(t)) - n
-
-    # Eq LF.1: PI controller — compute rho_ext from error + integral state
-    rho_ext = K_P_LOAD_FOLLOW * error + K_I_LOAD_FOLLOW * eps_I
-    # Anti-windup: keep rho_ext within physically meaningful range
-    rho_ext = max(-5.0 * BETA_TOTAL, min(0.99 * BETA_TOTAL, rho_ext))
-
-    dy_base = _pwr_rhs(
-        t, y, lambda _t: rho_ext, rho_bias,
-        flow_frac_func, boron_func,
-        lambda _t: 0.0, lambda _t: 1.0,
-    )
-
-    dy_aug = np.empty(PWR_STATE_LEN + 1)
-    dy_aug[:PWR_STATE_LEN] = dy_base
-    dy_aug[PWR_STATE_LEN] = error   # d(eps_I)/dt = error = P_set - n
-    return dy_aug
-
-
-def run_pwr_short_load_follow(
-    t_span: tuple[float, float],
-    y0: np.ndarray,
-    p_setpoint: float,
-    rho_bias: float = 0.0,
-    mdot_kg_s: float = MDOT_RATED,
-    B_ppm: float = B_REF,
-    t_eval: np.ndarray | None = None,
-) -> Any:
-    """
-    Integrate PWR short-scale with PI load-following controller. Eq LF.1
-
-    Uses a 14-state augmented ODE where the 14th state is the PI integral
-    error term eps_I.  Making eps_I an ODE state ensures the Radau solver
-    tracks it accurately under adaptive step-size control.
-
-    Phase 4 validation: starting from 80 % steady state with p_setpoint=1.0
-    shows power ramp and visible Xe-135 transient dynamics.
-
-    Args:
-        t_span:      (t0, tf) integration interval [s]
-        y0:          length-13 initial PWR state (from build_steady_state)
-        p_setpoint:  power setpoint [dimensionless fraction of rated]
-        rho_bias:    criticality bias [dk/k] (from build_steady_state)
-        mdot_kg_s:   coolant mass flow [kg/s]
-        B_ppm:       dissolved boron [ppm]
-        t_eval:      optional output times [s]
-
-    Returns:
-        sol: OdeResult; sol.y has shape (14, n_pts).
-             sol.y[:13, :] — standard PWR state (n, C1..C6, T_fuel, T_cool, I, Xe, Pm, Sm)
-             sol.y[13, :]  — PI integrator state eps_I [s · fraction]
-
-    Raises:
-        ValueError:   if y0 is not length 13
-        RuntimeError: if the Radau integration fails
-    """
-    _const_setpoint: Callable[[float], float] = (lambda s: lambda t: s)(float(p_setpoint))
-    return run_pwr_short_load_follow_profile(
-        t_span,
-        y0,
-        _const_setpoint,
-        rho_bias=rho_bias,
-        mdot_kg_s=mdot_kg_s,
-        B_ppm=B_ppm,
-        t_eval=t_eval,
-    )
-
-
-def run_pwr_short_load_follow_profile(
-    t_span: tuple[float, float],
-    y0: np.ndarray,
-    p_setpoint_func: Callable[[float], float],
-    rho_bias: float = 0.0,
-    mdot_kg_s: float = MDOT_RATED,
-    B_ppm: float = B_REF,
-    t_eval: np.ndarray | None = None,
-) -> Any:
-    """
-    Integrate PWR short-scale with a PI controller following P_set(t). Eq LF.1
-
-    Generalizes run_pwr_short_load_follow to a *time-varying* power setpoint so
-    a full daily grid manoeuvre (e.g. the 12-3-6-3 reference cycle) can be tracked
-    in one integration.  Uses the same 14-state augmented ODE (13 PWR states +
-    PI integral error) integrated with Radau, so the load-follow xenon transient
-    (build-up during the low plateau, burn-out on the return to full power) is
-    resolved from the full Xe/I Bateman equations rather than an equilibrium.
-
-    Args:
-        t_span:           (t0, tf) integration interval [s]
-        y0:               length-13 initial PWR state (from build_steady_state)
-        p_setpoint_func:  callable t -> power setpoint [fraction of rated]
-        rho_bias:         criticality bias [dk/k] (from build_steady_state)
-        mdot_kg_s:        coolant mass flow [kg/s]
-        B_ppm:            dissolved boron [ppm]
-        t_eval:           optional output times [s]
-
-    Returns:
-        sol: OdeResult; sol.y has shape (14, n_pts).
-             sol.y[:13, :] — standard PWR state (n, C1..C6, T_fuel, T_cool, I, Xe, Pm, Sm)
-             sol.y[13, :]  — PI integrator state eps_I [s · fraction]
-
-    Raises:
-        ValueError:   if y0 is not length 13
-        RuntimeError: if the Radau integration fails
-    """
-    if len(y0) != PWR_STATE_LEN:
-        raise ValueError(f"y0 must have length {PWR_STATE_LEN}, got {len(y0)}")
-
-    y0_aug = np.append(y0, 0.0)   # eps_I starts at 0
-
-    # Build constant callables from the scalar args (_pwr_rhs_pi expects callables).
-    _frac: float = mdot_kg_s / MDOT_RATED
-    _flow_frac_func: Callable[[float], float] = (lambda f: lambda t: f)(_frac)
-    _boron_func: Callable[[float], float] = (lambda b: lambda t: b)(float(B_ppm))
-
-    sol = solve_ivp(
-        _pwr_rhs_pi,
-        t_span,
-        y0_aug,
-        method=ODE_METHOD,
-        rtol=ODE_RTOL,
-        atol=ODE_ATOL,
-        args=(p_setpoint_func, rho_bias, _flow_frac_func, _boron_func),
-        dense_output=True,
-        t_eval=t_eval,
-    )
-    if not sol.success:
-        raise RuntimeError(
-            f"PWR load-follow integration failed at t={sol.t[-1]:.1f}s: {sol.message}"
-        )
-    return sol
-
-
 # ---------------------------------------------------------------------------
 # ODE steady snapshot — single source of truth for PWR KPIs (Refinement Phase 2)
 # ---------------------------------------------------------------------------
@@ -785,71 +610,6 @@ def find_critical_power_fraction(
     if rho_at_max <= 0.0:
         return float(brentq(residual, 1.0, p_max, xtol=1e-4)), False
     return float(p_max), True
-
-
-def find_critical_boron_ppm(
-    power_fraction: float,
-    *,
-    flow_frac: float,
-    rod_fraction: float,
-    B_lo: float = 0.0,
-    B_hi: float = 2000.0,
-) -> tuple[float | None, str]:
-    """
-    Critical boron [ppm] at fixed power / rods / flow via ODE snapshot ρ_net = 0.
-
-    Returns:
-        (B_crit, status) with status in {ok, infeasible_subcritical, infeasible_supercritical}
-    """
-    mdot = float(flow_frac) * MDOT_RATED
-    pf = float(power_fraction)
-
-    def residual(B: float) -> float:
-        return ode_steady_snapshot(
-            pf, B_ppm=B, mdot_kg_s=mdot, rod_fraction=rod_fraction, force_critical=False,
-        ).rho_net_pcm
-
-    r_lo = residual(B_lo)
-    r_hi = residual(B_hi)
-    if abs(r_lo) < 1.0:
-        return float(B_lo), "ok"
-    if abs(r_hi) < 1.0:
-        return float(B_hi), "ok"
-    if r_lo < 0.0:
-        return None, "infeasible_subcritical"
-    if r_hi > 0.0:
-        return None, "infeasible_supercritical"
-    return float(brentq(residual, B_lo, B_hi)), "ok"
-
-
-def find_critical_rod_fraction_ode(
-    power_fraction: float,
-    *,
-    B_ppm: float,
-    flow_frac: float,
-) -> tuple[float | None, str]:
-    """
-    Critical rod insertion fraction at fixed power / boron / flow (ODE ρ_net = 0).
-    """
-    mdot = float(flow_frac) * MDOT_RATED
-    pf = float(power_fraction)
-
-    def residual(f: float) -> float:
-        return ode_steady_snapshot(
-            pf, B_ppm=B_ppm, mdot_kg_s=mdot, rod_fraction=f, force_critical=False,
-        ).rho_net_pcm
-
-    r0 = residual(0.0)
-    r1 = residual(1.0)
-    if abs(r0) < 1.0:
-        return 0.0, "ok"
-    if abs(r1) < 1.0:
-        return 1.0, "ok"
-    if r0 < 0.0:
-        return None, "infeasible_subcritical"
-    if r1 > 0.0:
-        return None, "infeasible_supercritical"
-    return float(brentq(residual, 0.0, 1.0)), "ok"
 
 
 def floored_fission_power_fraction(sol: Any) -> np.ndarray:

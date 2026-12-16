@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
-
 from sim_runner import run_mode_a
 from ui import helion_panel as hp
 from ui.info_blurbs import blurb
@@ -62,8 +60,3 @@ def test_ti_te_caveat_does_not_overclaim() -> None:
     ]
     for phrase in forbidden:
         assert phrase not in low, f"caveat overclaims: {phrase!r}"
-
-
-def test_trajectory_render_uses_friendly_labels() -> None:
-    src = inspect.getsource(hp._render_trajectory_plots)
-    assert "Ion temperature" in src or "Pulse Trajectory" in src

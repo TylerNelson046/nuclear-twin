@@ -16,7 +16,7 @@ import math
 import numpy as np
 
 import config as cfg
-from ui.helion_modes import (
+from solvers.helion_modes import (
     CONSTANT_KEYS,
     EXPERIMENTAL,
     POLARIS,

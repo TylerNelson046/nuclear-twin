@@ -12,6 +12,8 @@ from typing import Any
 
 import streamlit as st
 
+from ui.slider_help import ranged_slider
+
 import config as cfg
 from physics.helion.gain import DualGain
 from physics.helion.params import SinglePulseParams
@@ -38,7 +40,7 @@ from ui.helion_lever_cards import (
     TI_TE_RATIO_FLOOR,
     lever_contributions,
 )
-from ui.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
+from solvers.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
 from ui.helion_net_energy_bar import render_net_energy_bar
 from ui.helion_panel import (
     BurnPeakDiagnostics,
@@ -321,11 +323,11 @@ def _eta_pct_slider(
         raw_f = float(default_frac)
     if raw_f <= 1.0:
         st.session_state[key] = int(round(raw_f * 100.0))
-    pct = st.slider(
+    pct = ranged_slider(
         label,
         int(round(lo_frac * 100.0)),
         int(round(hi_frac * 100.0)),
-        int(round(float(default_frac) * 100.0)),
+        None,  # default comes from the session_state value set above (no value= + Session-State warning)
         1,
         key=key,
         help=help,
@@ -382,7 +384,7 @@ def render_helion_narrative_sidebar() -> None:
         f"Hypothetical / claimed band ≤ {int(round(cfg.ETA_RECOVER_CEILING * 100))}% "
         "(not demonstrated device behavior)."
     )
-    st.slider(
+    ranged_slider(
         "T_i/T_e — Ion vs electron temp ratio [—]",
         cfg.TI_TE_RATIO_FLOOR, cfg.TI_TE_RATIO_CEILING,
         key="helion_lever_ti_te", step=0.1,

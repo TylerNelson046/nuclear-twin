@@ -6,16 +6,14 @@ build-backend = "setuptools.build_meta"
 name = "nucleartwin"
 version = "0.1.0"
 description = "Teaching-first multi-reactor digital twin (PWR, MSR, Tokamak, Helion FRC)"
-readme = "Refinement.md"
+readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=2.0,<3",
     "scipy>=1.11,<2",
     "streamlit>=1.57,<1.58",
     "plotly>=5.18,<7",
-    "pandas>=2.0,<4",
     "pydantic>=2.0,<3",
-    "h5py>=3.10,<4",
 ]
 
 [project.optional-dependencies]
@@ -28,7 +26,6 @@ include = [
     "models*",
     "physics*",
     "solvers*",
-    "events*",
     "cache*",
     "ui*",
     "scenarios*",
@@ -36,6 +33,11 @@ include = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = [
-    "legacy_helion: tests the frozen helion/ package (pre-FaithfulHelionSpec); authoritative gates are tests/helion/",
+xfail_strict = true
+# Phase F (D7): ONLY the Bosch–Hale out-of-validated-range advisory from physics.helion.reactivity
+# is filtered (thousands of identical hits per ODE integration). Any other warning — including a
+# different [H-12] message — stays visible. tests/test_phase_f_cleanup.py proves the advisory is
+# still raised by the physics (pytest.warns overrides this filter).
+filterwarnings = [
+    "ignore:\\[H-12\\] .* is outside validated range:UserWarning:physics.helion.reactivity",
 ]

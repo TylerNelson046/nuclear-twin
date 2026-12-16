@@ -14,7 +14,6 @@ import streamlit as st
 import config as cfg
 from physics.msr import efficiency as msr_eff
 from physics.msr import kinetics as msr_kin
-from physics.msr import load_follow as msr_lf
 from physics.msr import xenon as msr_xe
 from solvers.msr_short import (
     build_steady_state_msr,
@@ -305,31 +304,6 @@ def _single_transient_kpi_cards(
         power_frac=power_frac, eta_thermal=eta_thermal, flow_frac=flow_frac,
     )
     return shared + _circulating_fuel_cards(run, compare=False)
-
-
-def msr_effective_power_pct(
-    power_pct: float,
-    low_pct: float,
-    schedule: str,
-    load_following: bool,
-) -> float:
-    """
-    Sustained-equivalent power [% rated]. [M-22j]
-
-    Thin wrapper over physics.msr.load_follow so callers never import physics
-    directly (CLAUDE.md §9). Retained for API stability; Phase 6 UI no longer
-    exposes load-following controls.
-    """
-    return 100.0 * msr_lf.effective_power_frac(
-        float(power_pct) / 100.0, float(low_pct) / 100.0, schedule, load_following,
-    )
-
-
-def msr_daily_average_pct(power_pct: float, low_pct: float) -> float:
-    """Energy-average power [% rated] over one 12-3-6-3 manoeuvre day. [M-22j]"""
-    return 100.0 * msr_lf.daily_average_frac(
-        float(power_pct) / 100.0, float(low_pct) / 100.0,
-    )
 
 
 def _base_fig(title: str, xlab: str, ylab: str, height: int = 300) -> go.Figure:

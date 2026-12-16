@@ -47,13 +47,3 @@ def test_doppler_pcm_per_degree():
     """α_D from physics.constants (design baseline)."""
     rho = kinetics.doppler_feedback(T_FUEL_REF + 10.0)
     assert pcm(rho) == pytest.approx(PC.alpha_D_pcm_per_C * 10.0, rel=0.1)
-
-
-
-# --- Phase 8 documentation data ---
-
-def test_physics_docs_catalog_complete():
-    from ui.physics_docs import ASSUMPTIONS, EQUATIONS, VALIDITY_ROWS
-    assert len(ASSUMPTIONS) == 15
-    assert len(VALIDITY_ROWS) >= 18
-    assert len(EQUATIONS) >= 18

@@ -27,16 +27,11 @@ EXPLANATION (HelionTwoModeSpec.md §3.4, §8 mapping note).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 
-import numpy as np
 
 import config as cfg
 from .helion_gap import NET_POWER_Q_ENG
-from ui.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
-from physics.helion.params import SinglePulseParams
 from physics.helion.gain import compute_cycle_energy_budget
-from sim_runner import run_mode_a
 
 # Target net-gain line — shown, never asserted (§5.2).
 TARGET_Q_ENG: float = NET_POWER_Q_ENG
@@ -64,44 +59,6 @@ APPROACH_CURVE_DISCLAIMER: str = (
 
 _RECOVER_SWEEP_N_POINTS: int = 50
 _RECOVER_ODE_N_POINTS: int = 80
-
-
-@dataclass(frozen=True)
-class RecoverySweepPoint:
-    """One η_recover sample on the L1 approach curve [H-15]."""
-
-    eta_recover: float
-    Q_eng: float
-
-
-@dataclass(frozen=True)
-class RecoverySweepResult:
-    """Q_eng-vs-η_recover approach curve with the Faithful anchor and model ceiling.
-
-    ``model_ceiling`` is the top of the reachable curve (Q_eng at the η_recover ceiling);
-    everything above it is "outside 0D scope". ``q_eng_max`` is the global maximum over the
-    sweep — asserted < TARGET_Q_ENG by the §8 honest-framing gate.
-    """
-
-    points: tuple[RecoverySweepPoint, ...]
-    faithful_eta_recover: float
-    faithful_Q_eng: float
-    q_eng_max: float
-    model_ceiling: float
-    target_Q_eng: float = TARGET_Q_ENG
-    eta_recover_floor: float = ETA_RECOVER_FLOOR
-    eta_recover_ceiling: float = ETA_RECOVER_CEILING
-    identity: str = WURZEL_HSU_IDENTITY
-    caption: str = APPROACH_CURVE_CAPTION
-    disclaimer: str = APPROACH_CURVE_DISCLAIMER
-
-
-def _eta_grid(*, n_points: int) -> tuple[float, ...]:
-    """η_recover sweep grid 0 → ceiling (§5.2), with the Faithful point included."""
-    grid = np.linspace(ETA_RECOVER_FLOOR, ETA_RECOVER_CEILING, n_points)
-    # Ensure the Faithful operating point lands exactly on the curve (consistency check).
-    grid = np.unique(np.append(grid, FAITHFUL_ETA_RECOVER))
-    return tuple(float(x) for x in grid)
 
 
 def q_eng_at_recovery(
@@ -139,48 +96,3 @@ def q_eng_at_recovery(
     return float(budget.Q_eng)
 
 
-def sweep_recovery(
-    base_params: SinglePulseParams,
-    *,
-    n_points: int = _RECOVER_SWEEP_N_POINTS,
-    n_ode_points: int = _RECOVER_ODE_N_POINTS,
-) -> RecoverySweepResult:
-    """Sweep L1 η_recover 0 → 0.95 and collect Q_eng at a fixed Faithful trajectory [H-15].
-
-    One trajectory is integrated at the Polaris §2d baseline; the recovery dial is then
-    swept post-hoc through the [H-15] budget, so the curve isolates the L1 effect with no
-    change to the plasma physics. The Faithful operating point (η_recover = ETA_RECOVER_
-    DEFAULT) lies on the returned curve by construction.
-
-    Args:
-        base_params:  §2b core sliders defining the plasma trajectory.
-        n_points:     η_recover grid resolution.
-        n_ode_points: ODE output points for the single fixed trajectory.
-    Returns:
-        RecoverySweepResult with the approach curve, Faithful anchor, and model ceiling.
-    """
-    baseline = effective_constants(POLARIS)
-    params = base_params.model_copy(update={"n_points": n_ode_points})
-    result = run_mode_a(params, profile=EXPERIMENTAL, constant_overrides=baseline)
-
-    points: list[RecoverySweepPoint] = []
-    for eta in _eta_grid(n_points=n_points):
-        q = q_eng_at_recovery(result, eta_recover=eta, baseline=baseline)
-        points.append(RecoverySweepPoint(eta_recover=eta, Q_eng=q))
-
-    faithful_q = q_eng_at_recovery(
-        result, eta_recover=FAITHFUL_ETA_RECOVER, baseline=baseline,
-    )
-    q_eng_max = max(p.Q_eng for p in points)
-    # Reachable ceiling = Q_eng at the η_recover cap (top of the curve); above it is
-    # outside the 0D model's scope (§5.2 shaded band).
-    model_ceiling = q_eng_at_recovery(
-        result, eta_recover=ETA_RECOVER_CEILING, baseline=baseline,
-    )
-    return RecoverySweepResult(
-        points=tuple(points),
-        faithful_eta_recover=FAITHFUL_ETA_RECOVER,
-        faithful_Q_eng=faithful_q,
-        q_eng_max=q_eng_max,
-        model_ceiling=model_ceiling,
-    )

@@ -24,7 +24,6 @@ import numpy as np
 
 from config import (
     BTU_HRFT2_TO_W_M2,
-    CLAD_THICKNESS_M,
     CP_COOLANT,
     DECAY_HEAT_A,
     DECAY_HEAT_ALPHA,
@@ -47,7 +46,6 @@ from config import (
     PRIMARY_PRESSURE_PSIA,
     R_CLAD_IN,
     SAT_LIQUID_ENTHALPY_KJ_KG,
-    SAT_TEMP_PRIMARY_C,
     T_INLET,
 )
 
@@ -364,38 +362,6 @@ def fuel_centerline_temp(
         status = SafetyStatus.NORMAL
 
     return ThermalResult(value=T_center, status=status)
-
-
-def fuel_vol_average_temp(
-    q_linear_kW_m: float,
-    T_coolant_C: float,
-) -> ThermalResult:
-    """
-    Fuel pellet volume-average temperature from the full 1-D resistance chain.
-
-    T_vol_avg = T_surface + q'/(8π·k_f)
-             = T_coolant + ΔT_film + ΔT_clad + ΔT_gap + q'/(8π·k_f)
-
-    The volume-average is the surface temperature plus half the centerline-to-surface
-    temperature rise (parabolic profile in a cylinder with uniform heat generation).
-    This is the physically correct temperature to use for Doppler feedback in the ODE.
-
-    Args:
-        q_linear_kW_m: average rod linear heat rate [kW/m]
-        T_coolant_C:   coolant bulk temperature [°C]
-
-    Returns:
-        ThermalResult(T_vol_avg_C, status)  — status based on fuel_centerline check
-    """
-    q_prime_W_m = q_linear_kW_m * 1000.0
-    T_surface = _fuel_surface_temp(q_prime_W_m, T_coolant_C)
-    # One iteration: k at surface → T_avg estimate → k at T_avg → final T_avg
-    k_1 = k_fuel_W_mK(T_surface)
-    T_avg_1 = T_surface + q_prime_W_m / (8.0 * math.pi * k_1)
-    k_f = k_fuel_W_mK(T_avg_1)
-    T_vol_avg = T_surface + q_prime_W_m / (8.0 * math.pi * k_f)
-    status = SafetyStatus.NORMAL
-    return ThermalResult(value=T_vol_avg, status=status)
 
 
 # ──────────────────────────────────────────────────────────────────────────────

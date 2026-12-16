@@ -129,11 +129,6 @@ def get_preset(key: str) -> ScenarioPreset:
         raise KeyError(f"Unknown Helion preset {key!r}; known: {known}") from exc
 
 
-def list_presets() -> tuple[ScenarioPreset, ...]:
-    """All scenario presets in display order."""
-    return tuple(HELION_SCENARIO_PRESETS[k] for k in PRESET_KEYS)
-
-
 @dataclass(frozen=True)
 class ExplorationPreset:
     """Exploration/Hypothetical-mode preset carrying lever/constant overrides on top
@@ -161,7 +156,7 @@ HELION_EXPLORATION_PRESETS: Final[dict[str, ExplorationPreset]] = {
             "(L1, S1/S3), ti_te_ratio=10.0 (L3, S6), v_merge=1.13e6 m/s (Hypothetical "
             "ceiling, HELION_EXP_V_MERGE_HI). magnet_strength/fill_density/pulse_offset/"
             "compression_hold/C_tau/r_w stay at Polaris/Trenta defaults — untouched. "
-            "Q_eng ~0.038 in both single-pulse and Mode B — far below the ~0.75 "
+            "Q_eng ~0.038 in the single-pulse run — far below the ~0.75 "
             "envelope-wide ceiling, because magnet_strength (the one lever with real "
             "Q_eng leverage) is deliberately excluded from this stack."
         ),

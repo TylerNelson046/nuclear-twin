@@ -168,15 +168,12 @@ def test_gate4_dual_gain_includes_circuit_recovery_channel() -> None:
 
 
 def test_p_parasitic_matches_sourced_overheads() -> None:
-    from ui.helion_system_power import default_system_overhead
-
     expected = (
         cfg.HELION_SYS_OVERHEAD_MAGNET_MW
         + cfg.HELION_SYS_OVERHEAD_CONTROLS_MW
         + cfg.HELION_SYS_OVERHEAD_GRID_MW
     ) * 1.0e6
     assert cfg.HELION_P_PARASITIC_W == expected
-    assert cfg.HELION_P_PARASITIC_W == pytest.approx(default_system_overhead().total_W)
 
 
 def test_invalid_tie_te_mode_raises() -> None:

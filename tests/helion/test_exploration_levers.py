@@ -20,7 +20,7 @@ import json
 from pathlib import Path
 
 import config as cfg
-from ui.helion_modes import (
+from solvers.helion_modes import (
     EXPERIMENTAL,
     POLARIS,
     LeverSet,
@@ -158,7 +158,7 @@ def test_effective_levers_resolves_all_keys_and_rejects_unknown():
 
     resolved = effective_levers(EXPERIMENTAL)
     assert set(resolved) == {
-        "eta_recover", "f_rep", "ti_te_ratio", "breeding_enabled", "eta_circuit",
+        "eta_recover", "f_rep", "ti_te_ratio", "eta_circuit",
     }
     with pytest.raises(KeyError):
         effective_levers(EXPERIMENTAL, overrides={"not_a_lever": 1.0})
@@ -169,4 +169,3 @@ def test_faithful_lever_defaults_are_the_locked_device_values():
     assert lv.eta_recover == float(cfg.ETA_RECOVER_DEFAULT) == float(cfg.HELION_ETA_DEC)
     assert lv.f_rep == float(cfg.F_REP_DEFAULT_HZ)
     assert lv.ti_te_ratio == float(cfg.TI_TE_RATIO_FLOOR)
-    assert lv.breeding_enabled == bool(cfg.BREEDING_ENABLED_DEFAULT)

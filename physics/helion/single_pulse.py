@@ -21,7 +21,7 @@ into one ``dy/dt`` over the §2a 11-element state vector.  Integrates with
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from enum import Enum
 
 import numpy as np
@@ -297,13 +297,6 @@ def plasma_volume(r_s: float, l_s: float) -> float:
     return float(np.pi * r_s ** 2 * l_s)
 
 
-def _ion_thermal_weight(n_D: float, n_He3: float, n_T: float) -> float:
-    """[H-4] n_i + n_e for 50/50 D:He³ (n_e/n_i = 1.5 when n_T = 0)."""
-    n_i = n_D + n_He3 + n_T
-    n_e = quasineutrality(n_D, n_He3, n_T)
-    return float(n_i + n_e)
-
-
 def magnetic_pressure(B_w: float, r_s: float, r_w: float) -> float:
     """[H-4] ⟨β⟩·B_w²/(2μ₀) [Pa]."""
     beta = avg_beta(r_s, r_w)
@@ -315,62 +308,9 @@ def elongation_length(r_s: float, elongation: float) -> float:
     return float(elongation * 2.0 * r_s)
 
 
-def synchronize_geometry(
-    n_D: float,
-    n_He3: float,
-    n_T: float,
-    T_i: float,
-    T_e: float,
-    B_w: float,
-    r_s: float,
-    l_s: float,
-    r_w: float,
-) -> tuple[float, float, float]:
-    """[H-4] Return (V, l_s, residual) with l_s adjusted toward pressure balance.
-
-    Volume is V = π·r_s²·l_s.  When plasma and magnetic pressures disagree, l_s is
-    nudged (volume scales at fixed r_s) — a 0D stand-in for profile adjustment.
-    """
-    V = plasma_volume(r_s, l_s)
-    p_plasma = thermal_pressure(n_D, n_He3, n_T, T_i, T_e)
-    p_mag = magnetic_pressure(B_w, r_s, r_w)
-    residual = p_mag - p_plasma
-    if p_plasma > 0.0 and r_s > 0.0:
-        V_eq = p_mag / p_plasma * V
-        l_s = V_eq / (np.pi * r_s ** 2)
-        V = V_eq
-    return float(V), float(l_s), float(residual)
-
-
-def thermal_pressure(n_D: float, n_He3: float, n_T: float, T_i: float, T_e: float) -> float:
-    """[H-4] Volume-averaged plasma pressure [Pa]."""
-    n_i = n_D + n_He3 + n_T
-    n_e = quasineutrality(n_D, n_He3, n_T)
-    return float((n_i * T_i + n_e * T_e) * cfg.HELION_KEV_J)
-
-
 def density_from_inventory(N: float, V: float) -> float:
     """Number density from conserved particle inventory [m⁻³]."""
     return float(N / V) if V > 0.0 else 0.0
-
-
-def volume_from_pressure_balance(
-    n_D: float,
-    n_He3: float,
-    n_T: float,
-    T_i: float,
-    T_e: float,
-    B_w: float,
-    r_s: float,
-    r_w: float,
-    V_ref: float,
-) -> float:
-    """[H-4] V from ⟨β⟩·B_w²/(2μ₀) = plasma pressure (scales from V_ref)."""
-    p_plasma = thermal_pressure(n_D, n_He3, n_T, T_i, T_e)
-    if p_plasma <= 0.0:
-        raise ValueError("[H-4] non-positive plasma pressure in volume solve")
-    p_mag = magnetic_pressure(B_w, r_s, r_w)
-    return float(V_ref * p_mag / p_plasma)
 
 
 @dataclass

@@ -38,12 +38,6 @@ def density_from_greenwald_fraction(machine: Machine, f_G: float) -> float:
     return f_G * greenwald_density(machine)
 
 
-def greenwald_fraction(machine: Machine, n_e: float) -> float:
-    """Greenwald fraction f_G = n_e / n_G [-] (KPI; > 1 => disruption risk). Spec [T-3]."""
-    n_G = greenwald_density(machine)
-    return n_e / n_G if n_G > 0.0 else 0.0
-
-
 def beta_toroidal(n_e: float, n_i: float, T_keV: float, B0: float) -> float:
     """
     Volume-averaged toroidal beta = plasma pressure / magnetic pressure. Spec [T-4].

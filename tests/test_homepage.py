@@ -149,7 +149,11 @@ def test_every_catalogued_label_is_cited_by_real_code(reactor):
     code implements. [M-22i] is the sole exception — the spec defines it as KPI-only.
     """
     cited = _cited_atoms(reactor)
-    kpi_only = {"M-22i"}
+    # [M-22*] are spec-only: the load-following code was deleted (Phase F) and the guide marks
+    # each entry "documented model — not exposed in UI" (NOT_EXPOSED_NOTES). Exempt ONLY those.
+    from ui.equations_guide import NOT_EXPOSED_NOTES
+
+    kpi_only = {a for lab in NOT_EXPOSED_NOTES for a in _atomic_labels(lab)}
     missing = [
         atom
         for label in all_labels(reactor)

@@ -115,7 +115,6 @@ MDOT_RATED = PC.rated_coolant_flow_kg_s           # rated coolant mass flow mdot
 PRIMARY_PRESSURE_PSIA = PC.primary_pressure_psia
 FUEL_ASSEMBLIES = PC.fuel_assemblies
 ACTIVE_FUEL_HEIGHT_M = PC.active_fuel_height_m
-EQUIVALENT_CORE_DIAMETER_M = PC.equivalent_core_diameter_m
 
 # Lumped node masses — NOT pinned by SPEC (single-node A1 simplification).
 # Sized to give realistic thermal time constants for a generic 3400 MWth PWR:
@@ -127,7 +126,6 @@ M_COOLANT = 1.0e5     # in-vessel coolant mass m_c [kg] (~100 t)
 # Additional thermal constants for the physics-based fuel rod resistance chain.
 K_FUEL = PC.fuel_thermal_conductivity_W_mK    # UO2 effective k [W/(m·K)] for lumped model
 K_CLAD = PC.clad_thermal_conductivity_W_mK    # Zircaloy-4 conductivity [W/(m·K)]
-CLAD_THICKNESS_M = PC.clad_thickness_m        # cladding wall thickness [m]
 H_FILM = PC.coolant_film_htc_W_m2_C           # coolant film heat transfer coefficient [W/(m²·°C)]
 R_CLAD_IN: float = PC.fuel_rod_outer_radius_m - PC.clad_thickness_m  # inner cladding radius [m]
 
@@ -153,44 +151,11 @@ R_FC: float = (
 # Burnup / efficiency / refueling (Phases 2-3; listed for single-source use)
 # ======================================================================
 B_BOC = PC.boron_boc_ppm                        # beginning-of-cycle boron, equilibrium cycles [ppm]
-# First-core (Cycle 1) boron letdown parameters — Eq I.2.4 extended for all-fresh loading.
-B_BOC_FIRST_CORE = PC.boron_boc_first_core_ppm  # Cycle 1 BOC critical boron [ppm]
-ENRICH_FIRST_CORE = PC.first_core_enrichment     # Cycle 1 U-235 enrichment [mass fraction]
-BA_WORTH_FIRST_CORE_PCM = PC.ba_worth_first_core_pcm  # Cycle 1 burnable-absorber worth [pcm]
-BA_LETDOWN_EXP_FIRST_CORE = PC.ba_letdown_exponent    # Cycle 1 letdown shape exponent [−]
-EQUIL_CYCLE_ONSET = PC.equil_cycle_onset         # first cycle with equilibrium B_BOC
 BU_EOC = PC.peak_burnup_limit_MWd_tU            # assembly discharge burnup limit [MWd/tU]
-BU_CYCLE_TARGET = PC.cycle_burnup_target_MWd_tU  # per-cycle burnup target [MWd/tU]
 CYCLE_DAYS = 540      # fuel cycle length [days]
 OUTAGE_DAYS = 30      # refueling outage length [days]
 RAMP_RATE = 2.78e-6   # post-refueling power ascension rate [fraction/s] (1%/hr)
-M_U_TONNES = 80.0     # heavy-metal loading [tU] (burnup, Eq I.2.1a)
 
-# 3-batch reload bookkeeping — Eq I.3.3a (corrected)
-# BATCH_RELOAD_FRACTION: fraction of core replaced at each outage (1/3 for 3-batch).
-# BATCH_MIXING_FACTOR:   new BOC core-average = BATCH_MIXING_FACTOR × EOC core-average.
-#   Derivation: at equilibrium, 3 batches present with burnups [0, Δ, 2Δ]; the
-#   discharged batch (at 3Δ) leaves, the remaining two average to 1.5Δ, so
-#   new BOC core-avg = (1/3)×0 + (2/3)×1.5Δ = Δ = (1/2)×2Δ = (1/2)×BU_EOC_core_avg.
-#   The spec's (2/3) factor is wrong: it multiplies by the FULL core-average EOC
-#   (2Δ) instead of the average of the RETAINED fuel (1.5Δ), giving 2× too high.
-BATCH_RELOAD_FRACTION: float = 1.0 / 3.0      # fraction of fuel replaced per outage [−]
-BATCH_MIXING_FACTOR:   float = 0.5            # BU_new = BATCH_MIXING_FACTOR × BU_EOC [−]
-
-# Specific power: derived, but kept here so all burnup self-consistency checks
-# can reference a single value.  Self-consistency: ΔBU ≈ SPECIFIC_POWER × CYCLE_DAYS.
-# With M_U=80 tU: 42.5 MW/tU × 540 d = 22 950 MWd/tU = BU_EOC_CALIBRATED ✓
-SPECIFIC_POWER_MW_PER_TU: float = float(P_RATED_TH) / 1e6 / M_U_TONNES  # [MW/tU]
-
-# Estimated discharged-batch burnup at equilibrium (3-batch point model).
-# Each of the 3 batches gains BU_EOC_CALIBRATED per cycle, so the batch leaving
-# after 3 cycles has accumulated ≈ 3 × BU_EOC_CALIBRATED ≈ 68.9 GWd/tU.
-# This exceeds realistic assembly limits (~50-55 GWd/tU) because M_U=80 tU
-# gives a specific power (42.5 MW/tU) somewhat above the typical 33-38 MW/tU
-# for a ~100 tU core.  Flagged as APPROXIMATION per CLAUDE.md §11.
-# The core-average EOC burnup (= what INV-6 tests) converges to 2×BU_EOC_CALIBRATED
-# ≈ 45.9 GWd/tU, which is within the physical target range.
-BATCH_DISCHARGE_BU_EQUIL_MWDTU: float = 3.0 * float(P_RATED_TH) / 1e6 * CYCLE_DAYS / M_U_TONNES
 
 ETA_TURBINE = 0.88    # turbine efficiency [dimensionless]   (Eq I.2.5a)
 ETA_GENERATOR = 0.985 # generator efficiency [dimensionless]
@@ -219,123 +184,9 @@ ODE_RTOL = 1e-6
 ODE_ATOL = 1e-9
 
 
-# ======================================================================
-# Burnup + nuclide tracking constants — Eqs I.2.1a-c  (Phase 2+)
-# ======================================================================
-E_FISSION_J = 3.204e-11      # energy per fission [J]  (200 MeV)
-E_MWD_TO_J = 8.64e10         # 1 MWd = 8.64e10 J  (unit conversion)
-N_AVOGADRO = 6.022e23        # Avogadro's number [atoms/mol]
-A_U235 = 235.0               # U-235 molar mass [g/mol]
-A_U238 = 238.0               # U-238 molar mass [g/mol]
-ENRICH_INIT = 0.04           # initial U-235 enrichment [mass fraction]  (~4% typical PWR)
-
-SIGMA_F_U235 = 500e-24       # U-235 fission cross-section [cm²]  (thermal, Eq I.2.1b)
-SIGMA_C_U238 = 2.7e-24       # U-238 radiative capture cross-section [cm²]  (thermal, Eq I.2.1c)
-SIGMA_F_PU239 = 750e-24      # Pu-239 fission cross-section [cm²]  (thermal, Eq I.2.1c)
-LAMBDA_PU239 = 9.11e-13      # Pu-239 decay constant [s⁻¹]  (t½ = 24 110 yr)
-
-# Core volume — derived from rated power, Sigma_f, rated flux, and fission energy (Assumption A3).
-# Used only for nuclide number-density initialisation; not a separate tunable parameter.
-V_CORE_CM3 = P_RATED_TH / (SIGMA_F * RATED_FLUX * E_FISSION_J)  # [cm³]
-
-# Initial number densities at BOC (first cycle, fresh 4% enriched UO₂ fuel).
-# Derived: N = (mass_fraction × M_U × N_A) / (molar_mass × V_core)
-N_U235_0 = (ENRICH_INIT * M_U_TONNES * 1e6 / A_U235) * N_AVOGADRO / V_CORE_CM3  # [atoms/cm³]
-N_U238_0 = ((1.0 - ENRICH_INIT) * M_U_TONNES * 1e6 / A_U238) * N_AVOGADRO / V_CORE_CM3
-N_PU239_0 = 0.0              # fresh fuel has no Pu-239 [atoms/cm³]
-
-# CALIBRATION NOTE (per CLAUDE.md §11): SPEC's BU_EOC = 45 000 MWd/tU is the assembly
-# discharge burnup after three 18-month cycles.  The per-cycle burnup with M_U = 80 tU
-# and P_rated = 3400 MW over 540 days is P_rated × CYCLE_DAYS / M_U ≈ 22 950 MWd/tU.
-# BU_EOC_CALIBRATED is used for the boron letdown formula (Eq I.2.4) and EOC detection so
-# the Phase-2 validation target (B → 0 at day 540) is met.
-# BU_EOC (= 45 000) is kept for reference as the spec's nominal three-cycle discharge burnup.
-BU_EOC_CALIBRATED = float(P_RATED_TH) / 1e6 * CYCLE_DAYS / M_U_TONNES  # [MWd/tU per cycle]
-
 # eta_SG decay rate in per-second units (for the long-scale ODE, Eq I.4.2a Phase 3)
 K_SG_DECAY_PER_S = K_SG_DECAY / (365.25 * 86400.0)   # [s⁻¹] derived from K_SG_DECAY [yr⁻¹]
 
-# Non-linear η_SG fast-fouling model (opt-in via enable_sg_fouling in run_pwr_long)
-# k_eff(t_sg) = K_SG_DECAY + K_SG_FOULING × exp(−t_sg_yr / K_SG_FOULING_TAU_YR)
-# With K_SG_FOULING=0.025/yr and tau=2yr, the integral from 0→20yr ≈ 0.06, so
-# η_SG(20yr) ≈ 0.82 × exp(−0.06) = 0.772 which is below ETA_SG_REPLACE_FRAC × ETA_SG_INIT
-# = 0.779, ensuring SG replacement is a measurable upward step.  Eq I.4.2a extension.
-K_SG_FOULING: float = 0.025          # fast initial fouling rate [yr⁻¹]
-K_SG_FOULING_TAU_YR: float = 2.0     # fouling e-folding time [yr]
-K_SG_FOULING_PER_S: float = K_SG_FOULING / (365.25 * 86400.0)  # [s⁻¹]
-
-# SG full-replacement event schedule — config-driven (SPEC §I.4.2 note)
-# η_SG resets to ETA_SG_REPLACE_FRAC × ETA_SG_INIT = 0.779 after replacement.
-# Requires enable_sg_fouling=True so the pre-replacement value is below 0.779.
-SG_REPLACEMENT_YEARS_DEFAULT: list = [20.0]  # plant ages at which SG is replaced [yr]
-ETA_SG_REPLACE_FRAC: float = 0.95           # SPEC §I.4.2: reset to 0.95 × ETA_SG_INIT
-
-# ======================================================================
-# Load-following PI controller gains — Eq LF.1 (Phase 4)
-# rho_ext(t) = K_P * [P_set - P(t)] + K_I * integral([P_set - P] dt)
-# K_P [dk/k per unit power-fraction error]
-# K_I [dk/k per (power-fraction · s)]
-# Tuned so a 20% power step ramps at roughly 1 %/hr (RAMP_RATE).
-# ======================================================================
-K_P_LOAD_FOLLOW = 1.0e-2   # proportional gain
-K_I_LOAD_FOLLOW = 1.0e-5   # integral gain
-
-# ======================================================================
-# Load-following daily manoeuvre — reference "12-3-6-3" cycle
-# Source: European Utility Requirements (EUR) / IAEA reference load cycle
-# for PWR grid manoeuvring (12 h high, 3 h ramp down, 6 h low, 3 h ramp up).
-# Anchored to a real 24 h clock (hours from midnight):
-#     08:00-20:00  daytime peak            (12 h)
-#     20:00-23:00  evening ramp down       (3 h)
-#     23:00-05:00  night-time low          (6 h, wraps midnight)
-#     05:00-08:00  morning ramp up         (3 h)
-# The night-low window straddles midnight, so the displayed day is the settled
-# periodic response (see LF_SETTLE_DAYS) rather than a single run from steady state.
-# These govern the day-cycle detail simulation (Eq LF.1 PI controller) and the
-# lifetime weekly-average power used to age the plant under load following.
-# ======================================================================
-LF_DAY_HOURS: float = 24.0                 # one clock day [h]
-LF_CLOCK_RAMP_UP_START_H: float = 5.0      # 05:00 — start morning ramp up
-LF_CLOCK_PEAK_START_H: float = 8.0         # 08:00 — reach daytime peak
-LF_CLOCK_RAMP_DOWN_START_H: float = 20.0   # 20:00 — start evening ramp down
-LF_CLOCK_LOW_START_H: float = 23.0         # 23:00 — reach night-time low
-# Implied durations: peak 12 h, ramp-down 3 h, night low 6 h, ramp-up 3 h (12-3-6-3),
-# so the daily energy-average power is (5·peak + 3·low)/8.
-LF_SETTLE_DAYS: int = 4                     # integrate this many periodic days; display the last
-
-LF_P_LOW_DEFAULT_PCT: int = 50             # default night-time low power [% rated]
-LF_P_LOW_MIN_PCT: int = 20                 # deepest routine load-follow reduction [% rated]
-LF_P_LOW_MAX_PCT: int = 90                 # shallowest reduction offered [% rated]
-
-# Weekly manoeuvre schedule — fraction of days the unit follows the grid; on the
-# remaining days it returns to flat baseload at the commanded (peak) power.
-LF_SCHEDULE_WEEKDAY: str = "weekday"       # 5 manoeuvre days / week
-LF_SCHEDULE_EVERYDAY: str = "everyday"     # 7 manoeuvre days / week
-LF_MANOEUVRE_DAYS_PER_WEEK: dict[str, int] = {
-    LF_SCHEDULE_WEEKDAY: 5,
-    LF_SCHEDULE_EVERYDAY: 7,
-}
-
-LF_DAY_CYCLE_PTS: int = 1441               # 24 h at 1-minute output resolution
-
-# ======================================================================
-# Long-scale ODE state-vector layout (Phase 2+) — fixed order, length 5
-#   [BU, N_U235, N_Pu239, eta_SG, fluence_RPV]
-#    0   1       2        3       4
-# Phase 2 used length 4; Phase 3 added fluence_RPV as element 4.
-# With enable_materials=False, dy[4]=0 so fluence stays at 0 (backward-compatible).
-# ======================================================================
-LONG_STATE_LEN = 5
-LONG_IDX_BU = 0        # burnup since last refueling reset [MWd/tU]
-LONG_IDX_N_U235 = 1    # U-235 number density [atoms/cm³]
-LONG_IDX_N_PU239 = 2   # Pu-239 number density [atoms/cm³]
-LONG_IDX_ETA_SG = 3    # steam-generator efficiency η_SG [dimensionless]
-LONG_IDX_FLUENCE = 4   # cumulative RPV beltline neutron fluence [n/cm²]
-
-
-# Cladding oxide / H-pickup design limits (display / SPEC reference — YEARLY aging ODE excised)
-DELTA_OX_LIMIT = PC.clad_oxide_limit_um   # cladding failure criterion — oxide [μm]
-H_PICKUP_LIMIT = PC.H_pickup_limit_wppm   # cladding failure criterion — H pickup [wppm]
 
 # Fuel rod geometry (re-exported for thermal-hydraulics module)
 FUEL_PELLET_RADIUS_M = PC.fuel_pellet_radius_m          # UO2 pellet outer radius [m]
@@ -354,8 +205,6 @@ A_SUBCHANNEL_M2: float = PC.hydraulic_diameter_m * 3.14159265 * _D_ROD_M / 4.0
 A_TOTAL_FLOW_M2: float = float(N_FUEL_RODS) * A_SUBCHANNEL_M2  # total core flow area [m²]
 G_RATED_KG_M2S: float = PC.rated_coolant_flow_kg_s / A_TOTAL_FLOW_M2  # ~3884 kg/(m²·s)
 
-# Average rod linear heat rate at rated power [kW/m] (shared reference for DNBR callers)
-Q_LINEAR_RATED_KW_M: float = PC.rated_thermal_power_MWth * 1e3 / (float(N_FUEL_RODS) * PC.active_fuel_height_m)
 
 # Hot-channel total peaking factor for minimum DNBR (axial × radial/local combined).
 # APPROXIMATION: representative 17×17 PWR design value; actual F_q is plant- and cycle-specific.
@@ -394,16 +243,6 @@ ROD_WORTH_TOTAL_PCM = 10000.0       # total rod worth, all banks fully inserted 
 # APPROXIMATION: midrange of single-rod worth range (300–800 pcm); NRC SRP 4.1 MRSS limit.
 ROD_WORTH_SINGLE_MAX_PCM = 550.0    # most-reactive single rod worth (MRSS condition) [pcm]
 
-# Shutdown margin thresholds (NRC SRP 4.1 / 10 CFR 50 Appendix A GDC-26)
-SDM_WARNING_PCM = 1300.0            # SDM warning threshold [pcm]; TRIP at SHUTDOWN_MARGIN_MIN_PCM
-
-# Burnup reactivity coefficient (linear approximation, Eq I.2.1)
-# APPROXIMATION: -0.05 pcm/MWd/tU linearises the nonlinear reactivity loss from fuel depletion.
-# Valid over a single 18-month cycle; underestimates at high burnup.
-RHO_BURNUP_PCM_PER_MWDTU = -0.05   # burnup reactivity coefficient [pcm / MWd/tU]
-
-# Cold zero-power reference temperature for temperature defect calculation (Eq LF.2)
-T_COLD_ZERO_POWER_C = 20.0          # cold shutdown reference temperature [°C]
 
 # Unified fuel excess reactivity calibration (Phase D.2):
 # Self-consistent BOC/HFP reference (100% rated power, 100% flow, B = B_BOC = 1200 ppm,
@@ -427,15 +266,7 @@ RHO_EXCESS_BOC_PCM: float = (
     - _RHO_D_HFP_PCM
     - _RHO_MOD_HFP_PCM
 )  # ≈ +16496.94 pcm (= solvers/short_scale._RHO_EXCESS_DK_K * 1e5)
-RHO_EXCESS_SWING_PCM: float = PC.boron_worth_pcm_per_ppm * PC.boron_boc_ppm          # 12000 pcm
 
-# Concrete biological shield aging (Eq I.4.4)
-# APPROXIMATION: k_rad not specified in SPEC.md; value from radiation-damage literature.
-FC0_MPA = 35.0              # initial concrete compressive strength f'_c_0 [MPa]
-K_RAD_CONCRETE = 2.4e-21   # radiation sensitivity constant [cm²/n]  (placeholder, Eq I.4.4)
-
-# η_SG refueling tube-plugging update (Eq I.4.2b)
-DELTA_F_PLUG_DEFAULT = 0.0  # default SG tube plugging fraction per outage [dimensionless]
 
 # ======================================================================
 # SCRAM and accident sequence constants — physics/transient.py
@@ -443,9 +274,6 @@ DELTA_F_PLUG_DEFAULT = 0.0  # default SG tube plugging fraction per outage [dime
 # Sources: WCAP-16009 (rod insertion), project 3-term decay-heat correlation, NRC SRP 15.4 (RIA).
 # ======================================================================
 
-# Control rod insertion time during SCRAM [s]
-# APPROXIMATION: typical 4-loop PWR gravity-driven rod drop; SPEC does not specify.
-SCRAM_ROD_INSERTION_TIME_S: float = 2.2
 
 # Project 3-term finite-irradiation decay-heat correlation (project power-law fit):
 #   P_decay(t) / P0 = sum_j( DECAY_HEAT_A[j] * [t^(-alpha_j) - (t + t_op)^(-alpha_j)] )
@@ -466,19 +294,7 @@ SCENARIO_PHYSICS_VERSION: str = "repair-d.1"
 # Project formula-id only — not a standards provenance claim (repair-a / A.6).
 DECAY_HEAT_FORMULA_VERSION: str = "finite-irradiation-3term-r2.1"
 
-# RIA (control rod ejection) — default ejected rod worth uses ROD_WORTH_SINGLE_MAX_PCM.
-# Kept as a separate named alias so transient module imports one symbol.
-RIA_EJECTED_ROD_WORTH_PCM: float = ROD_WORTH_SINGLE_MAX_PCM  # max single rod [pcm] (NRC SRP 15.4)
 
-# ======================================================================
-# Timescale zoom — Phase 5 (PWR 60-year lifetime navigation)
-# ======================================================================
-PWR_LIFETIME_YEARS = 60       # full PWR plant simulation horizon [yr]
-COMMISSIONING_YEAR = 2020     # reference commercial operation date [calendar yr]
-CO2_DISPLACEMENT_MT_PER_TWH = 0.82  # coal displacement factor [Mt CO₂/TWh]
-HOURS_PER_YEAR = 8760.0       # hours per calendar year [hr/yr]
-SECONDS_PER_DAY = 86400.0
-SECONDS_PER_YEAR = 365.25 * SECONDS_PER_DAY
 CYCLE_TOTAL_DAYS = float(CYCLE_DAYS + OUTAGE_DAYS)  # one fuel cycle + outage [days]
 
 
@@ -523,8 +339,6 @@ REA_WORTH_PCM: float = ROD_WORTH_SINGLE_MAX_PCM
 REA_EJECT_TIME_S: float = 0.1
 # Mechanical ejection duration [s]; ~100 ms is a conservative bounding value.
 REA_EVENT_TIME_S: float = 10.0
-# Time of the rod ejection relative to simulation t=0 [s].
-REA_INIT_POWER_FRAC: float = 1.0
 # Initial power fraction at the time of ejection [dimensionless]; 1.0 = full power.
 
 # LOFA — loss of forced flow / pump trip (Chapter 15.2 events)
@@ -569,42 +383,6 @@ SBO_SG_DRYOUT_TAU_S: float = 1800.0
 # Models SG inventory depletion under natural-circulation decay-heat removal.
 # 1800 s (~30 min) is representative of a large PWR SG at nat-circ conditions
 # (source: NUREG/CR-6967 passive SBO analysis). Tunable via this constant only.
-
-# Transient UI — default plot x-axis window [s]
-# Safety scenarios integrate to 60–3600 s, but the decisive dynamics occur in
-# the first ~30 s; charts default to this window with a full-duration toggle.
-TRANSIENT_PLOT_WINDOW_S: float = 30.0
-
-
-# ======================================================================
-# Realism-improvement feature flags — each defaults to False so the
-# baseline harness (test_burnup, test_physics_invariants) is unaffected.
-# Set to True individually to compare against the vanilla run.
-#
-# 1. Forced-loss rate — Eq I.5.1 extension
-#    Reduces effective operating power by FORCED_LOSS_RATE, capturing
-#    unplanned outages and derates scattered across a real fleet year.
-#    Target: lifetime CF ~90–92% vs. the ~94.7% from scheduled outages alone.
-ENABLE_FORCED_LOSS: bool = False
-FORCED_LOSS_RATE: float = 0.03          # 3% → effective pf ≈ 0.97 → lifetime CF ≈ 91.8%
-
-# 2. EOC power coastdown — Eq I.2.4 extension
-#    Tapers power linearly over the final fraction of each operating cycle as
-#    critical boron approaches zero.  Prevents the unrealistic cliff from
-#    100 % to 0 at EOC.
-ENABLE_EOC_COASTDOWN: bool = False
-EOC_COASTDOWN_START_FRAC: float = 0.92  # begin taper at 92 % of BU_EOC_CALIBRATED [−]
-EOC_COASTDOWN_MIN_POWER: float = 0.90   # minimum power fraction at EOC [−]
-
-# 3. Boron letdown nonlinearity — Eq I.2.4 extension
-#    Adds (a) slight downward curvature via shape_exp > 1 for equilibrium
-#    cycles, and (b) a small EOC residual so B does not reach exactly 0.
-#    Physical basis: boron worth per ppm decreases at low boron due to
-#    neutron-spectrum softening; a small residual reflects the need to keep
-#    the moderator slightly poisoned for shutdown margin.
-ENABLE_BORON_NONLINEAR: bool = False
-BORON_LETDOWN_EQ_SHAPE_EXP: float = 1.05  # equilibrium-cycle letdown shape exponent [−]
-B_EOC_RESIDUAL_PPM: float = 25.0           # EOC boron residual [ppm]
 
 
 # ======================================================================
@@ -798,33 +576,13 @@ HELION_F_MERGE_NOMINAL = 0.9        # pulse-offset slider default → f_merge [�
 HELION_T_HOLD_NOMINAL = 4.0e-5      # compression-hold slider → t_hold [s]
 # Slider validation bounds (§2b driver inputs)
 HELION_FILL_DENSITY_MIN = 0.2
-HELION_FILL_DENSITY_MAX = 2.0
-HELION_B_W_PEAK_MIN = 0.5
 HELION_V_MERGE_MIN = 1.0e5          # v_merge lower bound [m/s]
 HELION_V_MERGE_MAX = 3.0e6          # v_merge upper bound [m/s]
-HELION_F_MERGE_MIN = 0.05
-HELION_F_MERGE_MAX = 1.0
-HELION_T_HOLD_MIN = 1.0e-6          # t_hold lower bound [s]
-HELION_T_HOLD_MAX = 0.1             # t_hold upper bound [s]
-# Magnet-quench driver shape (Phase 11 — B_w collapse mid-pulse)
-HELION_QUENCH_INTO_BURN_S = 0.5e-6  # time into burn before coil quench [s]
 HELION_QUENCH_RAMP_S = 1.0e-6       # B_w collapse ramp duration [s]
 HELION_QUENCH_FRAC_COMPRESS = 0.65  # magnet quench: collapse at this fraction of compression ramp
 
-# Mode B / Mode C — FaithfulHelionSpec.md §2b Step 9
-HELION_LIFETIME_YEARS = 30.0           # core lifetime horizon max [yr] (Mode C; 20–30 yr runs)
-HELION_LIFETIME_YEARS_DEFAULT = 25.0   # default Mode C run length [yr]
-HELION_LIFETIME_YEARS_MIN = 1.0        # minimum Mode C horizon [yr]
 HELION_F_REP_NOMINAL = 1.0            # f_rep pulse repetition rate [Hz]
-HELION_N_PULSES_NOMINAL = 10          # N_pulses default (Mode B)
 HELION_F_REP_MIN = 0.01               # f_rep lower bound [Hz]
-HELION_F_REP_MAX = 100.0              # f_rep upper bound [Hz]
-HELION_N_PULSES_MIN = 1               # N_pulses lower bound [—]
-HELION_N_PULSES_MAX = 10_000          # N_pulses upper bound [—]
-# T-3 half-life = 12.32 yr (NIST): λ = ln2 / (12.32 × 365.25 × 86400 s)
-HELION_LAMBDA_TRITIUM = 1.7820e-9     # tritium decay constant [s⁻¹] — Mode C only
-# Capacitor bank rated charge cycles [APPROXIMATION — no public Helion data]
-HELION_CAP_CYCLES_RATED = 1.0e8       # capacitor cycle lifetime limiter [H-15]
 
 # System-level fixed overhead (Experimental mode only) — engineering estimates, §7.
 # Not physics-modeled: constant plant parasitic load subtracted from f_rep-scaled
@@ -832,8 +590,6 @@ HELION_CAP_CYCLES_RATED = 1.0e8       # capacitor cycle lifetime limiter [H-15]
 HELION_SYS_OVERHEAD_MAGNET_MW = 0.50    # magnet recharge / coil supply [MW]
 HELION_SYS_OVERHEAD_CONTROLS_MW = 0.10  # pulsed controls / diagnostics [MW]
 HELION_SYS_OVERHEAD_GRID_MW = 0.05      # grid interface / power conditioning [MW]
-HELION_SYS_OVERHEAD_MIN_MW = 0.0        # overhead slider floor [MW]
-HELION_SYS_OVERHEAD_MAX_MW = 50.0       # overhead slider ceiling [MW]
 
 # Fixed plant parasitic load P_parasitic [W] — sum of the §7 (S7/S8) engineering
 # overhead estimates above, in watts. Used as the constant subtracted/added term in
@@ -841,8 +597,8 @@ HELION_SYS_OVERHEAD_MAX_MW = 50.0       # overhead slider ceiling [MW]
 # HelionTwoModeSpec.md §3.4): Q_eng_system = (E_recov)·f_rep / (E_cap·f_rep + P_parasitic).
 # DISCLAIMER: this is NOT a modeled physics parasitic from the 0D closure — it is a
 # user-adjustable plant engineering estimate (magnet recharge + controls + grid),
-# active only on Experimental multi/lifetime runs; per-pulse Q_eng is invariant of it.
-# Matches ui.helion_system_power.default_system_overhead().total_W by construction (S7/S8).
+# active only when a caller sets parasitic_active (no live UI caller after Phase F); per-pulse Q_eng is invariant of it.
+# Sum of the three sourced overheads above (S7/S8).
 HELION_P_PARASITIC_W = (
     HELION_SYS_OVERHEAD_MAGNET_MW
     + HELION_SYS_OVERHEAD_CONTROLS_MW
@@ -851,7 +607,7 @@ HELION_P_PARASITIC_W = (
 
 # ---------------------------------------------------------------------------
 # ModeProfile fidelity layer — Polaris vs Experimental (FaithfulHelionSpec §2b/§2d/§7)
-# TARGET ARCHITECTURE: HelionTwoModeSpec.md (faithful/exploration + levers L1–L4).
+# TARGET ARCHITECTURE: HelionTwoModeSpec.md (faithful/exploration + levers; live: L1–L3 + η_circuit, L4 deleted in Phase F).
 # Current polaris/experimental keys are legacy/predecessor — see HelionTwoModeSpec.md §6.1.
 # ---------------------------------------------------------------------------
 # These constants configure the *ranges and locked-vs-exposed status* of the
@@ -878,14 +634,6 @@ HELION_POLARIS_F_MERGE_HI = 1.0
 HELION_POLARIS_T_HOLD_LO = 1.0e-6     # t_hold [s]; burn window bounded by τ_E ≈ 4×10⁻⁵ s (§8)
 HELION_POLARIS_T_HOLD_HI = 6.0e-5     # ≈ 1.5 τ_E — holding ≫ τ_E is unphysical (plasma decays)
 
-# Interactive burn-hold (t_hold) SLIDER bounds — owner decision 2026-07-06. The τ_E
-# runtime clamp was removed (run_single_pulse now honors t_hold in full; the burn RHS
-# decays the plasma at τ_N on its own). To keep the honored hold within a physically
-# bounded overrun of the ~16–48 µs burn-entry τ_E, the interactive slider (Polaris and
-# Hypothetical sections) is bounded to ~10–50 µs. NOT the Pydantic hard bound
-# (HELION_EXP_T_HOLD_LO/HI, kept wide for presets/regression), only the widget range.
-HELION_UI_T_HOLD_LO = 1.0e-5          # 10 µs — interactive t_hold slider floor [s]
-HELION_UI_T_HOLD_HI = 5.0e-5          # 50 µs — interactive t_hold slider ceiling [s] (~1–3 τ_E)
 
 # --- Experimental extended ranges (Mode 2 slider bounds; past the envelope) ---
 # EXPLORATORY engineering ranges, NOT device specs — surfaced with §7 disclaimer.
@@ -909,49 +657,7 @@ HELION_EXP_F_MERGE_HI = 1.0           # efficiency cannot exceed 1 — no extens
 HELION_EXP_T_HOLD_LO = 1.0e-6
 HELION_EXP_T_HOLD_HI = 2.0e-4
 
-# ---------------------------------------------------------------------------
-# Hypothetical (Exploration) section slider bounds — HelionTwoModeSpec.md
-# Used ONLY by ui/helion_sections.py::_hyp_base_sliders/_hyp_levers. Kept separate
-# from HELION_EXP_* (legacy Standard/Experimental profile) and the Pydantic hard
-# bounds so retuning the Hypothetical UI never disturbs the Standard panel,
-# validation, or the Faithful/Polaris ranges. "Base" defaults reuse the §2b
-# HELION_*_NOMINAL values above, now wired via value= in the UI.
-# ---------------------------------------------------------------------------
-# #1 Fill density — dimensionless n₀ scale factor [—], NOT an absolute m⁻³ density.
-# R1 (Kirtley & Milroy 2023): post-merged FRCs run ~1e21–1e22 m⁻³. There is NO
-# sourced basis to push the *factor* higher in Hypothetical — a higher-density
-# what-if must come from B_w,peak (compresses n up per [H-5]/[H-6]), not from
-# inflating n₀. Therefore NOT widened past the Faithful/Polaris factor band.
-HELION_HYP_FILL_LO = HELION_POLARIS_FILL_LO   # 0.2 — no widening below Faithful
-HELION_HYP_FILL_HI = HELION_POLARIS_FILL_HI   # 2.0 — no widening above Faithful (R1)
 
-# #2 Magnet strength B_w,peak [T] — Hypothetical ceiling only (Faithful stays 15 T).
-# Base 8 T = Trenta (arXiv 2501.03425). Min 4 T = Grande demonstrated field.
-# Max 20 T = R9: Helion-affiliated hybrid-sim paper projecting Q~2 at external
-# fields "potentially pulsed up to 20 T" (recommend adding to SPEC.md as R9).
-HELION_HYP_B_W_PEAK_LO = 4.0
-HELION_HYP_B_W_PEAK_HI = 20.0
-
-# #3 Merge velocity v_merge [m/s]. Code convention is per-plasmoid (CM-frame) speed
-# in ⅓·m·v² (def-a; feeding a relative speed over-counts 4×, see v_merge notes above).
-# Min 300 km/s = early-IPA "claimed 300 km/s" single-FRC translation (def-a,
-# Wikipedia) — consistent with (a), so NO doubling. Max is PROVISIONAL 2×-base
-# (no sourced ceiling exists); lower confidence than the other bounds (labeled in UI).
-HELION_HYP_V_MERGE_LO = 3.0e5
-HELION_HYP_V_MERGE_HI = 1.27e6     # PROVISIONAL — 2× base, pending a better source
-
-# #4 Merge efficiency f_merge [—] — internal 0D efficiency proxy (§7: asymmetric
-# firing is a merge-geometry effect 0D cannot resolve, implemented as an efficiency
-# factor), NOT literature-sourced. Base 0.9, min 0.5; max is the spec's own (0,1]
-# mathematical ceiling — cannot be pushed past 1.0.
-HELION_HYP_F_MERGE_LO = 0.5
-HELION_HYP_F_MERGE_HI = 1.0
-
-# #7 η_DEC (== the Hypothetical η_recovery lever — same physical knob per user).
-# Base = existing fixed proprietary HELION_ETA_DEC (0.8, §2d — unchanged).
-# Hypothetical slider only — Standard / lever-card ceiling stays ETA_RECOVER_CEILING (0.95).
-HELION_HYP_ETA_DEC_LO = 0.75            # 75% — Hypothetical section floor
-HELION_HYP_ETA_DEC_HI = 0.975           # 97.5% — Hypothetical ceiling: a hair beyond
                                         # Helion's stated 95% direct-conversion goal
                                         # (S2/S3), NOT the physically implausible ~100%.
 
@@ -960,12 +666,6 @@ HELION_HYP_ETA_DEC_HI = 0.975           # 97.5% — Hypothetical ceiling: a hair
 HELION_HYP_TI_TE_RATIO_LO = 1.0
 HELION_HYP_TI_TE_RATIO_HI = 15.0
 
-# #8 Repetition rate f_rep [Hz] — Hypothetical slider bounds only (Pydantic/Standard
-# HELION_F_REP_MIN/MAX untouched). Base 1 Hz = Polaris design target (S7). Min
-# 0.00167 Hz = 1 pulse/10 min (Helion retrospective "once every 10 minutes", S8).
-# Max reuses F_REP_CEILING_HZ (10 Hz) — roadmap "10 Hz for continuous power"
-# (Grokipedia — secondary / lower-confidence than Helion's own materials).
-HELION_HYP_F_REP_LO = 1.0 / 600.0     # 1 pulse per 10 minutes ≈ 0.00167 Hz
 
 # --- Experimental exposed §2d constants: locked value lives above; bounds here ---
 # η_DEC favorable direction is HIGH (more recovery → higher Q_eng); ceiling is a
@@ -982,18 +682,11 @@ HELION_EXP_E_CAP_DEFAULT = 3.0e6      # J — handoff default (used by ghost-mar
 HELION_EXP_R_W_LO = 0.3               # m
 HELION_EXP_R_W_HI = 1.0               # m
 HELION_EXP_R_W_DEFAULT = 0.5          # m — handoff default == Polaris locked value
-# Bulk fuel reserves for Mode C lifetime ODE [atoms]
-HELION_BULK_N_D_0 = 1.0e24            # initial machine D reserve [atoms]
-HELION_BULK_N_HE3_0 = 1.0e24          # initial machine ³He reserve [atoms]
-# Effective recycling volume for bulk T → plasma n_T coupling [H-14] [m³]
-# Machine bred tritium is not instantaneously concentrated in the ~10 L separatrix;
-# this volume sets the multi-year D–T ramp without pulse-scale runaway.
-HELION_BULK_V_EFF = 1.0               # m³ — APPROXIMATION: closed-loop recycle volume
 
 # ======================================================================
 # EXPLORATION MODE LEVERS (HelionTwoModeSpec.md §3.2)
 # ----------------------------------------------------------------------
-# Declaration-only: the four Helion-sourced levers L1–L4 and their bounds.
+# Declaration-only: the Helion-sourced levers (L1–L4 declared; L4 breeding has no live consumer after Phase F) and their bounds.
 # These are NOT yet wired into any physics — this phase declares values only.
 # Every lever feeds the SAME single engine as parameters; no forked codepath.
 # Each constant cites its [H-n] coupling and its S-ID source (HelionTwoModeSpec.md §7).
@@ -1095,7 +788,7 @@ HELION_LACKNER_REF_40KEV = (40.0, 100.0)     # "≳2 orders at T_i=40 keV" (S5)
 HELION_LACKNER_REF_100KEV = (100.0, 10.0)    # "≳1 order at T_i=100 keV" (S5)
 
 # --- L2 — Repetition rate f_rep ----------------------------------------
-# Couples to [H-15] Mode B / Mode C average-power accounting only. f_rep amortizes
+# Couples to [H-15] average-power accounting only (no multi-pulse runner remains after Phase F). f_rep amortizes
 # fixed per-cycle overhead; it raises *average power*, NOT per-pulse Q_eng (§4 concern #1:
 # the per-pulse vs average-power distinction must stay explicit — must not silently
 # inflate single-pulse Q_eng).
@@ -1110,13 +803,6 @@ F_REP_DEFAULT_HZ = 1.0                # L2 sourced point — Helion design inten
 F_REP_CEILING_HZ = 10.0               # L2 illustrative slider bound — NOT independently
                                       # Helion-sourced as a specific ceiling (S8 is directional
                                       # only: "continuing to improve rep rate")
-
-# --- L4 — Fuel-cycle / cumulative pulses (Mode C breeding) -------------
-# Couples to [H-14]: D-D breeds ³He and T (→³He via decay), a renewable D-He³ fuel
-# cycle whose inventory improves over device life. The flag toggles the breeding+decay
-# fuel-cycle view in the Exploration Mode C lifetime lever card. Breeding gain is small
-# per pulse — must show the *trend*, never claim it crosses breakeven (§3.2 L4 bound).
-BREEDING_ENABLED_DEFAULT = False      # L4 toggle — ³He/T breeding+decay fuel cycle [H-14] (S8, S9)
 
 
 def pcm(rho: float) -> float:
@@ -1140,13 +826,10 @@ INV_PROMPT_JUMP_TOL: float = 0.20
 # Allowed fractional deviation from the analytic prompt-jump ratio β/(β−ρ) (Invariant 4).
 # ±20 % accounts for the finite insertion time and early Doppler response.
 
-INV_FLUENCE_R2_MIN: float = 0.999
 # Minimum R² for a linear fit of RPV fluence vs EFPD (Invariant 5).
 
-INV_DISCHARGE_BU_MIN_GWDTU: float = 45.0
 # Lower bound of acceptable equilibrium discharge burnup [GWd/tU] (Invariant 6).
 
-INV_DISCHARGE_BU_MAX_GWDTU: float = 58.0
 # Upper bound of acceptable equilibrium discharge burnup [GWd/tU] (Invariant 6).
 
 
@@ -1164,10 +847,7 @@ INV_DISCHARGE_BU_MAX_GWDTU: float = 58.0
 # ----------------------------------------------------------------------
 P_RATED_MSR_TH: float = 8.0e6         # rated thermal power P_0 [W] (MSRE 8 MWth; design 10)
 M_HM_MSR: float = 0.22                 # heavy-metal (U) mass dissolved in the salt [t] (MSRE ~218 kg U)
-RHO_SALT_MSR: float = 2146.0          # fuel-salt density [kg/m^3] at ~650 degC (S7)
 CP_SALT_MSR: float = 2010.0           # fuel-salt specific heat Cp_f [J/(kg·degC)] (S7)
-T_IN_MSR: float = 635.0               # core inlet temperature [degC] (S1)
-T_OUT_MSR: float = 663.0              # core outlet temperature [degC] (S1)
 T_FUEL_REF_MSR: float = 649.0         # core-average reference T_fuel [degC] ≈ (T_IN+T_OUT)/2
 T_GRAPH_REF_MSR: float = 649.0        # graphite reference temperature [degC]
 DELTA_T_RATED_MSR: float = 28.0       # target rated-power core ΔT [degC] (S1, validation A3)
@@ -1182,7 +862,6 @@ DELTA_T_RATED_MSR: float = 28.0       # target rated-power core ΔT [degC] (S1, 
 # ----------------------------------------------------------------------
 TAU_CORE_MSR: float = 9.4             # fuel-in-core residence time at nominal flow [s] (S6)
 TAU_LOOP_MSR: float = 16.7            # external-loop transit time at nominal flow [s] (S6)
-DBETA_CIRC_TARGET_PCM: float = 212.0  # measured MSRE circulation β_eff loss [pcm] (S3, validation A1)
 FLOW_FRACTION_NOMINAL: float = 1.0    # nominal pump/flow fraction f_flow [dimensionless]
 FLOW_FRACTION_MIN: float = 1e-3       # floor for f_flow; below this the pump is "off" (τ→∞)
 
@@ -1233,13 +912,7 @@ BETA_GROUPS_U233 = _A_U233 * BETA_TOTAL_U233                     # absolute β_i
 LAMBDA_GROUPS_U233 = np.array([0.0126, 0.0337, 0.139, 0.325, 1.13, 2.50])  # U-233 λ_i [s^-1] (Keepin)
 
 LAMBDA_PA233: float = 0.6931 / (26.97 * 86400.0)  # Pa-233 decay constant [s^-1] (t½ = 26.97 d)
-SIGMA_C_TH232: float = 7.3e-24        # Th-232 thermal capture cross-section [cm^2] (~7.3 b)
-SIGMA_A_U233: float = 530e-24         # U-233 thermal absorption cross-section [cm^2] (fission+capture)
-SIGMA_A_PA233: float = 41e-24         # Pa-233 thermal absorption cross-section [cm^2] (parasitic)
-ETA_U233_THERMAL: float = 2.29        # U-233 neutrons produced per absorption (enables thermal breeding, S8)
-N_U233_0_MSR: float = 1.0e19          # initial U-233 fissile number density [atoms/cm^3] (THORIUM BOL)
 CR_TARGET_THORIUM: float = 1.05       # target breeding ratio, Pa-removed + reprocessed [dimensionless] (A9)
-PA_TO_DECAY_TANK_DEFAULT: bool = True  # divert Pa-233 to shielded decay tank (protect from flux) [M-19b]
 
 MSR_FUEL_CYCLE_ENRICHED_U: str = "ENRICHED_U"   # default: MSRE-anchored U-235
 MSR_FUEL_CYCLE_THORIUM: str = "THORIUM"          # opt-in: Th-232 → U-233 breeder
@@ -1250,28 +923,11 @@ MSR_FUEL_CYCLE_DEFAULT: str = MSR_FUEL_CYCLE_ENRICHED_U
 # MSR long-scale aging — MSRSpec.md [M-12],[M-13],[M-14] (S8).
 # ----------------------------------------------------------------------
 PHI_GRAPH_LIMIT_MSR: float = 3.0e22   # graphite fast-fluence replacement limit [n/cm^2, E>50 keV] (S8)
-GRAPHITE_LIFE_YR_MSR: float = 6.0     # nominal graphite service life before replacement [yr] (S8, ~4-8)
-PHI_FAST_MSR: float = PHI_GRAPH_LIMIT_MSR / (GRAPHITE_LIFE_YR_MSR * 365.25 * 86400.0)  # fast-flux rate [n/cm^2/s]
-REDOX_RATIO_SETPOINT_MSR: float = 80.0   # target U(IV)/U(III) redox ratio (MSRE held ~60-100) [M-12a]
-K_CORR_MSR: float = 1.0e-3            # [CAL] corrosion-rate scale (Hastelloy-N Cr leaching) [µm/yr per unit]
-MSR_CORROSION_ALLOWANCE_UM: float = 100.0  # [CAL] design Cr-depletion allowance over plant life [µm].
-                                      # MSRE measured very low GENERAL corrosion (Cr depletion of order
-                                      # tens of µm over its life); the alloy's real life-limiter was
-                                      # Te intergranular cracking + irradiation, NOT general corrosion —
-                                      # which is why this KPI is expected to stay well inside its
-                                      # allowance while graphite/vessel fluence dominate. [M-12b]
-PHI_VESSEL_RATE_MSR: float = 5.0e11   # vessel-position fast-flux [n/cm^2/s] (softer/lower than LWR RPV) [M-14]
-MSR_DBTT_COEFF_C_PER_E21: float = 12.0   # Hastelloy-N embrittlement coeff [degC/(1e21 n/cm^2)^0.5] [M-14]
-                                         # (softer than LWR RPV; ΔDBTT = coeff·(Φ/1e21)^0.5)
-MSR_GRAPHITE_REPLACE_DAYS: float = 14.0  # planned outage per graphite-replacement window [d] [M-17]
 
 # ----------------------------------------------------------------------
 # MSR balance-of-plant & safety — MSRSpec.md [M-15],[M-16],[M-17] (S8).
 # ----------------------------------------------------------------------
 ETA_THERMAL_MSR: float = 0.44         # hypothetical power-cycle efficiency [dimensionless] — USER input,
-                                      # NOT an MSRE value (MSRE had no turbine); disclaimer shown in UI [M-15]
-T_FREEZE_PLUG_MELT_MSR: float = 650.0  # freeze-plug melt temperature [degC] (drain trigger) [M-16a]
-T_DRAIN_TIME_S_MSR: float = 900.0     # gravity drain time to drain tank [s] (~15 min) [M-16b]
 CF_TARGET_MSR: float = 0.90           # expected MSR availability factor (no refueling outage) [M-17a]
 
 
@@ -1282,20 +938,7 @@ CF_TARGET_MSR: float = 0.90           # expected MSR availability factor (no ref
 # grid-demand clock constants (LF_* above) so PWR and MSR face identical grid duty.
 # ─────────────────────────────────────────────────────────────────────────────
 T_LIQUIDUS_MSR: float = 450.0         # fuel-salt liquidus (freeze limit) [degC] (S10; solidus is 434) [M-22f]
-MSR_FREEZE_MARGIN_DESIGN_C: float = 100.0  # design-practice margin above liquidus [degC] (S10) [M-22f]
-MSR_RAMP_RATE_PCT_PER_MIN: float = 5.0     # routine load-follow demand ramp [%/min] (S9) — KPI only [M-22i]
 
-# Load-following control modes [M-22g],[M-22h] — see MSRSpec.md §M.7 table.
-MSR_CONTROL_SELF_REGULATING: str = "SELF_REGULATING"  # rods parked (rho_ext=0); T floats [M-22g]
-MSR_CONTROL_CONSTANT_T_OUT: str = "CONSTANT_T_OUT"    # MSRE scheme: rods pin T_out [M-22h]
-MSR_CONTROL_MODE_DEFAULT: str = MSR_CONTROL_SELF_REGULATING
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# MSR plant-lifetime framing — mirrors PWR_LIFETIME_YEARS / COMMISSIONING_YEAR.
-# ─────────────────────────────────────────────────────────────────────────────
-MSR_LIFETIME_YEARS: int = 30          # MSR long-scale simulation horizon [yr]
-MSR_COMMISSIONING_YEAR: int = 2030    # reference commercial operation date [calendar yr]
 
 # ----------------------------------------------------------------------
 # MSR short-scale state-vector layout (length 18) — MSRSpec.md §2a — fixed order.
@@ -1311,21 +954,6 @@ MSR_IDX_THX = 15
 MSR_IDX_I = 16
 MSR_IDX_XE = 17
 
-# ----------------------------------------------------------------------
-# MSR long-scale state-vector layout (length 8) — MSRSpec.md §2a (long-scale nuclides).
-#   [BU, N_Pm, N_Sm, Phi_graph, Phi_vessel, N_Th232, N_Pa233, N_U233]
-# Thorium nuclides (idx 5-7) are inert (dy=0) when fuel_cycle = ENRICHED_U.
-# ----------------------------------------------------------------------
-MSR_LONG_STATE_LEN: int = 9
-MSR_LONG_IDX_BU = 0          # core-average burnup [MWd/tU]
-MSR_LONG_IDX_PM = 1          # Pm-149 number density [atoms/cm^3]
-MSR_LONG_IDX_SM = 2          # Sm-149 number density [atoms/cm^3]
-MSR_LONG_IDX_PHI_GRAPH = 3   # graphite fast fluence [n/cm^2]
-MSR_LONG_IDX_PHI_VESSEL = 4  # vessel fast fluence [n/cm^2]
-MSR_LONG_IDX_N_TH232 = 5     # Th-232 number density [atoms/cm^3]  (THORIUM only)
-MSR_LONG_IDX_N_PA233 = 6     # Pa-233 number density [atoms/cm^3]  (THORIUM only)
-MSR_LONG_IDX_N_U233 = 7      # U-233  number density [atoms/cm^3]  (THORIUM only)
-MSR_LONG_IDX_CORR = 8        # Hastelloy-N cumulative corrosion depth [µm]  [M-12b]
 # MSR reuses ODE_METHOD / ODE_RTOL / ODE_ATOL (Radau) per MSRSpec.md §3.
 
 
@@ -1452,7 +1080,7 @@ ETA_ELECTRIC_TOK: float = 0.40        # thermal->electric conversion [-], USER i
 ETA_AUX_TOK: float = 0.40             # heating-system wall-plug efficiency [-] ([CAL]) for P_recirc
 
 # [T-16] CF = availability × (uptime fraction). Capacity factor is a DERIVED KPI, not a user
-# knob — mirroring the MSR/PWR lifetime tabs where CF falls out of the run rather than being
+# knob — mirroring how PWR/MSR capacity factors fall out of the model rather than being
 # dialed in. The two factors:
 #   TOK_UPTIME_FRACTION — the flat-top duty a plant sustains between shots (dwell/ramp
 #       overhead is intrinsic to a pulsed tokamak, not a fault). Drives every neutron-aging
@@ -1463,7 +1091,6 @@ ETA_AUX_TOK: float = 0.40             # heating-system wall-plug efficiency [-] 
 #       graphite-replacement schedule ([M-17]). Computed by the long-scale solver.
 # CF = availability × uptime; at t=0 (no outage taken yet) CF = uptime = CF_TARGET_TOK.
 TOK_UPTIME_FRACTION: float = 0.75     # flat-top uptime/duty fraction [-] [T-16] (aging driver)
-TOK_WALL_REPLACE_DAYS: float = 60.0   # planned outage per first-wall/blanket replacement [d] [CAL]
 CF_TARGET_TOK: float = TOK_UPTIME_FRACTION  # capacity-factor seed at t=0 (= uptime, AF=1) [T-16]
 
 # Fraction of bremsstrahlung [T-10] that is LOST from the thermal cycle, i.e. the
@@ -1474,30 +1101,9 @@ CF_TARGET_TOK: float = TOK_UPTIME_FRACTION  # capacity-factor seed at t=0 (= upt
 # Raise this only to model radiation escaping uncooled ports/gaps.
 BREM_LOST_FRAC_TOK: float = 0.0
 
-# ----------------------------------------------------------------------
-# Long-scale lifetime & neutron economy — TokamakSpec.md [T-17]..[T-20] (S8)
-# ----------------------------------------------------------------------
-K_DPA_TOK: float = 10.0               # first-wall dpa per full-power-year per (MW/m^2) [CAL] (S8)
 DPA_LIMIT_TOK: float = 150.0          # structural-steel dpa replacement limit [dpa] (S8)
 TBR_TARGET_TOK: float = 1.05          # tritium breeding ratio for self-sufficiency [-] (S8)
-LAMBDA_T_TOK: float = 0.6931 / (12.32 * 365.25 * 86400.0)  # tritium decay const [s^-1] (T1/2=12.32 yr)
-LAMBDA_ATT_MAG_TOK: float = 0.10      # neutron attenuation length in blanket/shield [m] [CAL] (S8)
-# Unattenuated first-wall fast-neutron fluence per (MW/m^2) of 14.1 MeV wall loading per
-# full-power-year [n/m^2 per (MW/m^2)/FPY] (S8). Derived, not fitted:
-#   phi   = 1e6 [W/m^2] / (14.06 [MeV] * 1.602176634e-13 [J/MeV]) = 4.44e17 n/m^2/s
-#   scale = phi * FULL_POWER_YEAR_S (3.156e7 s)                   = 1.40e25 n/m^2 per FPY
-# The blanket/shield attenuation exp(-t_blanket/LAMBDA_ATT_MAG_TOK) is applied separately
-# in [T-20], so this constant must stay the *unattenuated* wall value.
-K_MAG_DOSE_TOK: float = 1.40e25
-D_MAG_LIMIT_TOK: float = 1.0e23       # superconductor/insulator neutron-dose limit [n/m^2] (S8)
-FULL_POWER_YEAR_S: float = 365.25 * 86400.0   # seconds in a full-power year
 
-# Plant-lifetime framing — mirrors PWR_LIFETIME_YEARS / MSR_LIFETIME_YEARS. Part of the same
-# HYPOTHETICAL commercial power-plant overlay as ETA_ELECTRIC_TOK [T-16]: ITER and SPARC are
-# experiments with no design life or commercial operation date. The horizon is the [T-18]/[T-20]
-# neutron-damage window a fusion plant would be designed around, not a published machine value.
-TOK_LIFETIME_YEARS: int = 30          # tokamak long-scale simulation horizon [yr]
-TOK_COMMISSIONING_YEAR: int = 2040    # reference commercial operation date [calendar yr]
 
 # ----------------------------------------------------------------------
 # Tokamak short-scale state-vector layout (length 2) — TokamakSpec.md §2a — fixed order.
@@ -1508,16 +1114,6 @@ TOK_STATE_LEN: int = 2
 TOK_IDX_W = 0          # plasma thermal energy W = (3/2)(n_e+n_i) T V  [J]
 TOK_IDX_NHE = 1        # helium-4 ash number density [m^-3]
 
-# ----------------------------------------------------------------------
-# Tokamak long-scale state-vector layout (length 5) — TokamakSpec.md §2c (lifetime).
-#   [Phi_n, dpa, T2_inv, D_mag, E_elec]
-# ----------------------------------------------------------------------
-TOK_LONG_STATE_LEN: int = 5
-TOK_LONG_IDX_PHI_N = 0     # first-wall neutron fluence [MW.yr/m^2]
-TOK_LONG_IDX_DPA = 1       # first-wall displacement damage [dpa]
-TOK_LONG_IDX_T2 = 2        # tritium inventory [kg-equivalent, arbitrary normalized]
-TOK_LONG_IDX_DMAG = 3      # integrated magnet neutron dose [n/m^2]
-TOK_LONG_IDX_EELEC = 4     # cumulative electrical energy [MW.yr] (capacity factor)
 # Tokamak reuses ODE_METHOD / ODE_RTOL / ODE_ATOL (Radau) per TokamakSpec.md §4.
 
 
@@ -1553,8 +1149,6 @@ PWR_DEFAULT_ROD_INSERTION_PCT: int = 0    # rods withdrawn at power (normal PWR 
 # Eqs I.1.1c, I.1.7.  Pinned by tests/test_default_operating_points.py.
 PWR_DEFAULT_BORON_PPM: int = int(round(B_BOC))  # 1200 ppm
 PWR_DEFAULT_COOLANT_FLOW_PCT: int = 100   # rated primary flow — max DNBR margin
-PWR_DEFAULT_PLANT_YEAR: float = 0.0       # beginning of life — no aging penalty yet
-PWR_DEFAULT_LOAD_FOLLOWING: bool = False  # flat baseload = maximum energy delivered
 
 # --- MSR --------------------------------------------------------------
 MSR_DEFAULT_ETA_THERMAL: float = ETA_THERMAL_MSR   # 0.44 — high-temperature cycle [M-20]
@@ -1567,8 +1161,6 @@ MSR_DEFAULT_FLOW_PCT: int = 100           # design salt circulation rate [M-2]
 # to watch self-regulation; the default is the undisturbed plant.  [M-9]
 MSR_DEFAULT_CONTROL_PCM: int = 0
 MSR_DEFAULT_OFFGAS_ON: bool = True        # off-gas stripping on — the MSR's Xe advantage [M-11]
-MSR_DEFAULT_PLANT_YEAR: float = 0.0
-MSR_DEFAULT_LOAD_FOLLOWING: bool = False  # flat baseload = maximum energy delivered
 
 # --- Tokamak ----------------------------------------------------------
 # Per-machine defaults (P_aux, f_G, Z_eff, Ip, B0) are NOT repeated here: they are
@@ -1584,7 +1176,6 @@ TOK_DEFAULT_H98: float = 1.0              # IPB98(y,2) baseline confinement [T-8
 # Blanket tritium breeding ratio.  Above TBR_TARGET_TOK (1.05) so the fuel cycle
 # closes with margin, at the realistic end of published blanket designs [T-19].
 TOK_DEFAULT_TBR: float = 1.08
-TOK_DEFAULT_PLANT_YEAR: float = 0.0
 TOK_DEFAULT_IP_FRAC_PCT: int = 100        # Compare mode: plasma current at design value
 TOK_DEFAULT_B0_FRAC_PCT: int = 100        # Compare mode: toroidal field at design value
 TOK_DEFAULT_PAUX_FRAC_PCT: int = 100      # Compare mode: aux heating at design value
@@ -1645,7 +1236,7 @@ LIVE_AUTO_SLEW_SMOOTH_PCT: float = 0.20         # smooth tanh transition scale [
 LIVE_TICK_WALL_S: float = 1.0                   # live fragment auto-run tick interval [s]
 LIVE_SPEED_OPTIONS: tuple[int, ...] = (1, 60, 3600)
 LIVE_HISTORY_MAX_POINTS: int = 600              # capped/downsampled history point budget
-LIVE_HERO_POWER_YMAX_PCT: float = 115.0         # fixed percentage frame ceiling (extended only if exceeded)
+LIVE_HERO_POWER_YMAX_PCT: float = 100.0         # fixed 0–100 % hero frame ceiling (extended only when data exceed it)
 LIVE_ACTION_HOLD_WINDOW_S: float = 30.0         # simulated-time gesture window [s] for continuous control edits
 LIVE_MAX_STEP_LONG_S: float = 60.0              # Radau max_step [s] on long/dynamic chunks for chunk invariance
 

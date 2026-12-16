@@ -14,7 +14,7 @@ class SinglePulseParams(BaseModel):
     Hard bounds are the **widest legitimate (Experimental) range** so every code
     path can construct any in-mode value. The tighter Polaris envelope is NOT a
     Pydantic bound — it is enforced per-profile by
-    ``ui.helion_modes.validate_against_profile`` (strict for Polaris), so a Polaris
+    ``solvers.helion_modes.validate_against_profile`` (strict for Polaris), so a Polaris
     run fed an out-of-envelope value is rejected, not silently accepted.
     """
 
@@ -62,45 +62,3 @@ class SinglePulseParams(BaseModel):
         return float(v)
 
 
-class MultiPulseParams(BaseModel):
-    """Mode B — N-pulse driver inputs (§2b)."""
-
-    pulse: SinglePulseParams = Field(default_factory=SinglePulseParams)
-    n_pulses: int = Field(
-        default=cfg.HELION_N_PULSES_NOMINAL,
-        ge=cfg.HELION_N_PULSES_MIN,
-        le=cfg.HELION_N_PULSES_MAX,
-        description="N_pulses = capacitor cycle count [—]",
-    )
-    f_rep: float = Field(
-        default=cfg.HELION_F_REP_NOMINAL,
-        ge=cfg.HELION_F_REP_MIN,
-        le=cfg.HELION_F_REP_MAX,
-        description="Pulse repetition rate f_rep [Hz]",
-    )
-
-
-class LifetimeParams(BaseModel):
-    """Mode C — 1-year lifetime driver inputs (§2b)."""
-
-    pulse: SinglePulseParams = Field(default_factory=SinglePulseParams)
-    t_years: float = Field(
-        default=cfg.HELION_LIFETIME_YEARS_DEFAULT,
-        gt=0.0,
-        le=cfg.HELION_LIFETIME_YEARS,
-        description="Lifetime-view run length [yr]",
-    )
-    f_rep: float = Field(
-        default=cfg.HELION_F_REP_NOMINAL,
-        ge=cfg.HELION_F_REP_MIN,
-        le=cfg.HELION_F_REP_MAX,
-        description="Pulse repetition rate f_rep [Hz]",
-    )
-    n_points: int = Field(default=365, ge=10, le=50_000)
-
-    @field_validator("f_rep")
-    @classmethod
-    def _finite_f_rep(cls, v: float) -> float:
-        if not np.isfinite(v):
-            raise ValueError("f_rep must be finite")
-        return float(v)

@@ -15,16 +15,12 @@ import streamlit as st
 _LOG = logging.getLogger(__name__)
 from config import (
     ACTIVE_FUEL_HEIGHT_M,
-    ALPHA_DOPPLER,
-    ALPHA_MOD,  # retained for fallback imports elsewhere
     B_BOC,
     CP_COOLANT,
     DNBR_LIMIT,
-    FUEL_ASSEMBLIES,
     FUEL_CENTERLINE_TEMP_LIMIT_C,
     FUEL_MELT_TEMP_C,
     G_RATED_KG_M2S,
-    IDX_N,
     IDX_TCOOL,
     IDX_TFUEL,
     IDX_XE,
@@ -34,12 +30,9 @@ from config import (
     P_RATED_TH,
     P_RATED_ELEC,
     PRIMARY_PRESSURE_PSIA,
-    K_EFF_TRIP,
-    ROD_WORTH_TOTAL_PCM,
     SAT_LIQUID_ENTHALPY_KJ_KG,
     SAT_TEMP_PRIMARY_C,
     T_INLET,
-    TRANSIENT_PLOT_WINDOW_S,
     XENON_PEAK_POISON_PCM,
 )
 from models.pwr.efficiency import carnot_efficiency, plant_electrical_mwe, primary_pressure_mpa
@@ -57,9 +50,7 @@ from physics.thermal_hydraulics import clad_outer_surface_temp, dnbr
 from solvers.short_scale import (
     RHO_EXCESS_HFP_BOC_PCM,
     build_steady_state,
-    find_critical_boron_ppm,
     find_critical_power_fraction,
-    find_critical_rod_fraction_ode,
     floored_fission_power_fraction,
     ode_steady_snapshot,
     reactivity_components,
@@ -91,7 +82,7 @@ _G_RATED_KG_M2S: float = G_RATED_KG_M2S   # rated mass flux [kg/(m²·s)] (~3884
 # Average rated linear heat rate [kW/m]: q' = P_rated / (N_rods × L_active)
 _Q_LINEAR_RATED_KW_M: float = (P_RATED_TH / 1e3) / (N_FUEL_RODS * ACTIVE_FUEL_HEIGHT_M)
 
-# ── Safety status thresholds — single documented source for the Transient tab
+# ── Safety status thresholds — single documented source for the Transient view
 # Source: NRC RG 1.124 (DNBR); NRC SRP 4.2 (fuel centerline temp)
 # T_cladding > T_sat alone is NOT an alarm — subcooled nucleate boiling is normal in a PWR.
 _DNBR_SAFDL: float = float(DNBR_LIMIT)            # 1.30 — W-3 SAFDL (TRIP-preclusion limit)
@@ -939,7 +930,7 @@ def _operating_status(
     T_centerline: float | None,
 ) -> str:
     """
-    PWR operating status — single source of truth for Transient tab Status badge.
+    PWR operating status — single source of truth for the Transient view Status badge.
 
     Thresholds (all from module constants above):
       TRIP:    k_eff > 1.005 | DNBR < 1.0 | T_fuel_center ≥ fuel centerline limit
@@ -1009,16 +1000,6 @@ def _k_eff_from_rho_pcm(rho_pcm: float) -> float:
     if net >= 1.0:
         return 1e6
     return 1.0 / (1.0 - net)
-
-
-def _supercritical_trip_pcm() -> float:
-    """Supercritical trip threshold [pcm], aligned with config K_EFF_TRIP."""
-    return (K_EFF_TRIP - 1.0) / K_EFF_TRIP * 1e5
-
-
-def _supercritical_warning_pcm() -> float:
-    """Supercritical warning threshold [pcm] (~+200 pcm / 1.002 Δk)."""
-    return 200.0
 
 
 def _criticality_status_from_rho(rho_pcm: float) -> StatusLevel:
@@ -1254,14 +1235,9 @@ def _electrical_snapshot_meta(
     )
 
 
-def invert_rod_s_curve(rod_worth_pcm_val: float) -> float:
-    """Invert S-curve rod worth → insertion fraction. Eq I.1.1c (models.pwr.rods)."""
-    return invert_rod_worth_pcm(rod_worth_pcm_val)
-
-
 def render_transient_tab(inputs: dict[str, Any]) -> None:
     """
-    Render the Transient tab — live snapshot KPIs plus auto-run 300 s kinetics charts.
+    Render the Transient view — live snapshot KPIs plus auto-run 300 s kinetics charts.
 
     Snapshot KPIs come from the ODE twin only (``ode_steady_snapshot`` / end-of-transient
     ``reactivity_components``). The 300 s short-scale ODE re-runs when ODE-relevant
@@ -1822,7 +1798,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
 
     # ─────────────────────────────────────────────────────────────────────────
     # SECTION 4 — Transient charts (auto-run on slider change, MSR-style)
-    # Scenarios are loaded at the top of this tab (before KPIs). Here: re-solve
+    # Scenarios are loaded at the top of this view (before KPIs). Here: re-solve
     # the 300 s ODE when slider inputs change and no scenario is active.
     # ─────────────────────────────────────────────────────────────────────────
     _suppress_ode = should_suppress_slider_ode(_domain, boron_validity=_boron_flag)

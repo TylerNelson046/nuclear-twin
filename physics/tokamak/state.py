@@ -3,7 +3,7 @@
 #   y = [W, n_He]
 # Timescale: MICRO / MESO (full ODE [T-15]). Density n_e is a controlled flat-top
 # DRIVER (not a state); volume-averaged temperature T is DERIVED from W [T-2].
-# Long-scale lifetime nuclides/damage live in the length-5 long state (lifetime.py).
+# Long-scale damage / inventory state was excised (Phase 6.4); this is the 2-state discharge ODE.
 
 from __future__ import annotations
 

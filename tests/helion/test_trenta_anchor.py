@@ -18,7 +18,7 @@ import warnings
 
 import pytest
 
-from ui.helion_modes import EXPERIMENTAL
+from solvers.helion_modes import EXPERIMENTAL
 from physics.helion.calibration import evaluate_trenta_anchor
 from sim_runner import run_mode_a, run_preset
 from ui.helion_panel import extract_burn_peak_diagnostics

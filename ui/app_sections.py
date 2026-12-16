@@ -9,6 +9,8 @@ from typing import Any
 
 import streamlit as st
 
+from ui.slider_help import ranged_slider
+
 from cache.scenarios import ensure_scenarios_cached
 from config import (
     MSR_DEFAULT_CONTROL_PCM,
@@ -108,11 +110,11 @@ def _efficiency_pct_slider(
         raw_f = float(default_frac)
     if raw_f <= 1.0:
         st.session_state[key] = int(round(raw_f * 100.0))
-    pct = st.slider(
+    pct = ranged_slider(
         label,
         int(round(lo_frac * 100.0)),
         int(round(hi_frac * 100.0)),
-        int(round(float(default_frac) * 100.0)),
+        None,  # default comes from the session_state value set above (no value= + Session-State warning)
         1,
         key=key,
         help=help,
@@ -262,18 +264,18 @@ def _render_pwr_operating_sliders() -> dict[str, Any]:
     )
 
     _sidebar_section("Operating inputs")
-    power_pct = st.slider(
+    power_pct = ranged_slider(
         "Power [%]", 0, 100, PWR_DEFAULT_POWER_PCT, key="power_pct", help=blurb("power_pct"),
     )
-    rod_insertion_pct = st.slider(
+    rod_insertion_pct = ranged_slider(
         "Rod insertion [%]", 0, 100, PWR_DEFAULT_ROD_INSERTION_PCT, step=1,
         key="rod_insertion_pct", help=blurb("rod_insertion"),
     )
-    boron_ppm = st.slider(
+    boron_ppm = ranged_slider(
         "Boron [ppm]", 0, 2000, PWR_DEFAULT_BORON_PPM, key="pwr_boron_ppm",
         help=blurb("boron_ppm"),
     )
-    coolant_flow_pct = st.slider(
+    coolant_flow_pct = ranged_slider(
         "Coolant flow [%]", 0, 100, PWR_DEFAULT_COOLANT_FLOW_PCT, key="coolant_flow_pct",
         help=blurb("coolant_flow_pct"),
     )
@@ -291,11 +293,36 @@ def _go_home() -> None:
     st.session_state["app_view"] = VIEW_HOME
 
 
+def reset_full_session() -> None:
+    """Clear EVERY session key (all reactor families, Live Plant, scenarios, levers) to first load.
+
+    PWR Live Plant Restore only resets the Live Plant; this is the one control that also clears
+    MSR / Tokamak / Helion slider state, scenario selection and cached baselines (Phase F).
+    Runs as a button callback, so the following rerun starts from ``ensure_session_defaults``.
+    """
+    st.session_state.clear()
+
+
+def render_session_reset(*, key: str) -> None:
+    """Full-session reset button (reachable from the homepage and from every reactor sidebar)."""
+    st.button(
+        "↺ Reset session",
+        key=key,
+        on_click=reset_full_session,
+        use_container_width=True,
+        help=(
+            "Clear all sliders, scenario selections, levers and Live Plant state for every "
+            "reactor and return to the homepage. (PWR Live Plant ‘Restore’ only resets the Live Plant.)"
+        ),
+    )
+
+
 def render_sidebar_nav() -> str:
     """Home control and reactor switcher. Returns active reactor label."""
     if st.button("← Home", key="nav_home", use_container_width=True):
         _go_home()
         st.rerun()
+    render_session_reset(key="nav_reset_session")
     st.divider()
     active_reactor = render_reactor_selector()
     if st.session_state.get("app_view") != active_reactor:
@@ -381,15 +408,15 @@ def render_msr_section() -> None:
         }
 
         _sidebar_section("Operating point")
-        inputs["power_pct"] = st.slider(
+        inputs["power_pct"] = ranged_slider(
             "Power [%]", 0, 100, MSR_DEFAULT_POWER_PCT, key="msr_power_pct",
             help=blurb("msr_power_pct"),
         )
-        inputs["flow_pct"] = st.slider(
+        inputs["flow_pct"] = ranged_slider(
             "Pump / salt flow [%]", 0, 150, MSR_DEFAULT_FLOW_PCT, key="msr_flow_pct",
             help=blurb("msr_flow_pct"),
         )
-        inputs["control_pcm"] = st.slider(
+        inputs["control_pcm"] = ranged_slider(
             "Control-rod step [pcm]", -300, 300, MSR_DEFAULT_CONTROL_PCM, 10,
             key="msr_control_pcm", help=blurb("msr_control_pcm"),
         )
@@ -472,55 +499,55 @@ def render_tokamak_section() -> None:
         }
 
         _sidebar_section("Operating point")
-        inputs["H98"] = st.slider(
+        inputs["H98"] = ranged_slider(
             "Confinement quality H98 [—]", 0.5, 1.5, TOK_DEFAULT_H98, 0.05,
             key="tok_h98", help=blurb("tok_h98"),
         )
         if compare:
             # Phase E: Compare uses % of each machine's design for aux / f_G / Z_eff /
             # Ip / B0 so SPARC keeps its own refs at 100% (not ITER absolutes).
-            inputs["P_aux_frac"] = st.slider(
+            inputs["P_aux_frac"] = ranged_slider(
                 "Auxiliary heating [% of design]", 10, 300, TOK_DEFAULT_PAUX_FRAC_PCT, 5,
                 key="tok_paux_frac", help=blurb("tok_paux"),
             ) / 100.0
             # f_G % high enough that Greenwald can still be crossed on SPARC (ref 0.37).
-            inputs["f_G_frac"] = st.slider(
+            inputs["f_G_frac"] = ranged_slider(
                 "Plasma density f_G [% of design]",
                 20, TOK_COMPARE_FG_FRAC_PCT_MAX, TOK_DEFAULT_FG_FRAC_PCT, 5,
                 key="tok_fg_frac", help=blurb("tok_fg"),
             ) / 100.0
-            inputs["Z_eff_frac"] = st.slider(
+            inputs["Z_eff_frac"] = ranged_slider(
                 "Impurity level Z_eff [% of design]", 50, 200, TOK_DEFAULT_ZEFF_FRAC_PCT, 5,
                 key="tok_zeff_frac", help=blurb("tok_zeff"),
             ) / 100.0
-            inputs["Ip_frac"] = st.slider(
+            inputs["Ip_frac"] = ranged_slider(
                 "Plasma current [% of design]", 40, 140, TOK_DEFAULT_IP_FRAC_PCT, 5,
                 key="tok_ip_frac", help=blurb("tok_ip"),
             ) / 100.0
-            inputs["B0_frac"] = st.slider(
+            inputs["B0_frac"] = ranged_slider(
                 "Magnetic field [% of design]", 60, 130, TOK_DEFAULT_B0_FRAC_PCT, 5,
                 key="tok_b0_frac", help=blurb("tok_b0"),
             ) / 100.0
         else:
-            inputs["P_aux_MW"] = st.slider(
+            inputs["P_aux_MW"] = ranged_slider(
                 "Auxiliary heating [MW]", 1.0, 150.0, float(m.P_aux_ref), 1.0,
                 key=_tok_key("tok_paux", machine_key), help=blurb("tok_paux"),
             )
             # f_G kept so learners can push past Greenwald (Phase 6.3 pedagogy).
-            inputs["f_G"] = st.slider(
+            inputs["f_G"] = ranged_slider(
                 "Plasma density f_G [—]", 0.10, 1.15, float(m.fG_ref), 0.01,
                 key=_tok_key("tok_fg", machine_key), help=blurb("tok_fg"),
             )
-            inputs["Z_eff"] = st.slider(
+            inputs["Z_eff"] = ranged_slider(
                 "Impurity level Z_eff [—]", 1.0, 3.0, float(m.Zeff_ref), 0.1,
                 key=_tok_key("tok_zeff", machine_key), help=blurb("tok_zeff"),
             )
-            inputs["Ip"] = st.slider(
+            inputs["Ip"] = ranged_slider(
                 "Plasma current [MA]",
                 round(0.4 * m.Ip, 1), round(1.4 * m.Ip, 1), float(m.Ip), 0.1,
                 key=_tok_key("tok_ip", machine_key), help=blurb("tok_ip"),
             )
-            inputs["B0"] = st.slider(
+            inputs["B0"] = ranged_slider(
                 "Magnetic field [T]",
                 round(0.6 * m.B0, 1), round(1.3 * m.B0, 1), float(m.B0), 0.1,
                 key=_tok_key("tok_b0", machine_key), help=blurb("tok_b0"),
@@ -594,5 +621,8 @@ def render_home_or_stop() -> bool:
     """
     if st.session_state["app_view"] == VIEW_HOME:
         render_homepage()
+        _, mid, _ = st.columns([2, 1, 2])
+        with mid:
+            render_session_reset(key="home_reset_session")
         return True
     return False

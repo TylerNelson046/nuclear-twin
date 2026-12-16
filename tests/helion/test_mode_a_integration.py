@@ -16,11 +16,8 @@ from sim_runner import (
     SinglePulseParams,
     build_phase_narration,
     build_pulse_schedule,
-    load_run_hdf5,
     nominal_single_pulse_params,
     run_mode_a,
-    run_simulation,
-    save_run_hdf5,
 )
 
 
@@ -78,26 +75,6 @@ def test_phase_narration_emits_physical_and_collapsed_phases() -> None:
     physical = [e for e in result.phase_events if not e.collapsed]
     assert len(physical) >= 3
     assert all(e.active_equations for e in physical)
-
-
-def test_hdf5_round_trip(tmp_path: Path) -> None:
-    original = run_mode_a(nominal_single_pulse_params())
-    path = save_run_hdf5(original, tmp_path / "mode_a_nominal.h5")
-    loaded = load_run_hdf5(path)
-
-    assert loaded.mode == HelionRunMode.SINGLE_PULSE
-    assert loaded.params.model_dump() == original.params.model_dump()
-    assert np.allclose(loaded.t, original.t)
-    assert np.allclose(loaded.y, original.y)
-    assert np.allclose(loaded.y0, original.y0)
-    assert len(loaded.phase_events) == len(original.phase_events)
-    assert loaded.energy_ledger is not None
-    assert loaded.energy_ledger.E_fus == pytest.approx(original.energy_ledger.E_fus)
-
-
-def test_run_simulation_dispatches_mode_a() -> None:
-    result = run_simulation(HelionRunMode.SINGLE_PULSE, nominal_single_pulse_params())
-    assert result.success
 
 
 def test_physics_layer_has_no_ui_or_orchestrator_imports() -> None:

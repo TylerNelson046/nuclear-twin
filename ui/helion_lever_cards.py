@@ -16,8 +16,8 @@ How each lever reaches the engine (HelionTwoModeSpec.md §3.2, §4):
     ([H-10], §4.4), surfaced separately as a live diagnostic.
   - **L2 f_rep** → average-power accounting only; per-pulse Q_eng is invariant under
     repetition rate (§4.1). Its per-pulse Q_eng contribution is therefore 0 by construction.
-  - **L4 breeding** → [H-14] fuel-cycle trend over many pulses; no per-pulse Q_eng effect
-    (§3.2 L4 bound — show the trend, never a breakeven crossing).
+  - **L4 breeding** → removed in Phase F (the Mode-C fuel-cycle machinery it toggled was
+    deleted; HelionTwoModeSpec §3.2 L4 is documented but not exposed).
 
 Honesty invariants (HelionTwoModeSpec.md §3.3, §5, §8 gate):
   1. Three-column strip orders Helion-target ≥ Exploration ≥ Faithful in Q_eng, and the
@@ -35,7 +35,6 @@ from dataclasses import dataclass
 import config as cfg
 from .helion_gap import NET_POWER_Q_ENG
 from .helion_recovery_sweep import q_eng_at_recovery
-from .helion_two_axis_readout import build_two_axis_readout, cycle_budget_at_levers
 
 # Target net-gain line — shown, never asserted (§5.1, §5.2).
 TARGET_Q_ENG: float = NET_POWER_Q_ENG
@@ -46,7 +45,7 @@ ETA_RECOVER_CEILING: float = float(cfg.ETA_RECOVER_CEILING)
 # L3 contested-ratio band [H-9]/[H-10] (S5, S6): floor 2.7 (equipartition collapse), cap 10.
 TI_TE_RATIO_FLOOR: float = float(cfg.TI_TE_RATIO_FLOOR)
 TI_TE_RATIO_CEILING: float = float(cfg.TI_TE_RATIO_CEILING)
-# L2 rep-rate band (average power only) [H-15] (S7, S8); L4 breeding toggle [H-14] (S8, S9).
+# L2 rep-rate band (average power only) [H-15] (S7, S8).
 F_REP_DEFAULT_HZ: float = float(cfg.F_REP_DEFAULT_HZ)
 F_REP_CEILING_HZ: float = float(cfg.F_REP_CEILING_HZ)
 
@@ -97,11 +96,11 @@ class LeverCard:
 
     Carries the slider bounds, the Helion quote + source IDs, the [H-n] it couples into, and
     the opposing view (with its own source). ``moves_per_pulse_qeng`` records whether the
-    lever changes single-pulse Q_eng at all — False for L2 (average power only) and L4
-    (fuel-cycle trend), so their per-pulse contribution is honestly reported as 0.
+    lever changes single-pulse Q_eng at all — False for L2 (average power only),
+    so its per-pulse contribution is honestly reported as 0.
     """
 
-    lever_id: str                  # "L1".."L4"
+    lever_id: str                  # "L1".."L3"
     key: str                       # lever override key (matches LEVER_KEYS)
     name: str
     h_eq: str                      # "[H-15]" etc — the coupled governing equation
@@ -148,7 +147,7 @@ LEVER_CARDS: tuple[LeverCard, ...] = (
         key="f_rep",
         name="Repetition rate f_rep",
         h_eq="[H-15]",
-        couples="average-power / Mode-B accounting ONLY; amortizes fixed per-cycle overhead",
+        couples="average-power accounting ONLY; amortizes fixed per-cycle overhead",
         helion_quote=(
             "System intended for ~1 Hz, scaling toward 1–10 Hz: “short bursts… add up to "
             "significant, commercial levels when operated at a high repetition rate.”"
@@ -197,46 +196,12 @@ LEVER_CARDS: tuple[LeverCard, ...] = (
         unit="—",
         moves_per_pulse_qeng=True,
     ),
-    LeverCard(
-        lever_id="L4",
-        key="breeding_enabled",
-        name="Fuel-cycle breeding (cumulative pulses)",
-        h_eq="[H-14]",
-        couples="³He/T breeding + decay over device life (Mode C); fuel-inventory trend",
-        helion_quote=(
-            "D-D breeds ³He and T (which decays to ³He), a renewable D-He³ fuel cycle; "
-            "continued pulses improve fuel inventory over device life (S8, S9)."
-        ),
-        sources=("S8", "S9"),
-        opposing_view=(
-            "Breeding gain is small per pulse (§3.2 L4 bound): this shows the fuel-inventory "
-            "TREND over many pulses, not a per-pulse Q_eng gain and never a breakeven "
-            "crossing. [H-15] now credits charged fusion into recovery, but breeding's "
-            "single-pulse effect on Q_eng is negligible — it moves the fuel-inventory "
-            "diagnostic ([H-14]) over device life, not per-pulse Q_eng. Honest framing."
-        ),
-        opposing_sources=("S8",),
-        slider_lo=0.0,
-        slider_hi=1.0,
-        slider_default=float(cfg.BREEDING_ENABLED_DEFAULT),
-        unit="off/on",
-        moves_per_pulse_qeng=False,
-    ),
 )
 
 
 # ---------------------------------------------------------------------------
 # Compute — Q_eng numbers, all through the one [H-15] seam (q_eng_at_recovery)
 # ---------------------------------------------------------------------------
-
-@dataclass(frozen=True)
-class LeverSensitivity:
-    """Isolated Q_eng swing of one lever from Faithful → its ceiling (others at floor)."""
-
-    lever_id: str
-    name: str
-    delta_q_eng: float
-    moves_per_pulse_qeng: bool
 
 
 @dataclass(frozen=True)
@@ -249,27 +214,6 @@ class LeverContribution:
     moves_per_pulse_qeng: bool
 
 
-@dataclass(frozen=True)
-class KpiColumn:
-    """One column of the §5.1 comparison strip."""
-
-    label: str
-    q_eng: float
-    q_sci: float
-    fusion_recovery_delta_q: float
-    assumption: str
-
-
-@dataclass(frozen=True)
-class KpiStrip:
-    """Faithful | Exploration | Helion-target Q_eng comparison (§5.1)."""
-
-    faithful: KpiColumn
-    exploration: KpiColumn
-    target: KpiColumn
-    target_line: float = TARGET_Q_ENG
-
-
 def faithful_q_eng(faithful_traj, baseline: dict[str, float]) -> float:
     """Q_eng of the Faithful anchor: floor trajectory, η_recover at its locked default [H-15]."""
     return q_eng_at_recovery(
@@ -280,87 +224,6 @@ def faithful_q_eng(faithful_traj, baseline: dict[str, float]) -> float:
 # Separate η_circuit contribution id (Decision 8 / Phase E) — not folded into L1–L4.
 ETA_CIRCUIT_LEVER_ID: str = "η_circuit"
 ETA_CIRCUIT_LEVER_NAME: str = "Magnetic circuit recovery"
-
-
-def lever_sensitivities(
-    faithful_traj,
-    ceiling_ratio_traj,
-    baseline: dict[str, float],
-) -> tuple[LeverSensitivity, ...]:
-    """Rank levers by isolated Q_eng swing (Faithful → that lever alone at its ceiling).
-
-    L1 swings η_recover to its 0.95 ceiling on the *faithful* trajectory ([H-15], post-hoc),
-    with η_circuit pinned at 0. L3 swings T_i/T_e to its ceiling at Faithful η_recover /
-    η_circuit = 0. η_circuit swings alone to ETA_CIRCUIT_MAX on the faithful trajectory.
-    L2/L4 do not move per-pulse Q_eng (§4.1, §3.2). Ranked descending by |delta_q_eng|.
-
-    Args:
-        faithful_traj:      single-pulse trajectory at the Faithful (floor) ratio.
-        ceiling_ratio_traj: trajectory re-run at T_i/T_e = ceiling (L3 override).
-        baseline:           resolved §2d constants {r_w, E_cap, eta_DEC, ...}.
-    Returns:
-        LeverSensitivity tuple, sorted by |delta_q_eng| descending.
-    """
-    base_q = faithful_q_eng(faithful_traj, baseline)
-    l1_q = q_eng_at_recovery(
-        faithful_traj, eta_recover=ETA_RECOVER_CEILING, baseline=baseline, eta_circuit=0.0,
-    )
-    l3_q = q_eng_at_recovery(
-        ceiling_ratio_traj, eta_recover=ETA_RECOVER_DEFAULT, baseline=baseline, eta_circuit=0.0,
-    )
-    circuit_q = q_eng_at_recovery(
-        faithful_traj,
-        eta_recover=ETA_RECOVER_DEFAULT,
-        baseline=baseline,
-        eta_circuit=float(cfg.ETA_CIRCUIT_MAX),
-    )
-    by_id: dict[str, float] = {
-        "L1": l1_q - base_q,
-        "L2": 0.0,
-        "L3": l3_q - base_q,
-        "L4": 0.0,
-        ETA_CIRCUIT_LEVER_ID: circuit_q - base_q,
-    }
-    sens = [
-        LeverSensitivity(
-            lever_id=card.lever_id,
-            name=card.name,
-            delta_q_eng=by_id[card.lever_id],
-            moves_per_pulse_qeng=card.moves_per_pulse_qeng,
-        )
-        for card in LEVER_CARDS
-    ]
-    sens.append(
-        LeverSensitivity(
-            lever_id=ETA_CIRCUIT_LEVER_ID,
-            name=ETA_CIRCUIT_LEVER_NAME,
-            delta_q_eng=by_id[ETA_CIRCUIT_LEVER_ID],
-            moves_per_pulse_qeng=True,
-        )
-    )
-    return tuple(sorted(sens, key=lambda s: abs(s.delta_q_eng), reverse=True))
-
-
-@dataclass(frozen=True)
-class L4FuelInventoryReadout:
-    """Cumulative fuel-inventory change over a Mode C run — L4 card readout [H-14]."""
-
-    delta_N_He3_bulk: float      # [atoms] net bulk ³He change
-    delta_N_T: float             # [atoms] net tritium inventory change
-    N_He3_bred_cum: float        # [atoms] gross DDn→³He bred (diagnostic)
-    N_T_prod_cum: float          # [atoms] gross T production (diagnostic)
-    f_dt_final: float            # [-] D–T fusion power fraction at horizon
-
-
-def l4_fuel_inventory_readout(lifetime: object) -> L4FuelInventoryReadout:
-    """[H-14] L4 lever card readout — cumulative fuel inventory trend, not Q_eng."""
-    return L4FuelInventoryReadout(
-        delta_N_He3_bulk=float(lifetime.N_He3[-1] - lifetime.N_He3[0]),
-        delta_N_T=float(lifetime.N_T[-1] - lifetime.N_T[0]),
-        N_He3_bred_cum=float(lifetime.N_He3_bred_cum[-1]),
-        N_T_prod_cum=float(lifetime.N_T_prod_cum[-1]),
-        f_dt_final=float(lifetime.f_dt[-1]),
-    )
 
 
 def lever_contributions(
@@ -406,7 +269,6 @@ def lever_contributions(
         "L1": l1_q - base_q,
         "L2": 0.0,
         "L3": l3_q - base_q,
-        "L4": 0.0,
     }
     cards = tuple(
         LeverContribution(
@@ -426,66 +288,3 @@ def lever_contributions(
     return cards + (circuit,)
 
 
-def kpi_strip(
-    faithful_traj,
-    current_ratio_traj,
-    ceiling_ratio_traj,
-    baseline: dict[str, float],
-    *,
-    eta_recover: float,
-    ti_te_current: float,
-    eta_circuit: float = 0.0,
-) -> KpiStrip:
-    """Build the §5.1 three-column Q_eng comparison strip.
-
-    Faithful: floor ratio, locked η_recover, η_circuit = 0. Exploration: current levers.
-    Helion-target: ceiling ratio + η_recover ceiling + η_circuit ceiling. All three use the
-    SAME [H-15] seam and the SAME fixed, locked E_cap (HelionTwoModeSpec.md §5.1, §6).
-    """
-    def _column(traj, *, eta_r: float, eta_c: float, label: str, assumption: str) -> KpiColumn:
-        budget = cycle_budget_at_levers(
-            traj, baseline, eta_recover=eta_r, eta_circuit=eta_c,
-        )
-        readout = build_two_axis_readout(budget)
-        return KpiColumn(
-            label=label,
-            q_eng=readout.Q_eng,
-            q_sci=readout.Q_sci,
-            fusion_recovery_delta_q=readout.fusion_recovery_delta_q,
-            assumption=assumption,
-        )
-
-    return KpiStrip(
-        faithful=_column(
-            faithful_traj,
-            eta_r=ETA_RECOVER_DEFAULT,
-            eta_c=0.0,
-            label="Faithful (0D anchor)",
-            assumption=(
-                f"η_recover = {ETA_RECOVER_DEFAULT:.2f} (locked), "
-                f"T_i/T_e = {TI_TE_RATIO_FLOOR:.1f} (equipartition collapse), "
-                "η_circuit = 0.0 (Faithful lock)"
-            ),
-        ),
-        exploration=_column(
-            current_ratio_traj,
-            eta_r=eta_recover,
-            eta_c=eta_circuit,
-            label="Exploration (current)",
-            assumption=(
-                f"IF η_recover = {eta_recover:.2f}, η_circuit = {eta_circuit:.2f}, "
-                f"and T_i/T_e = {ti_te_current:.1f}"
-            ),
-        ),
-        target=_column(
-            ceiling_ratio_traj,
-            eta_r=ETA_RECOVER_CEILING,
-            eta_c=float(cfg.ETA_CIRCUIT_MAX),
-            label="Helion-target (all levers at ceilings)",
-            assumption=(
-                f"IF η_recover = {ETA_RECOVER_CEILING:.2f}, "
-                f"η_circuit = {cfg.ETA_CIRCUIT_MAX:.2f}, and "
-                f"T_i/T_e = {TI_TE_RATIO_CEILING:.1f}"
-            ),
-        ),
-    )

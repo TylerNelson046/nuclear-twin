@@ -5,7 +5,6 @@ State-vector layout and equation ownership are fixed per §2a; see ``state`` mod
 """
 
 from physics.helion import (
-    breeding,
     calibration,
     compression,
     dispute,
@@ -14,8 +13,6 @@ from physics.helion import (
     equilibrium,
     fusion_power,
     gain,
-    lifetime,
-    multi_pulse,
     radiation,
     reactivity,
     single_pulse,
@@ -26,7 +23,6 @@ from physics.helion import (
 )
 
 __all__ = [
-    "breeding",
     "calibration",
     "compression",
     "dispute",
@@ -35,8 +31,6 @@ __all__ = [
     "equilibrium",
     "fusion_power",
     "gain",
-    "lifetime",
-    "multi_pulse",
     "radiation",
     "reactivity",
     "single_pulse",

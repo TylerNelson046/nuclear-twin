@@ -73,11 +73,6 @@ PWR_ASSUMPTIONS: tuple[tuple[str, str], ...] = (
         "individual steam-generator tubes and turbine stages are not simulated.",
     ),
     (
-        "Refueling outage",
-        "Fuel replacement follows a multi-week outage sequence with shutdown, reload, and "
-        "controlled restart — not an instant reset.",
-    ),
-    (
         "Samarium buildup",
         "Samarium-149 continues to increase after shutdown and typically peaks on the order "
         "of weeks.",
@@ -90,11 +85,6 @@ PWR_ASSUMPTIONS: tuple[tuple[str, str], ...] = (
     (
         "Aging frozen in transients",
         "Burnup, boron, and material aging stay fixed during a short transient run.",
-    ),
-    (
-        "Scheduled events",
-        "User-scheduled events adjust inputs such as power, flow, and boron without changing "
-        "the underlying physics equations.",
     ),
 )
 
@@ -132,14 +122,14 @@ HELION_ASSUMPTIONS: tuple[tuple[str, str], ...] = (
         "principles.",
     ),
     (
-        "Lifetime scale",
-        "Year-long runs track bulk fuel inventories and component wear using simplified "
-        "rate equations between pulses.",
+        "Single pulse only",
+        "One pulse is simulated at a time — multi-pulse trains, fuel breeding, and wall or "
+        "magnet wear are not modelled.",
     ),
     (
-        "Short vs long scales",
-        "Pulse integrations use full plasma dynamics; lifetime mode uses quasi-static "
-        "inventory updates.",
+        "Exploration levers are conditional",
+        "Faithful values are the locked baseline; Exploration levers show what would have "
+        "to be true, never a prediction.",
     ),
 )
 
@@ -243,11 +233,6 @@ TOKAMAK_ASSUMPTIONS: tuple[tuple[str, str], ...] = (
         "published performance. It is fitted, and it is flagged as such.",
     ),
     (
-        "Wall damage is empirical",
-        "Neutron damage, tritium breeding, and magnet dose are fitted rate laws over long "
-        "timescales, not detailed neutron transport through the blanket.",
-    ),
-    (
         "Not modelled",
         "Radial profiles, magnetic equilibrium and instabilities, disruptions and runaway "
         "electrons, heating-beam physics, the divertor and exhaust region, and edge pedestal "
@@ -315,14 +300,3 @@ def render_assumptions_inline(reactor: str) -> None:
     )
 
 
-def render_homepage_assumptions(reactor: str, *, key_suffix: str) -> None:
-    """Collapsible assumptions list (standalone use outside the science dropdowns)."""
-    inject_dark_theme()
-    st.markdown(_ASSUMPTIONS_CSS, unsafe_allow_html=True)
-    items = assumptions_for(reactor)
-    with st.expander(
-        f"Model assumptions & limitations ({len(items)})",
-        expanded=False,
-        key=f"home_assump_{key_suffix}",
-    ):
-        st.markdown(_assumptions_html(items), unsafe_allow_html=True)

@@ -50,7 +50,7 @@ def test_trenta_anchor_state_within_envelope() -> None:
 
 @pytest.mark.xfail(
     reason="Full compress→hold overshoots static §8 T_i; evaluate_trenta_anchor is Step 10 gate",
-    strict=False,
+    strict=True,
 )
 def test_trenta_pulse_plateau_within_envelope() -> None:
     """§8 Trenta: full pulse compress→hold reaches anchor envelope."""

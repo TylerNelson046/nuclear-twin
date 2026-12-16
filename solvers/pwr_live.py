@@ -1082,6 +1082,11 @@ def _pwr_rhs_live_auto(
     rod_actual_pct = float(z_aug[PWR_STATE_LEN + 1])
 
     u = float(z_13[IDX_N]) + _LOG_SHIFT
+    if (not math.isfinite(u)) or u > 50.0:
+        # Overflow-trial guard (Phase F): Radau Newton trials can propose an absurd log-power;
+        # math.exp would raise OverflowError before the base RHS rejects it. Same rejection
+        # rule as _eval_log_kinetics_rhs — NaN makes Radau halve the step. No physics change.
+        return np.full(PWR_STATE_LEN + 2, np.nan, dtype=float)
     n = math.exp(u) if u > -700.0 else 0.0
     demand_frac = max(0.0, float(load_actual_func(t)) / 100.0)
     err = n - demand_frac  # positive => power too high => insert rods

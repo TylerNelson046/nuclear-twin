@@ -1,4 +1,4 @@
-"""Helion FRC simulation orchestrator — Modes A, B, and C.
+"""Helion FRC simulation orchestrator — single-pulse (Mode A) only.
 
 FaithfulHelionSpec.md Phase 10+: UI → Orchestrator → Physics data flow only.
 Accepts validated slider parameters, builds B_w(t) drivers, calls physics
@@ -8,30 +8,24 @@ No physics math lives here.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from enum import Enum
-from pathlib import Path
 from typing import Any, Mapping
 
-import h5py
 import numpy as np
 from numpy.typing import NDArray
 
 import config as cfg
-from ui.helion_modes import (
+from solvers.helion_modes import (
     POLARIS,
     ModeProfile,
     effective_constants,
     effective_levers,
     validate_against_profile,
 )
-from physics.helion.params import LifetimeParams, MultiPulseParams, SinglePulseParams
+from physics.helion.params import SinglePulseParams
 from physics.helion.presets import DriverShape, ScenarioPreset, get_preset
 from physics.helion.gain import compute_cycle_energy_budget, compute_dual_gain
-from physics.helion.lifetime import LifetimeRunResult, run_lifetime
-from physics.helion.multi_pulse import MultiPulseResult, run_n_pulses
 from physics.helion.single_pulse import (
     COLLAPSED_PHASE_LABELS,
     PHYSICAL_PHASE_TERMS,
@@ -49,8 +43,6 @@ class HelionRunMode(str, Enum):
     """Operating mode selector."""
 
     SINGLE_PULSE = "single_pulse"
-    MULTI_PULSE = "multi_pulse"
-    LIFETIME = "lifetime"
 
 
 def nominal_single_pulse_params() -> SinglePulseParams:
@@ -216,7 +208,7 @@ class SinglePulseRunResult:
     # Resolved §2d constants {r_w, E_cap, eta_DEC, T_preheat} this run computed on.
     # r_w / T_preheat shaped the trajectory; E_cap / eta_DEC feed Q_eng downstream.
     constants: dict[str, float] = field(default_factory=dict)
-    # Resolved §3.2 levers {eta_recover, f_rep, ti_te_ratio, breeding_enabled, eta_circuit}.
+    # Resolved §3.2 levers {eta_recover, f_rep, ti_te_ratio, eta_circuit}.
     # eta_recover (L1) feeds the [H-15] recovery term in cycle_budget_for; eta_circuit
     # feeds the vacuum-field round-trip term (Exploration only, pinned 0 Faithful);
     # f_rep (L2) feeds average-power accounting only — never per-pulse Q_eng.
@@ -241,94 +233,6 @@ class SinglePulseRunResult:
     @property
     def t_end_s(self) -> float:
         return float(self.schedule.t_end)
-
-
-@dataclass
-class MultiPulseRunResult:
-    """Mode B run bundle exposed to the UI layer."""
-
-    mode: HelionRunMode
-    params: MultiPulseParams
-    schedule: PulseSchedule
-    y0: NDArray[np.float64]
-    multi: MultiPulseResult
-    single_reference: SinglePulseRunResult
-    success: bool = True
-    message: str = "ok"
-
-
-@dataclass
-class LifetimeRunBundle:
-    """Mode C run bundle exposed to the UI layer."""
-
-    mode: HelionRunMode
-    params: LifetimeParams
-    lifetime: LifetimeRunResult
-    reference_pulse: SinglePulseRunResult
-    success: bool = True
-    message: str = "ok"
-
-
-def run_mode_b(
-    params: MultiPulseParams | None = None,
-    profile: ModeProfile = POLARIS,
-) -> MultiPulseRunResult:
-    """Execute Mode B — N identical pulses with energy / cycle accumulation [H-15]."""
-    mp = params or MultiPulseParams()
-    p = mp.pulse
-    _enforce_profile(p, profile)
-    schedule = build_pulse_schedule(p)
-    y0 = build_initial_state_vector(p)
-    n_points = min(p.n_points, 300)
-    multi = run_n_pulses(
-        mp.n_pulses,
-        mp.f_rep,
-        y0,
-        schedule,
-        n_points=n_points,
-    )
-    single_ref = run_mode_a(p.model_copy(update={"n_points": n_points}), profile=profile)
-    return MultiPulseRunResult(
-        mode=HelionRunMode.MULTI_PULSE,
-        params=mp,
-        schedule=schedule,
-        y0=y0,
-        multi=multi,
-        single_reference=single_ref,
-    )
-
-
-def run_mode_c(
-    params: LifetimeParams | None = None,
-    profile: ModeProfile = POLARIS,
-    lever_overrides: Mapping[str, float] | None = None,
-) -> LifetimeRunBundle:
-    """Execute Mode C — quasi-static core lifetime with [H-14] breeding + T decay."""
-    from ui.helion_modes import effective_levers
-
-    lp = params or LifetimeParams()
-    _enforce_profile(lp.pulse, profile)
-    levers = effective_levers(profile, lever_overrides)
-    breeding_enabled = bool(levers["breeding_enabled"])
-    from solvers.helion_zoom import derive_burn_template
-
-    template = derive_burn_template(
-        lp.pulse, lp.f_rep, n_points=min(lp.pulse.n_points, 200),
-    )
-    lifetime = run_lifetime(
-        lp.t_years,
-        lp.f_rep,
-        burn_template=template,
-        n_points=lp.n_points,
-        breeding_enabled=breeding_enabled,
-    )
-    ref_pulse = run_mode_a(lp.pulse, profile=profile)
-    return LifetimeRunBundle(
-        mode=HelionRunMode.LIFETIME,
-        params=lp,
-        lifetime=lifetime,
-        reference_pulse=ref_pulse,
-    )
 
 
 def run_mode_a(
@@ -457,7 +361,7 @@ def dual_gain_for(
     :func:`physics.helion.gain.compute_dual_gain`. The dual-gain seam reads ONLY the
     trajectory-derived budget and config — it never branches on ``result.tie_te_mode``
     (single-engine gate). ``parasitic_active`` defaults False (single-pulse / Polaris:
-    Q_eng_system inactive = 0); multi/lifetime callers pass True with an ``f_rep``.
+    Q_eng_system inactive = 0); system-level callers pass True with an ``f_rep``.
     """
     budget = cycle_budget_for(result)
     return compute_dual_gain(
@@ -473,166 +377,3 @@ def run_preset(key: str) -> SinglePulseRunResult:
     return run_mode_a(preset=get_preset(key))
 
 
-def _phase_events_to_json(events: tuple[PhaseEvent, ...]) -> str:
-    payload = [
-        {
-            "phase_id": e.phase_id,
-            "label": e.label,
-            "t_start_s": e.t_start_s,
-            "t_end_s": e.t_end_s,
-            "role": e.role,
-            "driver": e.driver,
-            "active_equations": list(e.active_equations),
-            "collapsed": e.collapsed,
-        }
-        for e in events
-    ]
-    return json.dumps(payload)
-
-
-def _phase_events_from_json(raw: str) -> tuple[PhaseEvent, ...]:
-    payload = json.loads(raw)
-    return tuple(
-        PhaseEvent(
-            phase_id=item["phase_id"],
-            label=item["label"],
-            t_start_s=float(item["t_start_s"]),
-            t_end_s=float(item["t_end_s"]),
-            role=item["role"],
-            driver=item["driver"],
-            active_equations=tuple(item.get("active_equations", ())),
-            collapsed=bool(item.get("collapsed", False)),
-        )
-        for item in payload
-    )
-
-
-def save_run_hdf5(result: SinglePulseRunResult, path: str | Path) -> Path:
-    """Persist a Mode A run to HDF5 (trajectory, params, phase narration)."""
-    out = Path(path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    p = result.params
-    with h5py.File(out, "w") as f:
-        f.attrs["mode"] = result.mode.value
-        f.attrs["success"] = int(result.success)
-        f.attrs["message"] = result.message
-        f.attrs["created_utc"] = datetime.now(timezone.utc).isoformat()
-        if result.preset_key is not None:
-            f.attrs["preset_key"] = result.preset_key
-        f.create_dataset("t", data=result.t, compression="gzip")
-        f.create_dataset("y", data=result.y, compression="gzip")
-        f.create_dataset("y0", data=result.y0, compression="gzip")
-        grp = f.create_group("params")
-        grp.attrs["fill_density"] = p.fill_density
-        grp.attrs["magnet_strength"] = p.magnet_strength
-        grp.attrs["pulse_speed"] = p.pulse_speed
-        grp.attrs["pulse_offset"] = p.pulse_offset
-        grp.attrs["compression_hold"] = p.compression_hold
-        grp.attrs["n_points"] = p.n_points
-        sched = f.create_group("schedule")
-        sched.attrs["B_w_0"] = result.schedule.B_w_0
-        sched.attrs["B_w_peak"] = result.schedule.B_w_peak
-        sched.attrs["B_w_final"] = result.schedule.B_w_final
-        sched.attrs["t_compress"] = result.schedule.t_compress
-        sched.attrs["t_hold"] = result.schedule.t_hold
-        sched.attrs["t_expand"] = result.schedule.t_expand
-        if result.schedule.t_quench is not None:
-            sched.attrs["t_quench"] = result.schedule.t_quench
-            sched.attrs["t_quench_ramp"] = result.schedule.t_quench_ramp
-        f.attrs["phase_events_json"] = _phase_events_to_json(result.phase_events)
-        if result.energy_ledger is not None:
-            led = f.create_group("energy_ledger")
-            for key in (
-                "W_comp_in", "W_comp_out", "E_fus", "E_brem",
-                "E_trans_i", "E_trans_e", "E_ei_net_to_e",
-                "delta_U_i", "delta_U_e", "residual", "relative_residual",
-            ):
-                led.attrs[key] = float(getattr(result.energy_ledger, key))
-    return out
-
-
-def load_run_hdf5(path: str | Path) -> SinglePulseRunResult:
-    """Load a Mode A run previously saved with :func:`save_run_hdf5`."""
-    src = Path(path)
-    with h5py.File(src, "r") as f:
-        params = SinglePulseParams(
-            fill_density=float(f["params"].attrs["fill_density"]),
-            magnet_strength=float(f["params"].attrs["magnet_strength"]),
-            pulse_speed=float(f["params"].attrs["pulse_speed"]),
-            pulse_offset=float(f["params"].attrs["pulse_offset"]),
-            compression_hold=float(f["params"].attrs["compression_hold"]),
-            n_points=int(f["params"].attrs["n_points"]),
-        )
-        schedule = PulseSchedule(
-            B_w_0=float(f["schedule"].attrs["B_w_0"]),
-            B_w_peak=float(f["schedule"].attrs["B_w_peak"]),
-            B_w_final=float(f["schedule"].attrs["B_w_final"]),
-            t_compress=float(f["schedule"].attrs["t_compress"]),
-            t_hold=float(f["schedule"].attrs["t_hold"]),
-            t_expand=float(f["schedule"].attrs["t_expand"]),
-            t_quench=float(f["schedule"].attrs["t_quench"]) if "t_quench" in f["schedule"].attrs else None,
-            t_quench_ramp=float(f["schedule"].attrs.get("t_quench_ramp", 0.0)),
-        )
-        t = np.asarray(f["t"][:], dtype=np.float64)
-        y = np.asarray(f["y"][:], dtype=np.float64)
-        y0 = np.asarray(f["y0"][:], dtype=np.float64)
-        events = _phase_events_from_json(f.attrs["phase_events_json"])
-        mode = HelionRunMode(str(f.attrs.get("mode", HelionRunMode.SINGLE_PULSE.value)))
-        success = bool(int(f.attrs.get("success", 1)))
-        message = str(f.attrs.get("message", "loaded"))
-        preset_key = str(f.attrs["preset_key"]) if "preset_key" in f.attrs else None
-        ledger = None
-        if "energy_ledger" in f:
-            led_grp = f["energy_ledger"]
-            from physics.helion.single_pulse import EnergyLedger
-
-            ledger = EnergyLedger(
-                W_comp_in=float(led_grp.attrs["W_comp_in"]),
-                W_comp_out=float(led_grp.attrs["W_comp_out"]),
-                E_fus=float(led_grp.attrs["E_fus"]),
-                E_brem=float(led_grp.attrs["E_brem"]),
-                E_trans_i=float(led_grp.attrs["E_trans_i"]),
-                E_trans_e=float(led_grp.attrs["E_trans_e"]),
-                E_ei_net_to_e=float(led_grp.attrs["E_ei_net_to_e"]),
-                delta_U_i=float(led_grp.attrs["delta_U_i"]),
-                delta_U_e=float(led_grp.attrs["delta_U_e"]),
-                residual=float(led_grp.attrs["residual"]),
-                relative_residual=float(led_grp.attrs["relative_residual"]),
-            )
-    return SinglePulseRunResult(
-        mode=mode,
-        params=params,
-        schedule=schedule,
-        y0=y0,
-        t=t,
-        y=y,
-        phase_events=events,
-        energy_ledger=ledger,
-        success=success,
-        message=message,
-        preset_key=preset_key,
-    )
-
-
-def run_simulation(
-    mode: HelionRunMode,
-    params: SinglePulseParams | None = None,
-    preset_key: str | None = None,
-    multi_params: MultiPulseParams | None = None,
-    lifetime_params: LifetimeParams | None = None,
-    profile: ModeProfile = POLARIS,
-) -> SinglePulseRunResult | MultiPulseRunResult | LifetimeRunBundle:
-    """Top-level orchestrator entry — dispatches by operating mode.
-
-    ``profile`` selects the fidelity guardrail (default POLARIS, strict). Presets
-    are Polaris-class by construction, so ``run_preset`` keeps the default.
-    """
-    if mode == HelionRunMode.SINGLE_PULSE:
-        if preset_key is not None:
-            return run_preset(preset_key)
-        return run_mode_a(params, profile=profile)
-    if mode == HelionRunMode.MULTI_PULSE:
-        return run_mode_b(multi_params, profile=profile)
-    if mode == HelionRunMode.LIFETIME:
-        return run_mode_c(lifetime_params, profile=profile)
-    raise NotImplementedError(f"Mode {mode!r} is not wired")

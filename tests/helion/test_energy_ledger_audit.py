@@ -36,7 +36,7 @@ def test_burn_hold_energy_balance_tightens() -> None:
 
 @pytest.mark.xfail(
     reason="Full compress→expand ledger pending [H-15] compression enthalpy accounting",
-    strict=False,
+    strict=True,
 )
 def test_full_pulse_energy_balance_closes() -> None:
     """Aspirational close gate — currently xfail; do not weaken burn-hold."""

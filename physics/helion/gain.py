@@ -166,7 +166,7 @@ class DualGain:
         Q_eng_recirc        = E_recov_fus / E_unrecovered     (fusion vs. the recirculated
                                                                wall-plug it must beat; = 0 here)
         Q_eng_system        = (E_recov_comp + E_recov_fus + E_recov_circuit)·f_rep
-                              / (E_cap·f_rep + P_parasitic)    — multi/lifetime only,
+                              / (E_cap·f_rep + P_parasitic)    — system-level only,
                               0 (inactive) on single-pulse/Polaris (``parasitic_active``).
 
     η_recovery is the SINGLE [H-15] recovery factor (== η_DEC at the Faithful lock; the
@@ -715,7 +715,7 @@ def compute_dual_gain(
         budget:           [H-15] cycle energy budget (carries W_exp, E_fus_charged_coupled,
                           E_cap, and the effective recovery factor η_recover).
         f_rep:            pulse repetition rate [Hz] for Q_eng_system; None on single-pulse.
-        parasitic_active: True only on Experimental multi/lifetime runs. False (default,
+        parasitic_active: True only for system-level accounting (no live UI caller). False (default,
                           single-pulse/Polaris) ⇒ Q_eng_system = 0 (inactive).
         P_parasitic:      fixed plant parasitic load [W]; defaults to
                           ``config.HELION_P_PARASITIC_W`` (S7/S8 engineering estimate).

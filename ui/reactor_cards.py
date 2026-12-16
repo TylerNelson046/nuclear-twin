@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import streamlit as st
 
 from physics import constants as PC
 
@@ -38,20 +37,3 @@ REACTORS = {
 }
 
 
-def render_reactor_card(active: str) -> None:
-    """
-    Render the active reactor summary card.
-
-    Args:
-        active: 'PWR' or 'Helion'
-    """
-    info = REACTORS.get(active, REACTORS["PWR"])
-    cls = "reactor-card reactor-card-active"
-    st.markdown(
-        f"""
-        <div class="{cls}">
-            <div class="name">● {info['name']}</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
