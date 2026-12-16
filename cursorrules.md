@@ -63,7 +63,7 @@ NUCLEARTWIN/
 ├── cache/                 # scenarios (PWR 60-yr baseline excised Phase 3)
 ├── scenarios/             # Transient scenario library
 ├── ui/                    # Active dashboards (all families)
-├── ui/helion_modes.py · physics/helion/{params,presets}.py
+├── solvers/helion_modes.py · physics/helion/{params,presets}.py
 └── tests/   # legacy helion/ and _archive/ excised in Phase 1
 ```
 
@@ -236,6 +236,9 @@ if not sol.success:
 ## Validation Tests — Required Per Phase
 
 Each Phase has a specific numerical validation in the spec. Implement as pytest tests:
+
+> **Historical table** — Phases 2–5 (burnup, refueling, lifetime, events/LOAD_FOLLOW) were excised in
+> Refinement Phase 3 / Phase F; their validation rows are retained only as the original spec record.
 
 | Phase | Key Validation |
 |-------|---------------|

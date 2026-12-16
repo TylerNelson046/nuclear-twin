@@ -2,7 +2,7 @@
 
 **Purpose:** Authoritative snapshot of the repository as it exists today. Pair with physics specs (`SPEC.md`, `FaithfulHelionSpec.md`, `MSRSpec.md`, `TokamakSpec.md`, `HelionTwoModeSpec.md`) and implementation rules (`CLAUDE.md`).
 
-**Last updated:** 2026-12-10 (Phase R6 — derivations disclosure + verification story; active campaign `NewAdditions.md`)
+**Last updated:** 2026-12-16 (RRepair Phase F — final cleanup; gate evidence in `docs/gates/phase-f.md`; per-card inventory in `docs/CARD_INVENTORY.md`)
 
 ---
 
@@ -32,7 +32,7 @@ NUCLEARTWIN is a **Streamlit multi-reactor digital twin / teaching simulator** w
 | **Helion FRC** | `FaithfulHelionSpec.md` (`[H-n]`) + `HelionTwoModeSpec.md` | **Canonical:** `physics/helion/` | `ui/helion_panel.py` | Live: Faithful/Exploration; pulse anatomy + repeat-pulse accounting (Phase 7) |
 | **Compare** | — | Aggregates each family's models | `ui/reactor_comparison.py` | Live |
 
-**Stack:** Python 3.10+, Streamlit **1.57.x** (pinned), SciPy `solve_ivp(method='Radau', rtol=1e-6, atol=1e-9)`, NumPy **≥2** (`np.trapezoid`), Plotly, pandas, pydantic, h5py. See `requirements.txt` / `pyproject.toml`. **SQLAlchemy is not used** and is not a dependency.
+**Stack:** Python 3.10+, Streamlit **1.57.x** (pinned), SciPy `solve_ivp(method='Radau', rtol=1e-6, atol=1e-9)`, NumPy **≥2** (`np.trapezoid`), Plotly, pydantic (pandas/h5py/SQLAlchemy/Numba are **not** dependencies — Phase F). See `requirements.txt` / `pyproject.toml`. **SQLAlchemy is not used** and is not a dependency.
 
 **Campaigns:**
 - **`Refinement.md`** — Phases 0–7 complete (tags `pre-refine` … `phase-7`). Phases 8–9 remain gated.
@@ -79,7 +79,7 @@ NUCLEARTWIN/
 │   ├── constants.py            # Design baseline & safety limits
 │   ├── thermal_hydraulics.py   # DNBR, decay heat, centerline helpers
 │   ├── helion/                 # Canonical Helion core ([H-n]) + params.py / presets.py (R4)
-│   ├── msr/                    # Live MSR: kinetics, thermal, feedback, xenon, load_follow, efficiency
+│   ├── msr/                    # Live MSR: kinetics, thermal, feedback, xenon, efficiency (load_follow deleted Phase F)
 │   └── tokamak/                # Tokamak physics ([T-n]) — lifetime.py excised R4
 │
 ├── models/pwr/                 # ODE modules: kinetics, thermal, xenon, samarium, rods, efficiency
@@ -139,7 +139,7 @@ NUCLEARTWIN/
 | Layer | Location | Notes |
 |-------|----------|-------|
 | Canonical physics | `physics/helion/` | `[H-n]` citations; KPI baseline fixture in `tests/helion/fixtures/` — **untouched in Phase 7** |
-| Fidelity / modes | `ui/helion_modes.py`, `HelionTwoModeSpec.md` | Faithful / Exploration (aliases over POLARIS / EXPERIMENTAL). Orion excised R4 |
+| Fidelity / modes | `solvers/helion_modes.py`, `HelionTwoModeSpec.md` | Faithful / Exploration (aliases over POLARIS / EXPERIMENTAL). Orion excised R4 |
 | Params / presets | `physics/helion/params.py`, `physics/helion/presets.py` | Moved from repo root in R4 |
 | Live UI | `ui/helion_panel.py`, `ui/helion_sections.py` | Five-beat narrative; honesty triad (dispute / ghost / gap); pulse-anatomy stepper |
 | Legacy | ~~`helion/`~~ | **Excised in Phase 1** — display limits live in `config.py` |
@@ -157,7 +157,7 @@ streamlit run app.py                     # boots to homepage / reactor chooser
 pytest tests/ -q                         # AppTest resolves app.py via conftest.APP_PATH
 ```
 
-**Pinned (Phase 0):** `numpy>=2.0,<3`, `streamlit>=1.57,<1.58`, scipy/plotly/pandas/pydantic/h5py/pytest as in `requirements.txt`. Verified under numpy 2.4.6 / streamlit 1.57.0.
+**Pinned (Phase 0):** `numpy>=2.0,<3`, `streamlit>=1.57,<1.58`, scipy/plotly/pydantic/pytest as in `requirements.txt` (h5py and pandas dropped in Phase F). Verified under numpy 2.4.6 / streamlit 1.57.0.
 
 ---
 
@@ -165,6 +165,7 @@ pytest tests/ -q                         # AppTest resolves app.py via conftest.
 
 - Physics suites (`models/`, `physics/helion/`, `physics/msr/`, `physics/tokamak/`, `tests/validation/`) are the gate for “do not change physics.”
 - UI/render layer uses Streamlit `AppTest` through `conftest.make_app_test()` so `app.py` is always the repo-root file (Streamlit resolves relative paths against the calling test file otherwise).
+- **Phase F baseline (2026-12-16):** **1149 passed, 3 xfailed, 0 failed** (start: 1190 / 3 xfailed / 10486 warnings; delta explained in `docs/gates/phase-f.md`); warnings 10486 → 2 (Bosch–Hale advisory now filtered narrowly by message+module; the 2 remaining are the intentional out-of-range cases).
 - **Phase R6 baseline (2026-12-10):** **1026 passed, 3 xfailed, 0 failed** (`pytest tests/ -q`). +4 vs R5 from `tests/test_r6_derivations.py`. R6 adds `DERIVATIONS.md`, equations-guide calibration chips (`K_XE`/`K_SM`+), README + §0 verification narrative — no physics changes. Remaining xfails unchanged (Helion ledger + Trenta plateau).
 - **Phase R5 baseline (2026-12-10):** **1022 passed, 3 xfailed, 0 failed** (`pytest tests/ -q`). +6 vs R4 from `tests/test_r5_polish.py`. Remaining xfails: Helion ledger + Trenta plateau envelopes.
 - **R5:** pressurizer label; slider units / efficiency %; MSR xenon KPI + self-reg demo; tooltip/outcome wrap; chart cosmetics; homepage how-to; Lifetime-tab copy purged from equations guide / how-to.

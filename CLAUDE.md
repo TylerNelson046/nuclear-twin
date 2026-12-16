@@ -14,6 +14,8 @@ This is a **Streamlit multi-reactor digital twin / teaching simulator** with fou
 - **Tokamak** — Magnetic-confinement fusion (`TokamakSpec.md`, `[T-n]`) — `physics/tokamak/`
 - **Helion FRC** — D–He3 field-reversed configuration (`FaithfulHelionSpec.md` `[H-n]`; UI/fidelity in `HelionTwoModeSpec.md`) — canonical physics in `physics/helion/`
 
+Repair campaign: **`RRepair.md`** (Phases A–F; Phase F gate record in `docs/gates/phase-f.md`; per-card inventory `docs/CARD_INVENTORY.md`; calibrations register `DERIVATIONS.md`, machine-checked).
+
 Active product campaign: **`NewAdditions.md`** (R-series post-refinement repair). Completed excision/repair: **`Refinement.md`** (Phases 0–7 tagged). Where process/scope conflict, `NewAdditions.md` wins for the active campaign; the physics invariants below remain binding unless a phase explicitly directs otherwise.
 
 > **Helion:** Canonical core is **`physics/helion/`** per **`FaithfulHelionSpec.md`**. UI fidelity (Faithful vs Exploration, levers) is **`HelionTwoModeSpec.md`**. Legacy **`helion/`** was excised in Phase 1. Cite `[H-n]` in every `physics/helion/` docstring.
@@ -75,7 +77,7 @@ NUCLEARTWIN/   # = repo root
 ├── cache/                 # scenarios (PWR 60-yr baseline excised Phase 3)
 ├── scenarios/             # Transient scenario library
 ├── ui/                    # Active Streamlit dashboards (all families)
-├── ui/helion_modes.py                                      # Faithful/Exploration profiles (R4)
+├── solvers/helion_modes.py                                      # Faithful/Exploration profiles (R4)
 ├── physics/helion/params.py / presets.py                   # pulse params + presets (R4)
 └── tests/   # legacy helion/ and _archive/ excised in Phase 1
 ```
@@ -264,7 +266,9 @@ def test_xenon_equilibrium():
 - All Streamlit widgets live in `ui/` modules
 - Physics is never called directly from `app.py` — always through `ui/` → `solvers/` → `models/`
 - Use `st.session_state` to persist simulation state between widget interactions
-- The baseline 60-year long-scale run is pre-computed once at startup and stored in `st.session_state['baseline_pwr']`
+- **(Historical — excised Phase 3.)** The 60-year long-scale baseline no longer exists; there is no `baseline_pwr`. Do not recreate it.
+- A full-session reset (`ui/app_sections.reset_full_session`, buttons `nav_reset_session` / `home_reset_session`) clears every session key; PWR Live Plant *Restore* only resets the Live Plant.
+- Every slider is built through `ui/slider_help.ranged_slider` so its tooltip states range, unit and step.
 - Short-scale simulations run on demand when user zooms in
 - All plots use Plotly — no matplotlib
 
@@ -296,6 +300,8 @@ Pulse selector appears for Helion when hour is selected
 ---
 
 ## 10. Event Injection System Rules
+
+> **Historical (Phase 3):** the event scheduler / LOAD_FOLLOW machinery (`events/`) was excised and MSR `load_follow` was deleted in Phase F. These rules apply only if an event system is ever reintroduced; the PWR Live Plant (Phase 8) has its own actuator model in `solvers/pwr_live.py`.
 
 - User events modify **input parameters only** — they never modify ODE function definitions
 - The scheduler returns the current value of any parameter at time `t`:
@@ -385,7 +391,7 @@ Before marking a Phase complete, verify:
 | What you're implementing | Where in spec |
 |--------------------------|---------------|
 | Faithful Mode (0D floor, regression baseline) | §2 |
-| Exploration Mode + levers L1–L4 | §3 |
+| Exploration Mode + levers (live: L1–L3 + η_circuit; L4 deleted Phase F) | §3 |
 | Q_eng approach curve, dispute plot, lever cards | §5 |
 | Single-engine gate, honest-framing tests | §6, §8 |
 | Source citations S1–S9 | §7 |

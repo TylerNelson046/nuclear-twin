@@ -1,4 +1,8 @@
-"""R6 — DERIVATIONS.md register + equations-guide calibration chips."""
+"""R6 — live K_XE/K_SM worth targets + equations-guide calibration chips.
+
+The former string-presence tests of DERIVATIONS.md / README were replaced in Phase F by the
+behavioural register reconciliation in ``tests/test_phase_f_derivations.py``.
+"""
 
 from __future__ import annotations
 
@@ -9,18 +13,6 @@ from ui.equations_guide import CALIBRATION_CHIPS
 
 REPO = Path(__file__).resolve().parent.parent
 DERIVATIONS = REPO / "DERIVATIONS.md"
-
-
-def test_derivations_md_exists_and_scoped() -> None:
-    text = DERIVATIONS.read_text(encoding="utf-8")
-    assert "calibrations and back-fits" in text.lower() or "Calibrations and back-fits" in text
-    # Must name the poison worths and live-scale K values.
-    assert "K_XE" in text and "K_SM" in text
-    assert "1.307292" in text or "1.307" in text
-    assert "2.539823" in text or "2.540" in text or "2.539" in text
-    assert "BACKFIT" in text or "BACK-FIT" in text
-    assert "ILLUSTRATIVE" in text
-    assert "[CAL]" in text
 
 
 def test_derivations_matches_live_k_worth_targets() -> None:
@@ -45,13 +37,3 @@ def test_equations_guide_discloses_k_xe_k_sm() -> None:
     # Helion / Tokamak peaking chips present for register coverage.
     assert "CALIBRATED" in CALIBRATION_CHIPS["[H-11]"][0]
     assert "f_prof" in CALIBRATION_CHIPS["[T-2]"][0]
-
-
-def test_readme_and_project_state_verification_story() -> None:
-    readme = (REPO / "README.md").read_text(encoding="utf-8")
-    state = (REPO / "docs" / "PROJECT_STATE.md").read_text(encoding="utf-8")
-    assert "Verification story" in readme or "verification story" in readme
-    assert "DERIVATIONS.md" in readme
-    assert "Verification story" in state
-    assert "DERIVATIONS.md" in state
-    assert "phase-r6" in state or "R6" in state
