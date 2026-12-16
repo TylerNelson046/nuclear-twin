@@ -5,15 +5,8 @@
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from config import (
-    LAMBDA_PM,
-    ODE_ATOL,
-    ODE_METHOD,
-    ODE_RTOL,
-    RATED_FLUX,
-    RHO_SM_EQ_TARGET,
-    pcm,
-)
+from config import LAMBDA_PM, ODE_ATOL, ODE_METHOD, ODE_RTOL, RATED_FLUX, RHO_SM_EQ_TARGET
+from tests.support import pcm
 from models.pwr import samarium
 
 

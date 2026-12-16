@@ -25,7 +25,7 @@ from physics.helion.timescales import (
     pulse_window,
 )
 from physics.helion.transport import confinement_time
-from sim_runner import run_preset
+from tests.support import run_preset
 
 _PRESETS = ("nominal", "underdriven", "magnet_quench", "conservative", "aggressive")
 

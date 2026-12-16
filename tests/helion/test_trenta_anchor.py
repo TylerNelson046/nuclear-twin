@@ -20,7 +20,8 @@ import pytest
 
 from solvers.helion_modes import EXPERIMENTAL
 from physics.helion.calibration import evaluate_trenta_anchor
-from sim_runner import run_mode_a, run_preset
+from sim_runner import run_mode_a
+from tests.support import run_preset
 from ui.helion_panel import extract_burn_peak_diagnostics
 
 # §8 ground-truth tolerance. τ_E (the load-bearing C_τ-calibrated output) lands ~1.5%

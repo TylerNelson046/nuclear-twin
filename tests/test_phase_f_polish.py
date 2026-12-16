@@ -190,13 +190,18 @@ def test_no_streamlit_session_state_api_warning_banner_on_any_family(reactor) ->
     assert not bad, f"{reactor}: {bad[0][:120]}"
 
 
-def test_helion_net_energy_bar_legend_sits_below_the_axis_not_over_the_annotation() -> None:
+def test_helion_net_energy_bar_legend_fits_inside_the_canvas_by_explicit_geometry() -> None:
     from ui.helion_net_energy_bar import NetEnergyBarData, _build_main_bar_figure
 
     fig = _build_main_bar_figure(NetEnergyBarData(
         q_eng=0.032, pct_recovered=3.2, pct_deficit=96.8, at_or_above_unity=False,
         sources=(), sinks=(), fusion_recovery_pct=0.0, e_cap_partition_pct=100.0,
     ))
-    assert fig.layout.legend.orientation == "h"
-    assert float(fig.layout.legend.y) < 0.0  # below the plot area
-    assert int(fig.layout.height) >= 170
+    height, m = int(fig.layout.height), fig.layout.margin
+    plot_h = height - int(m.t) - int(m.b)
+    leg = fig.layout.legend
+    assert leg.orientation == "h" and leg.yanchor == "top" and float(leg.y) < 0.0
+    top_below_plot_px = -float(leg.y) * plot_h  # legend top, measured down from the plot-area bottom
+    bottom_px = top_below_plot_px + 28           # one legend row
+    assert top_below_plot_px >= 40, "legend would overlap the tick labels / axis title"
+    assert bottom_px <= int(m.b), f"legend bottom {bottom_px:.0f}px is past the bottom margin {int(m.b)}px (clipped)"

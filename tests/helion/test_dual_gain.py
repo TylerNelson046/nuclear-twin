@@ -19,7 +19,8 @@ import pytest
 
 import config as cfg
 from physics.helion.gain import compute_dual_gain
-from sim_runner import cycle_budget_for, dual_gain_for, run_mode_a, run_preset
+from sim_runner import cycle_budget_for, dual_gain_for, run_mode_a
+from tests.support import run_preset
 
 _N_POINTS = 240
 

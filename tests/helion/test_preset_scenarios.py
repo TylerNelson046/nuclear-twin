@@ -11,7 +11,7 @@ from physics.helion.single_pulse import unpack
 from physics.helion.stability import evaluate_stability_proxies
 from physics.helion.state import IDX_E_FUS_CUM, IDX_T_I
 from physics.helion.transport import confinement_time
-from sim_runner import run_preset
+from tests.support import run_preset
 
 # Full-pulse residual is order-unity (~1.0) under current [H-15] accounting.
 # Phase E: do NOT claim closure with a vacuous 105% tolerance.

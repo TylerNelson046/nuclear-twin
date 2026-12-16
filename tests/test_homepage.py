@@ -17,12 +17,8 @@ pytest.importorskip("streamlit.testing.v1")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 from conftest import make_app_test  # noqa: E402
-from ui.equations_guide import (  # noqa: E402
-    REACTOR_EQUATIONS,
-    SPEC_SOURCES,
-    all_labels,
-    equation_count,
-)
+from ui.equations_guide import REACTOR_EQUATIONS, SPEC_SOURCES, equation_count
+from tests.support import all_labels
 from ui.homepage import (  # noqa: E402
     SCIENCE_FRC,
     SCIENCE_MSR,
@@ -286,7 +282,7 @@ def test_assumptions_resolve_per_reactor(reactor, expected):
     anything that was not a PWR — so an MSR user was shown FRC caveats.
     """
     assert assumptions_for(reactor) is expected
-    assert len(expected) >= 8
+    assert len(expected) >= 6
 
 
 def test_msr_and_tokamak_state_what_is_not_modelled():

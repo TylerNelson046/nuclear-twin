@@ -58,12 +58,30 @@ def test_dual_gain_mirror_seam_reproduces_the_single_budget(helion_result) -> No
 # ── PWR reactivity ledger ────────────────────────────────────────────────────
 @pytest.mark.parametrize(
     "pf,rod,boron",
-    [(1.0, 0.0, 1200.0), (0.5, 0.0, 1200.0), (0.0, 0.0, 1200.0), (0.0, 1.0, 1200.0), (1.0, 0.3, 900.0)],
+    [(1.0, 0.0, 1200.0), (0.5, 0.0, 1200.0), (0.05, 0.0, 1200.0), (0.05, 1.0, 1200.0), (1.0, 0.3, 900.0)],
 )
 def test_waterfall_components_reconcile_to_total(pf: float, rod: float, boron: float) -> None:
-    """The waterfall bars (external … void + combined excess/bias) sum to the net ρ [pcm]."""
-    comps = ode_steady_snapshot(pf, B_ppm=boron, rod_fraction=rod).comps_pcm()
-    assert sum(comps[k] for k in _WATERFALL_KEYS) == pytest.approx(comps["total"], abs=1e-6)
+    """The waterfall bars must reproduce the net ρ that the ODE actually uses. The reference is NOT the
+    ledger's own 'total' (defined as the component sum): it is dn/dt from the production RHS, which
+    assembles ρ independently inside `_pwr_rhs`. Point kinetics (Eq I.1.1a):
+        dn/dt = ((ρ − β)/Λ)·n + Σ λ_i C_i   ⇒   ρ_implied = β + Λ·(dn/dt − Σ λ_i C_i)/n,
+    so Σ bars must equal ρ_implied (to the stiff-division tolerance)."""
+    import numpy as np
+
+    from config import BETA_TOTAL, LAMBDA_GROUPS, LAMBDA_PROMPT, MDOT_RATED
+    from solvers.short_scale import IDX_C, IDX_N, _pwr_rhs
+
+    snap = ode_steady_snapshot(pf, B_ppm=boron, rod_fraction=rod)
+    y = np.array(snap.y0, dtype=float)
+    dy = _pwr_rhs(
+        0.0, y, lambda t: snap.rho_ext, snap.rho_bias,
+        lambda t: snap.mdot_kg_s / float(MDOT_RATED), lambda t: boron, lambda t: 0.0, lambda t: 1.0,
+    )
+    n = float(y[IDX_N])
+    delayed = float(np.dot(np.asarray(LAMBDA_GROUPS, dtype=float), y[IDX_C]))
+    rho_implied_pcm = 1e5 * (float(BETA_TOTAL) + float(LAMBDA_PROMPT) * (float(dy[IDX_N]) - delayed) / n)
+    bars_pcm = sum(snap.comps_pcm()[k] for k in _WATERFALL_KEYS)
+    assert bars_pcm == pytest.approx(rho_implied_pcm, abs=0.5), (bars_pcm, rho_implied_pcm)
 
 
 def test_hfp_defect_and_critical_ledger() -> None:

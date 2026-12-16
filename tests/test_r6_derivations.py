@@ -36,4 +36,7 @@ def test_equations_guide_discloses_k_xe_k_sm() -> None:
     assert any("K_XE" in c for c in msr)
     # Helion / Tokamak peaking chips present for register coverage.
     assert "CALIBRATED" in CALIBRATION_CHIPS["[H-11]"][0]
-    assert "f_prof" in CALIBRATION_CHIPS["[T-2]"][0]
+    # f_prof is consumed by fusion power [T-7] (not the [T-2] temperature relation); q95 floor is [T-5].
+    assert "f_prof" in CALIBRATION_CHIPS["[T-7]"][0]
+    assert "[T-2]" not in CALIBRATION_CHIPS
+    assert "Q95_MIN_TOK" in CALIBRATION_CHIPS["[T-5]"][0]

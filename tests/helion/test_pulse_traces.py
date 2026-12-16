@@ -21,7 +21,7 @@ from physics.helion.single_pulse import (
     run_single_pulse,
     trenta_reference_state,
 )
-from sim_runner import run_preset
+from tests.support import run_preset
 
 _PRESETS = ("nominal", "underdriven", "magnet_quench", "conservative", "aggressive")
 _SERIES = ("t", "T_i", "T_e", "T_ratio", "P_ei", "P_fus_total",

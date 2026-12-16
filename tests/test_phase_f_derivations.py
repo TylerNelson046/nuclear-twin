@@ -89,6 +89,63 @@ def test_register_symbols_exist_and_are_live() -> None:
         assert tok not in dead, f"register row {tok} is dead / test-only — delete the row or the constant"
 
 
+_SUP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
+_SCALES = (1.0, 1e2, 1e-2, 1e3, 1e-3, 1e5, 1e-5, 1e6, 1e-6, 60.0, 1 / 60.0, 3600.0, 1 / 3600.0)
+
+
+def _numbers(cell: str) -> list[float]:
+    """Numbers in a register Value cell (handles ×10⁻⁵, thousands commas, unicode minus)."""
+    t = cell.replace("−", "-").replace(",", "").translate(_SUP)
+    t = re.sub(r"(\d+(?:\.\d+)?)\s*×\s*10(-?\d+)", r"\1e\2", t)
+    return [float(x) for x in re.findall(r"(?<![\w.])[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?", t)]
+
+
+def _actual(symbol: str) -> list[float]:
+    import numpy as np
+
+    v = getattr(cfg, symbol)
+    if isinstance(v, bool) or not isinstance(v, (int, float, tuple, list, np.ndarray)):
+        return []
+    return [float(x) for x in np.ravel(np.asarray(v, dtype=float))]
+
+
+def test_register_values_match_the_live_config_values() -> None:
+    """VALUE-level check: every registered config symbol's actual value(s) appear in the row's Value
+    cell (allowing unit scalings such as pcm↔Δk/k, %↔fraction, min↔s). A wrong number fails here.
+    Scope: config-vault symbols only; `path::marker` rows are checked in the next test."""
+    bad = []
+    for line in TEXT.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if not line.startswith("|") or len(cells) != 7 or cells[0].startswith(("Symbol", "--")):
+            continue
+        shown = _numbers(cells[1])
+        for tok in _TOKEN.findall(cells[0]):
+            if "::" in tok or not _IDENT.match(tok) or not hasattr(cfg, tok):
+                continue
+            for x in _actual(tok):
+                ok = any(abs(y * k - x) <= 2e-3 * abs(x) for y in shown for k in _SCALES)
+                if not ok:
+                    bad.append((tok, x, cells[1]))
+    assert not bad, f"register Value cells disagree with config: {bad}"
+
+
+def test_marker_rows_literals_appear_in_their_files() -> None:
+    """Inline calibrations: each marker's file must still hold the marker AND every numeric literal
+    printed in the row's Value cell must occur in that file."""
+    for line in TEXT.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if not line.startswith("|") or len(cells) != 7:
+            continue
+        for tok in _TOKEN.findall(cells[0]):
+            if "::" not in tok:
+                continue
+            path = tok.split("::", 1)[0]
+            src = (REPO / path).read_text(encoding="utf-8")
+            plain = re.sub(r"\d+(?:\.\d+)?\s*[×x]\s*10\S*", "", cells[1])
+            for lit in re.findall(r"(?<![\w.])\d+\.\d+", plain):
+                assert lit in src or lit.rstrip("0").rstrip(".") in src, f"{path}: literal {lit} not found"
+
+
 def test_marker_rows_find_their_marker_in_the_file() -> None:
     assert MARKER_ROWS, "expected path::marker rows (inline calibrations)"
     for tok in MARKER_ROWS:

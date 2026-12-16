@@ -5,13 +5,8 @@
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from config import (
-    ODE_ATOL,
-    ODE_METHOD,
-    ODE_RTOL,
-    RATED_FLUX,
-    pcm,
-)
+from config import ODE_ATOL, ODE_METHOD, ODE_RTOL, RATED_FLUX
+from tests.support import pcm
 from models.pwr import xenon
 
 

@@ -16,11 +16,8 @@ import config as cfg
 from physics.tokamak import power_balance
 from physics.tokamak.machines import get_machine
 from physics.tokamak.power_balance import Q_IGNITED_SENTINEL
-from solvers.tokamak_short import (
-    TokamakDrivers,
-    reference_drivers,
-    solve_operating_point,
-)
+from solvers.tokamak_short import TokamakDrivers, solve_operating_point
+from tests.support import reference_drivers
 from ui.kpi_card import StatusLevel, _format_display_value
 from ui.tokamak_dashboard import (
     _disruption_boundaries,

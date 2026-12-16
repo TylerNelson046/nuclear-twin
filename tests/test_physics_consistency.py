@@ -43,7 +43,8 @@ def test_hfp_steady_state_rho_zero():
     Physical basis: a critical reactor has exactly ρ = 0.  build_steady_state
     computes rho_bias = −ρ_static so the assembled system starts critical.
     """
-    from config import B_REF, MDOT_RATED, P_RATED_TH, RATED_FLUX, pcm
+    from config import B_REF, MDOT_RATED, P_RATED_TH, RATED_FLUX
+    from tests.support import pcm
     from models.pwr import kinetics, xenon, samarium, thermal
     from solvers.short_scale import build_steady_state, _RHO_EXCESS_DK_K
 
@@ -83,7 +84,8 @@ def test_xenon_equilibrium_at_full_power():
     The K_XE coefficient is derived from this target; the check confirms
     the calibration is self-consistent.
     """
-    from config import K_XE, RATED_FLUX, pcm
+    from config import K_XE, RATED_FLUX
+    from tests.support import pcm
     from models.pwr.xenon import xenon_equilibrium
 
     Xe_eq = xenon_equilibrium(RATED_FLUX)
@@ -108,7 +110,8 @@ def test_samarium_equilibrium_at_full_power():
 
     Physical basis: Eq I.2.3, calibrated to vault target −700 pcm (R2.2).
     """
-    from config import K_SM, pcm
+    from config import K_SM
+    from tests.support import pcm
     from models.pwr.samarium import samarium_equilibrium
 
     Sm_eq = samarium_equilibrium()
@@ -136,7 +139,8 @@ def test_keff_unity_at_hfp():
     """
     from solvers.short_scale import build_steady_state
     from models.pwr import kinetics, xenon, samarium
-    from config import B_REF, IDX_TFUEL, IDX_TCOOL, IDX_XE, IDX_SM, pcm
+    from config import B_REF, IDX_TFUEL, IDX_TCOOL, IDX_XE, IDX_SM
+    from tests.support import pcm
     from solvers.short_scale import _RHO_EXCESS_DK_K
 
     y0, rho_bias = build_steady_state(power_fraction=1.0)

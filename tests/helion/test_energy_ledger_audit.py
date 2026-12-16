@@ -16,7 +16,7 @@ from physics.helion.single_pulse import (
     run_single_pulse,
     trenta_reference_state,
 )
-from sim_runner import run_preset
+from tests.support import run_preset
 
 _BURN_TOL = 0.12
 # Full-pulse residual is order-unity (~1.0) pending compression enthalpy accounting.

@@ -4,8 +4,14 @@ from __future__ import annotations
 
 import pytest
 
+from solvers.short_scale import find_critical_power_fraction as _solver_crit
 from ui import transient as tr
 from ui.kpi_card import KPICard, StatusLevel, _build_card_html
+
+
+def _find_critical_power_fraction(*, boron_ppm, flow_frac, rod_frac):
+    """Production solver (the UI wrapper was deleted in Phase F)."""
+    return _solver_crit(B_ppm=float(boron_ppm), flow_frac=float(flow_frac), rod_fraction=float(rod_frac), p_max=3.0)
 
 
 def test_net_rho_differs_above_rated_when_supercritical() -> None:
@@ -18,7 +24,7 @@ def test_net_rho_differs_above_rated_when_supercritical() -> None:
 
 
 def test_critical_power_resolves_above_rated_not_pegged_at_125() -> None:
-    crit, capped = tr._find_critical_power_fraction(
+    crit, capped = _find_critical_power_fraction(
         boron_ppm=1180.0, flow_frac=1.0, rod_frac=0.0,
     )
     assert 1.0 < crit < 1.25
@@ -29,10 +35,10 @@ def test_critical_power_resolves_above_rated_not_pegged_at_125() -> None:
 
 
 def test_deeply_supercritical_boron_zero_flags_search_cap() -> None:
-    crit, capped = tr._find_critical_power_fraction(
+    crit, capped = _find_critical_power_fraction(
         boron_ppm=0.0, flow_frac=1.0, rod_frac=0.0,
     )
-    assert crit == tr._PWR_CRIT_SEARCH_MAX
+    assert crit == 3.0
     assert capped is True
     op, supercritical = tr._operating_power_fraction(1.0, crit)
     assert supercritical is True
@@ -62,7 +68,7 @@ def test_kpi_criticality_aligned_at_operating_power() -> None:
     """k, rho, and electrical status share the same operating-power snapshot."""
     # Coastdown region: critical power < commanded → op = p_crit, ρ ≈ 0.
     boron = 1240.0
-    crit, _ = tr._find_critical_power_fraction(
+    crit, _ = _find_critical_power_fraction(
         boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
     )
     op, sup = tr._operating_power_fraction(1.0, crit)
@@ -87,7 +93,7 @@ def test_mwe_rises_with_boron_before_rated_cap() -> None:
     from config import P_RATED_TH
 
     def _mwe_at(boron: float) -> float:
-        crit, _ = tr._find_critical_power_fraction(
+        crit, _ = _find_critical_power_fraction(
             boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
         )
         op, _ = tr._operating_power_fraction(1.0, crit)
@@ -117,7 +123,7 @@ def test_coastdown_kpis_reflect_commanded_subcriticality() -> None:
     from ui.kpi_card import make_electrical_power_card, make_keff_card, make_reactivity_card
 
     boron = 1350.0
-    crit, _ = tr._find_critical_power_fraction(
+    crit, _ = _find_critical_power_fraction(
         boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
     )
     op, sup = tr._operating_power_fraction(1.0, crit)
@@ -151,7 +157,7 @@ def test_coastdown_kpis_reflect_commanded_subcriticality() -> None:
 
 def test_operating_power_respects_command_not_rated_cap() -> None:
     """Sustainable power must be min(command, critical), not min(critical, 1.0)."""
-    crit, _ = tr._find_critical_power_fraction(
+    crit, _ = _find_critical_power_fraction(
         boron_ppm=1350.0, flow_frac=1.0, rod_frac=0.0,
     )
     op, _ = tr._operating_power_fraction(0.70, crit)
@@ -168,7 +174,7 @@ def test_dnbr_tracks_boron_in_coastdown_region() -> None:
     from physics.thermal_hydraulics import dnbr
 
     def _dnbr_at_boron(boron: float) -> float:
-        crit, _ = tr._find_critical_power_fraction(
+        crit, _ = _find_critical_power_fraction(
             boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
         )
         op, sup = tr._operating_power_fraction(1.0, crit)
@@ -193,7 +199,7 @@ def test_dnbr_worsens_with_boron_in_supercritical_region() -> None:
     from physics.thermal_hydraulics import dnbr
 
     def _dnbr_at_boron(boron: float) -> float:
-        crit, _ = tr._find_critical_power_fraction(
+        crit, _ = _find_critical_power_fraction(
             boron_ppm=boron, flow_frac=1.0, rod_frac=0.0,
         )
         _, sup = tr._operating_power_fraction(1.0, crit)

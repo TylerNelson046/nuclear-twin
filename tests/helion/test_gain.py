@@ -159,7 +159,7 @@ def test_ecap_partition_sums_to_E_cap() -> None:
 
 def test_ecap_plasma_fraction_small_at_nominal() -> None:
     """R7b gate: most E_cap stays out of the plasma — plasma fraction is small."""
-    from sim_runner import run_preset
+    from tests.support import run_preset
 
     result = run_preset("nominal")
 

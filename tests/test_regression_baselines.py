@@ -30,7 +30,7 @@ from config import (
     T_INLET,
 )
 from models.pwr import samarium as sm_module, xenon as xe_module
-from physics.thermal_hydraulics import coolant_outlet_temp, dnbr
+from physics.thermal_hydraulics import dnbr
 from solvers.short_scale import build_steady_state, ode_steady_snapshot
 
 
@@ -114,10 +114,6 @@ class TestOdeReactivityLedgerHFP:
 class TestTemperaturePathConsistency:
     """ODE / thermal_hydraulics outlet agreement."""
 
-    def test_thermal_hydraulics_outlet_temp(self):
-        result = coolant_outlet_temp(power_frac=1.0, flow_frac=1.0)
-        assert result.value == pytest.approx(328.53, abs=0.1)
-
     def test_ode_steady_state_temperatures(self):
         y0, _ = build_steady_state(1.0, B_ppm=1200.0)
         assert float(y0[IDX_TCOOL]) == pytest.approx(328.53, abs=0.5)
@@ -125,7 +121,9 @@ class TestTemperaturePathConsistency:
 
     def test_ode_matches_thermal_hydraulics_outlet(self):
         s = _ode_hfp(1200.0)
-        th = coolant_outlet_temp(1.0, 1.0).value
+        from config import P_RATED_TH
+        from ui.transient import _outlet_temp_from_power
+        th = _outlet_temp_from_power(float(P_RATED_TH), 1.0)
         assert abs(s.T_cool_C - th) < 0.1
 
 

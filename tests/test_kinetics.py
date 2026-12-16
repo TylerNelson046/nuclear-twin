@@ -8,7 +8,8 @@ from scipy.integrate import solve_ivp
 
 from config import BETA_GROUPS, IDX_N, LAMBDA_GROUPS
 from models.pwr.kinetics import precursor_equilibrium, six_group_kinetics
-from solvers.short_scale import build_steady_state, make_rod_step, run_pwr_short
+from solvers.short_scale import build_steady_state, run_pwr_short
+from tests.support import make_rod_step
 
 # The rod-step rod-worth demonstration is run at low power, where feedback is gentle
 # enough that +20 pcm produces the ~10% ascension stated in the Phase-1 box (at rated

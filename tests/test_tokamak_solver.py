@@ -7,13 +7,8 @@ import pytest
 
 import config as c
 from physics.tokamak import plant, power_balance
-from solvers.tokamak_short import (
-    build_initial_state,
-    make_aux_step,
-    reference_drivers,
-    run_tokamak_short,
-    solve_operating_point,
-)
+from solvers.tokamak_short import build_initial_state, make_aux_step, run_tokamak_short, solve_operating_point
+from tests.support import reference_drivers
 
 ITER_KEY = c.TOK_MACHINE_ITER
 SPARC_KEY = c.TOK_MACHINE_SPARC

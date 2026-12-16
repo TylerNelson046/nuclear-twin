@@ -5,14 +5,8 @@
 import numpy as np
 import pytest
 
-from config import (
-    BETA_TOTAL,
-    LAMBDA_PROMPT,
-    RHO_SM_EQ_TARGET,
-    RHO_XE_EQ_TARGET,
-    T_FUEL_REF,
-    pcm,
-)
+from config import BETA_TOTAL, LAMBDA_PROMPT, RHO_SM_EQ_TARGET, RHO_XE_EQ_TARGET, T_FUEL_REF
+from tests.support import pcm
 from physics import constants as PC
 from models.pwr import efficiency, kinetics, samarium, xenon
 
