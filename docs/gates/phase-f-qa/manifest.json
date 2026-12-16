@@ -1,0 +1,999 @@
+{
+ "commit_under_test": "c6d1028317f0fe465ec25dcabbc3ede6c858133d",
+ "working_tree_dirty": false,
+ "viewport": "1440x900 (desktop)",
+ "browser": "headless Google Chrome (CDP)",
+ "note": "AppTest is not pixel QA; these are real-browser screenshots. Narrow/mobile widths not covered.",
+ "surfaces": {
+  "home": {
+   "qa_state": "home",
+   "viewport": "1440x900",
+   "idle": true,
+   "scrollHeight": 1990,
+   "shots": [
+    {
+     "file": "home__scroll00.png",
+     "scrollY": 0
+    },
+    {
+     "file": "home__scroll01.png",
+     "scrollY": 760
+    },
+    {
+     "file": "home__scroll02.png",
+     "scrollY": 1090
+    }
+   ],
+   "plotly": [],
+   "streamlit_exceptions": 0,
+   "bad_visible_text": [],
+   "raw_html_leak": false
+  },
+  "pwr_live_hero": {
+   "qa_state": "pwr_live",
+   "viewport": "1440x900",
+   "idle": true,
+   "tooltip": {
+    "hover_visibility_opacity": "visible/1",
+    "after_click_and_leave": "hidden/0"
+   },
+   "scrollHeight": 2119,
+   "shots": [
+    {
+     "file": "pwr_live_hero__scroll00.png",
+     "scrollY": 0
+    },
+    {
+     "file": "pwr_live_hero__scroll01.png",
+     "scrollY": 760
+    },
+    {
+     "file": "pwr_live_hero__scroll02.png",
+     "scrollY": 1219
+    }
+   ],
+   "plotly": [
+    {
+     "i": 0,
+     "height": 320,
+     "yrange": [
+      0,
+      100
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 1,
+     "height": 250,
+     "yrange": [
+      6.5,
+      -0.5
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": true
+    },
+    {
+     "i": 2,
+     "height": 290,
+     "yrange": [
+      7.5,
+      -0.5
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": true
+    },
+    {
+     "i": 3,
+     "height": 230,
+     "yrange": [
+      729.178,
+      731.178
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 4,
+     "height": 230,
+     "yrange": [
+      0,
+      108
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    }
+   ],
+   "streamlit_exceptions": 0,
+   "bad_visible_text": [],
+   "raw_html_leak": false
+  },
+  "pwr_scenario_scram": {
+   "qa_state": "pwr_snap",
+   "viewport": "1440x900",
+   "idle": true,
+   "scrollHeight": 2837,
+   "shots": [
+    {
+     "file": "pwr_scenario_scram__scroll00.png",
+     "scrollY": 0
+    },
+    {
+     "file": "pwr_scenario_scram__scroll01.png",
+     "scrollY": 760
+    },
+    {
+     "file": "pwr_scenario_scram__scroll02.png",
+     "scrollY": 1520
+    },
+    {
+     "file": "pwr_scenario_scram__scroll03.png",
+     "scrollY": 1937
+    }
+   ],
+   "plotly": [
+    {
+     "i": 0,
+     "height": 340,
+     "yrange": [
+      7.5,
+      -0.5
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": true
+    },
+    {
+     "i": 1,
+     "height": 320,
+     "yrange": [
+      -0.032,
+      1.137
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    },
+    {
+     "i": 2,
+     "height": 200,
+     "yrange": [
+      -8652.148,
+      8652.148
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    },
+    {
+     "i": 3,
+     "height": 220,
+     "yrange": [
+      -449.432,
+      22.854
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 4,
+     "height": 200,
+     "yrange": [
+      -2567.643,
+      -2487.643
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    },
+    {
+     "i": 5,
+     "height": 370,
+     "yrange": [
+      -2.013,
+      2.013
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 6,
+     "height": 200,
+     "yrange": [
+      -10555.556,
+      555.556
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    }
+   ],
+   "streamlit_exceptions": 0,
+   "bad_visible_text": [],
+   "raw_html_leak": false
+  },
+  "pwr_scenario_rod_ejection": {
+   "qa_state": "pwr_snap",
+   "viewport": "1440x900",
+   "idle": true,
+   "scrollHeight": 2893,
+   "shots": [
+    {
+     "file": "pwr_scenario_rod_ejection__scroll00.png",
+     "scrollY": 0
+    },
+    {
+     "file": "pwr_scenario_rod_ejection__scroll01.png",
+     "scrollY": 760
+    },
+    {
+     "file": "pwr_scenario_rod_ejection__scroll02.png",
+     "scrollY": 1520
+    },
+    {
+     "file": "pwr_scenario_rod_ejection__scroll03.png",
+     "scrollY": 1993
+    }
+   ],
+   "plotly": [
+    {
+     "i": 0,
+     "height": 340,
+     "yrange": [
+      7.5,
+      -0.5
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": true
+    },
+    {
+     "i": 1,
+     "height": 320,
+     "yrange": [
+      -0.301,
+      0.847
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    },
+    {
+     "i": 2,
+     "height": 200,
+     "yrange": [
+      -595.197,
+      595.197
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    },
+    {
+     "i": 3,
+     "height": 220,
+     "yrange": [
+      -12.135,
+      254.831
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 4,
+     "height": 200,
+     "yrange": [
+      -2538.026,
+      -2458.026
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    },
+    {
+     "i": 5,
+     "height": 370,
+     "yrange": [
+      -2.013,
+      2.013
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    },
+    {
+     "i": 6,
+     "height": 200,
+     "yrange": [
+      -10854.947,
+      6243.996
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    }
+   ],
+   "streamlit_exceptions": 0,
+   "bad_visible_text": [],
+   "raw_html_leak": false
+  },
+  "pwr_extreme_prompt_supercritical": {
+   "qa_state": "pwr_super",
+   "viewport": "1440x900",
+   "idle": true,
+   "scrollHeight": 2189,
+   "shots": [
+    {
+     "file": "pwr_extreme_prompt_supercritical__scroll00.png",
+     "scrollY": 0
+    },
+    {
+     "file": "pwr_extreme_prompt_supercritical__scroll01.png",
+     "scrollY": 760
+    },
+    {
+     "file": "pwr_extreme_prompt_supercritical__scroll02.png",
+     "scrollY": 1289
+    }
+   ],
+   "plotly": [
+    {
+     "i": 0,
+     "height": 340,
+     "yrange": [
+      7.5,
+      -0.5
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": true
+    },
+    {
+     "i": 1,
+     "height": 370,
+     "yrange": [
+      -2.013,
+      2.013
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    },
+    {
+     "i": 2,
+     "height": 200,
+     "yrange": [
+      -10602.573,
+      1448.883
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    }
+   ],
+   "streamlit_exceptions": 0,
+   "bad_visible_text": [],
+   "raw_html_leak": false
+  },
+  "pwr_extreme_invalid_domain": {
+   "qa_state": "pwr_invalid",
+   "viewport": "1440x900",
+   "idle": true,
+   "scrollHeight": 919,
+   "shots": [
+    {
+     "file": "pwr_extreme_invalid_domain__scroll00.png",
+     "scrollY": 0
+    },
+    {
+     "file": "pwr_extreme_invalid_domain__scroll01.png",
+     "scrollY": 19
+    }
+   ],
+   "plotly": [],
+   "streamlit_exceptions": 0,
+   "bad_visible_text": [],
+   "raw_html_leak": false
+  },
+  "pwr_extreme_deep_subcritical": {
+   "qa_state": "pwr_deep_sub",
+   "viewport": "1440x900",
+   "idle": true,
+   "scrollHeight": 2528,
+   "shots": [
+    {
+     "file": "pwr_extreme_deep_subcritical__scroll00.png",
+     "scrollY": 0
+    },
+    {
+     "file": "pwr_extreme_deep_subcritical__scroll01.png",
+     "scrollY": 760
+    },
+    {
+     "file": "pwr_extreme_deep_subcritical__scroll02.png",
+     "scrollY": 1520
+    },
+    {
+     "file": "pwr_extreme_deep_subcritical__scroll03.png",
+     "scrollY": 1628
+    }
+   ],
+   "plotly": [
+    {
+     "i": 0,
+     "height": 340,
+     "yrange": [
+      7.5,
+      -0.5
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": true
+    },
+    {
+     "i": 1,
+     "height": 320,
+     "yrange": [
+      -0.04,
+      0.04
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    },
+    {
+     "i": 2,
+     "height": 200,
+     "yrange": [
+      -15002.97,
+      15002.97
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    },
+    {
+     "i": 3,
+     "height": 220,
+     "yrange": [
+      -1,
+      1
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 4,
+     "height": 200,
+     "yrange": [
+      -40,
+      40
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    },
+    {
+     "i": 5,
+     "height": 370,
+     "yrange": [
+      -2.013,
+      2.013
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 6,
+     "height": 200,
+     "yrange": [
+      -11448.883,
+      602.573
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    }
+   ],
+   "streamlit_exceptions": 0,
+   "bad_visible_text": [],
+   "raw_html_leak": false
+  },
+  "msr": {
+   "qa_state": "msr",
+   "viewport": "1440x900",
+   "idle": true,
+   "scrollHeight": 1614,
+   "shots": [
+    {
+     "file": "msr__scroll00.png",
+     "scrollY": 0
+    },
+    {
+     "file": "msr__scroll01.png",
+     "scrollY": 714
+    }
+   ],
+   "plotly": [
+    {
+     "i": 0,
+     "height": 300,
+     "yrange": [
+      378.124,
+      687.092
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 1,
+     "height": 300,
+     "yrange": [
+      2096.139,
+      2143.017
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 2,
+     "height": 300,
+     "yrange": [
+      0.94,
+      1.06
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": false
+    },
+    {
+     "i": 3,
+     "height": 300,
+     "yrange": [
+      619.014,
+      658.157
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 4,
+     "height": 300,
+     "yrange": [
+      -55.462,
+      238.009
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    }
+   ],
+   "streamlit_exceptions": 0,
+   "bad_visible_text": [],
+   "raw_html_leak": false
+  },
+  "tokamak_iter": {
+   "qa_state": "tok_iter",
+   "viewport": "1440x900",
+   "idle": true,
+   "scrollHeight": 1423,
+   "shots": [
+    {
+     "file": "tokamak_iter__scroll00.png",
+     "scrollY": 0
+    },
+    {
+     "file": "tokamak_iter__scroll01.png",
+     "scrollY": 523
+    }
+   ],
+   "plotly": [
+    {
+     "i": 0,
+     "height": 380,
+     "yrange": [
+      3.722,
+      9.285
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 1,
+     "height": 340,
+     "yrange": [
+      0,
+      1.3
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": true
+    },
+    {
+     "i": 2,
+     "height": 430,
+     "yrange": [
+      2,
+      28
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 3,
+     "height": 380,
+     "yrange": [
+      -59.829,
+      1143.262
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    }
+   ],
+   "streamlit_exceptions": 0,
+   "bad_visible_text": [],
+   "raw_html_leak": false
+  },
+  "tokamak_limit_bar_extreme": {
+   "qa_state": "tok_iter_extreme",
+   "viewport": "1440x900",
+   "idle": true,
+   "scrollHeight": 1650,
+   "shots": [
+    {
+     "file": "tokamak_limit_bar_extreme__scroll00.png",
+     "scrollY": 0
+    },
+    {
+     "file": "tokamak_limit_bar_extreme__scroll01.png",
+     "scrollY": 750
+    }
+   ],
+   "focus": {
+    "kind": "tok_bar",
+    "found": true,
+    "file": "tokamak_limit_bar_extreme__focus_tok_bar.png"
+   },
+   "plotly": [
+    {
+     "i": 0,
+     "height": 380,
+     "yrange": [
+      -1,
+      1
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 1,
+     "height": 340,
+     "yrange": [
+      0,
+      1.759
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": true
+    },
+    {
+     "i": 2,
+     "height": 430,
+     "yrange": [
+      2,
+      28
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 3,
+     "height": 380,
+     "yrange": [
+      -44.695,
+      856.017
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    }
+   ],
+   "streamlit_exceptions": 0,
+   "bad_visible_text": [],
+   "raw_html_leak": false
+  },
+  "tokamak_sparc_solo": {
+   "qa_state": "tok_sparc",
+   "viewport": "1440x900",
+   "idle": true,
+   "scrollHeight": 1446,
+   "shots": [
+    {
+     "file": "tokamak_sparc_solo__scroll00.png",
+     "scrollY": 0
+    },
+    {
+     "file": "tokamak_sparc_solo__scroll01.png",
+     "scrollY": 546
+    }
+   ],
+   "plotly": [
+    {
+     "i": 0,
+     "height": 380,
+     "yrange": [
+      3.642,
+      7.479
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 1,
+     "height": 340,
+     "yrange": [
+      0,
+      1.3
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": true
+    },
+    {
+     "i": 2,
+     "height": 430,
+     "yrange": [
+      2,
+      28
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 3,
+     "height": 380,
+     "yrange": [
+      -26.687,
+      509.972
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    }
+   ],
+   "streamlit_exceptions": 0,
+   "bad_visible_text": [],
+   "raw_html_leak": false
+  },
+  "tokamak_compare": {
+   "qa_state": "tok_cmp",
+   "viewport": "1440x900",
+   "idle": true,
+   "scrollHeight": 1885,
+   "shots": [
+    {
+     "file": "tokamak_compare__scroll00.png",
+     "scrollY": 0
+    },
+    {
+     "file": "tokamak_compare__scroll01.png",
+     "scrollY": 760
+    },
+    {
+     "file": "tokamak_compare__scroll02.png",
+     "scrollY": 985
+    }
+   ],
+   "plotly": [
+    {
+     "i": 0,
+     "height": 380,
+     "yrange": [
+      3.546,
+      9.295
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 1,
+     "height": 430,
+     "yrange": [
+      2,
+      28
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    },
+    {
+     "i": 2,
+     "height": 430,
+     "yrange": [
+      2,
+      28
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    }
+   ],
+   "streamlit_exceptions": 0,
+   "bad_visible_text": [],
+   "raw_html_leak": false
+  },
+  "helion": {
+   "qa_state": "helion",
+   "viewport": "1440x900",
+   "idle": true,
+   "scrollHeight": 4818,
+   "shots": [
+    {
+     "file": "helion__scroll00.png",
+     "scrollY": 0
+    },
+    {
+     "file": "helion__scroll01.png",
+     "scrollY": 760
+    },
+    {
+     "file": "helion__scroll02.png",
+     "scrollY": 1520
+    },
+    {
+     "file": "helion__scroll03.png",
+     "scrollY": 2280
+    },
+    {
+     "file": "helion__scroll04.png",
+     "scrollY": 3040
+    },
+    {
+     "file": "helion__scroll05.png",
+     "scrollY": 3800
+    },
+    {
+     "file": "helion__scroll06.png",
+     "scrollY": 3918
+    }
+   ],
+   "focus": {
+    "kind": "helion_legend",
+    "found": true,
+    "file": "helion__focus_helion_legend.png"
+   },
+   "plotly": [
+    {
+     "i": 0,
+     "height": 230,
+     "yrange": [
+      -0.5,
+      0.5
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": true
+    },
+    {
+     "i": 1,
+     "height": 312,
+     "yrange": [
+      -0.5,
+      6.5
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": true
+    },
+    {
+     "i": 2,
+     "height": 520,
+     "yrange": [
+      8.802,
+      13.417
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": false
+    }
+   ],
+   "streamlit_exceptions": 0,
+   "bad_visible_text": [],
+   "raw_html_leak": false
+  },
+  "compare_all": {
+   "qa_state": "compare_all",
+   "viewport": "1440x900",
+   "idle": true,
+   "scrollHeight": 2985,
+   "shots": [
+    {
+     "file": "compare_all__scroll00.png",
+     "scrollY": 0
+    },
+    {
+     "file": "compare_all__scroll01.png",
+     "scrollY": 760
+    },
+    {
+     "file": "compare_all__scroll02.png",
+     "scrollY": 1520
+    },
+    {
+     "file": "compare_all__scroll03.png",
+     "scrollY": 2085
+    }
+   ],
+   "plotly": [
+    {
+     "i": 0,
+     "height": 300,
+     "yrange": [
+      -0.5,
+      3.5
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": true
+    },
+    {
+     "i": 1,
+     "height": 340,
+     "yrange": [
+      -1.5,
+      4.4
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": true
+    },
+    {
+     "i": 2,
+     "height": 340,
+     "yrange": [
+      0,
+      112
+     ],
+     "showlegend": true,
+     "legend_inside_canvas": true,
+     "bar": true
+    },
+    {
+     "i": 3,
+     "height": 300,
+     "yrange": [
+      -0.5,
+      3.5
+     ],
+     "showlegend": false,
+     "legend_inside_canvas": null,
+     "bar": true
+    }
+   ],
+   "streamlit_exceptions": 0,
+   "bad_visible_text": [],
+   "raw_html_leak": false
+  }
+ }
+}
