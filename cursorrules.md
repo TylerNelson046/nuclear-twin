@@ -53,7 +53,7 @@ NUCLEARTWIN/
 ├── Refinement.md          # Completed Phases 0–7 brief
 ├── SPEC.md, MSRSpec.md, TokamakSpec.md, FaithfulHelionSpec.md, HelionTwoModeSpec.md
 ├── physics/
-│   ├── constants.py, reactivity.py, thermal_hydraulics.py, transient.py
+│   ├── constants.py, pwr_domain.py, thermal_hydraulics.py   # (no physics/reactivity.py or physics/transient.py — excised)
 │   ├── helion/            # Canonical Helion [H-n]
 │   ├── msr/               # MSR [M-n]
 │   └── tokamak/           # Tokamak [T-n]
@@ -70,7 +70,7 @@ NUCLEARTWIN/
 ### Helion Path Rules
 - **Helion physics:** `physics/helion/` only — cite `[H-n]` from `FaithfulHelionSpec.md`
 - **Helion fidelity / UI modes:** `HelionTwoModeSpec.md`
-- **Live Helion orch UI helpers:** `ui/helion_*.py` (sweeps/levers/gap/ghost); modes/params/presets at repo root until Phase 7
+- **Live Helion orch UI helpers:** `ui/helion_*.py` (gap table, lever cards, net-energy bar, η_recover sweep, sections/panel); modes in `solvers/helion_modes.py`, params/presets in `physics/helion/`. No ghost/cadence/sweep UI and no root-level mode modules exist.
 - **No magic numbers** in `physics/helion/` — constants from `config.py`
 
 ---
@@ -210,11 +210,11 @@ def function_name(arg1: type, arg2: type) -> type:
 ### No Physics in UI Files
 ```python
 # CORRECT — ui calls solver which calls model
-# ui/pwr_dashboard.py
+# ui/transient.py (live PWR page)
 from solvers.short_scale import run_pwr_short
 
 # WRONG — physics in UI
-# ui/pwr_dashboard.py
+# ui/transient.py (live PWR page)
 n_new = n + (rho - beta) / Lambda * n * dt  # never
 ```
 

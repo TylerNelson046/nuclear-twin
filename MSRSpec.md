@@ -1,5 +1,7 @@
 # MSR Module — Engineering Specification (Faithful)
 
+> **STATUS (Phase F):** M0–M10 (incl. M9b thorium) are live in `physics/msr/` + `solvers/msr_short.py`. **M8 long-scale burnup (`solvers/msr_long.py`), M9 long-scale aging, and M11 load following (`load_follow.py`, `[M-22]`) are NOT implemented/reachable** — their modules were excised (Phases 3, 6.4, F); the equations remain documented here only.
+
 *Reduced-order (0D, lumped-node) molten-salt reactor model anchored to the Oak Ridge
 **Molten-Salt Reactor Experiment (MSRE)** — a thermal, graphite-moderated, ⁷LiF-BeF₂-ZrF₄-UF₄
 fuel-salt reactor. Physically faithful within the 0D point-kinetics + lumped-thermal framework;

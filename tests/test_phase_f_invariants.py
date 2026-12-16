@@ -84,6 +84,30 @@ def test_waterfall_components_reconcile_to_total(pf: float, rod: float, boron: f
     assert bars_pcm == pytest.approx(rho_implied_pcm, abs=0.5), (bars_pcm, rho_implied_pcm)
 
 
+def test_waterfall_reconciles_with_a_saturated_coolant_so_the_void_bar_is_nonzero() -> None:
+    """The cases above never leave single-phase water, so their void bar is 0 and a missing/mis-signed void
+    term could not fail them. Here the coolant node is pushed above T_sat (two-phase onset): the void bar is
+    non-zero and the bars must still reproduce the ρ the production RHS actually uses (point kinetics)."""
+    from config import (BETA_TOTAL, LAMBDA_GROUPS, LAMBDA_PROMPT, MDOT_RATED, SAT_TEMP_PRIMARY_C)
+    from solvers.short_scale import IDX_C, IDX_N, IDX_TCOOL, _pwr_rhs, reactivity_from_state
+
+    snap = ode_steady_snapshot(1.0, B_ppm=1200.0, rod_fraction=0.0)
+    y = np.array(snap.y0, dtype=float)
+    y[IDX_TCOOL] = float(SAT_TEMP_PRIMARY_C) + 6.0  # saturated / boiling onset
+    comps = reactivity_from_state(y, B_ppm=1200.0, rho_ext=snap.rho_ext, rho_bias=snap.rho_bias)
+    assert comps["void"] != 0.0, "test premise: the void bar must be non-zero at T_cool > T_sat"
+    dy = _pwr_rhs(
+        0.0, y, lambda t: snap.rho_ext, snap.rho_bias,
+        lambda t: snap.mdot_kg_s / float(MDOT_RATED), lambda t: 1200.0, lambda t: 0.0, lambda t: 1.0,
+    )
+    delayed = float(np.dot(np.asarray(LAMBDA_GROUPS, dtype=float), y[IDX_C]))
+    rho_implied_pcm = 1e5 * (float(BETA_TOTAL) + float(LAMBDA_PROMPT) * (float(dy[IDX_N]) - delayed) / float(y[IDX_N]))
+    bars_pcm = 1e5 * sum(comps[k] for k in _WATERFALL_KEYS)
+    assert bars_pcm == pytest.approx(rho_implied_pcm, abs=0.5), (bars_pcm, rho_implied_pcm)
+    # and dropping the void bar would break the reconciliation (the test can fail)
+    assert abs((bars_pcm - 1e5 * comps["void"]) - rho_implied_pcm) > 1.0
+
+
 def test_hfp_defect_and_critical_ledger() -> None:
     """HFP/BOC: ρ_net = 0; Doppler defect ≈ −900…−950 pcm (config note); defect is negative."""
     comps = ode_steady_snapshot(1.0, force_critical=False).comps_pcm()

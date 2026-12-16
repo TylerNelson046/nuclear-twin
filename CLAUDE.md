@@ -65,7 +65,7 @@ NUCLEARTWIN/   # = repo root
 ├── SPEC.md, MSRSpec.md, TokamakSpec.md, FaithfulHelionSpec.md, HelionTwoModeSpec.md
 │
 ├── physics/
-│   ├── constants.py, reactivity.py, thermal_hydraulics.py, transient.py
+│   ├── constants.py, pwr_domain.py, thermal_hydraulics.py   # (no physics/reactivity.py or physics/transient.py — excised)
 │   ├── helion/            # Canonical Helion [H-n] core
 │   ├── msr/               # MSR [M-n] core
 │   └── tokamak/           # Tokamak [T-n] core
@@ -118,8 +118,8 @@ y = [n, C1, C2, C3, C4, C5, C6, T_fuel, T_cool, I, Xe, Pm, Sm]
 
 ### 5.4 ODE State Vector — Helion (`physics/helion/` per FaithfulHelionSpec.md)
 The new Helion state vector is defined in `FaithfulHelionSpec.md` §2a. Do not add/remove
-elements without updating all consumers in `physics/helion/`. The legacy 8-state vector in
-`helion/core/pulse_solver.py` is **not** the reference for new work.
+elements without updating all consumers in `physics/helion/`. The legacy 8-state `helion/` package was
+excised in Phase 1 (no such module exists); do not recreate it.
 
 ```python
 # Pulse (short scale) — Length 11  (FaithfulHelionSpec.md §2a)

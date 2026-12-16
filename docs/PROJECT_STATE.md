@@ -29,10 +29,10 @@ NUCLEARTWIN is a **Streamlit multi-reactor digital twin / teaching simulator** w
 | **PWR** | `SPEC.md` (Eqs `I.x`) | `models/pwr/` + `solvers/short_scale.py` (ODE only) | `ui/pwr_live.py`, `ui/transient.py` via `app.py` | Live: **Live Plant** (default) + **Snapshot & Scenarios** (Lifetime excised Phase 3) |
 | **MSR** | `MSRSpec.md` (`[M-n]`) | `physics/msr/` + `solvers/msr_short.py` | `ui/msr_dashboard.py` | Live: single transient; enriched-U / thorium (U-233 delayed-neutron data, kinetics only) / Compare-cycles (Lifetime excised Phase 6.4) |
 | **Tokamak** | `TokamakSpec.md` (`[T-n]`) | `physics/tokamak/` + `solvers/tokamak_short.py` | `ui/tokamak_dashboard.py` | Live: discharge; ITER / SPARC solo / Compare both (Lifetime excised Phase 6.4) |
-| **Helion FRC** | `FaithfulHelionSpec.md` (`[H-n]`) + `HelionTwoModeSpec.md` | **Canonical:** `physics/helion/` | `ui/helion_panel.py` | Live: single-pulse Faithful ledger + Exploration with exactly three levers (L1 η_recover, L3 T_i/T_e, η_circuit); pulse anatomy. Repeat-pulse accounting, ghost marker, f_rep / L4 levers are not on the page |
+| **Helion FRC** | `FaithfulHelionSpec.md` (`[H-n]`) + `HelionTwoModeSpec.md` | **Canonical:** `physics/helion/` | `ui/helion_panel.py` | Live: single-pulse Faithful ledger + Exploration with exactly three levers (L1 η_recover, L3 T_i/T_e, η_circuit); pulse anatomy. Repeat-pulse accounting, the ghost marker and the f_rep / L4 levers were excised/are not on the page |
 | **Compare** | — | Aggregates each family's models | `ui/reactor_comparison.py` | Live |
 
-**Stack:** Python 3.10+, Streamlit **1.57.x** (pinned), SciPy `solve_ivp(method='Radau', rtol=1e-6, atol=1e-9)`, NumPy **≥2** (`np.trapezoid`), Plotly, pydantic (pandas/h5py/SQLAlchemy/Numba are **not** dependencies — Phase F). See `requirements.txt` / `pyproject.toml`. **SQLAlchemy is not used** and is not a dependency.
+**Stack:** Python 3.10+, Streamlit **1.57.x** (pinned), SciPy `solve_ivp(method='Radau', rtol=1e-6, atol=1e-9)`, NumPy **≥2** (`np.trapezoid`), Plotly, pydantic (pandas/h5py were removed in Phase F; SQLAlchemy was already absent before it and Numba was never a dependency — none of the four is a dependency). See `requirements.txt` / `pyproject.toml`. **SQLAlchemy is not used** and is not a dependency.
 
 **Campaigns:**
 - **`Refinement.md`** — Phases 0–7 complete (tags `pre-refine` … `phase-7`). Phase 8 was later implemented; Phase 9 remains gated.
@@ -77,18 +77,21 @@ NUCLEARTWIN/
 │
 ├── physics/
 │   ├── constants.py            # Design baseline & safety limits
+│   ├── pwr_domain.py           # PWR validity domain + exact k_eff warn (1.002004)
 │   ├── thermal_hydraulics.py   # DNBR, decay heat, centerline helpers
 │   ├── helion/                 # Canonical Helion core ([H-n]) + params.py / presets.py (R4)
 │   ├── msr/                    # Live MSR: kinetics, thermal, feedback, xenon, efficiency (load_follow deleted Phase F)
 │   └── tokamak/                # Tokamak physics ([T-n]) — lifetime.py excised R4
 │
 ├── models/pwr/                 # ODE modules: kinetics, thermal, xenon, samarium, rods, efficiency
-├── solvers/                    # short_scale, pwr_live, msr_short, tokamak_short, helion_modes
+├── solvers/                    # short_scale, pwr_live (Live Plant actuator/ODE driver), msr_short, tokamak_short, helion_modes
 ├── cache/                      # scenarios
 ├── scenarios/library.py        # Transient scenario library
 │
 ├── ui/                         # Active dashboard (homepage, four twins, Compare, charts)
 │   ├── app_sections.py         # Sidebar / session defaults / family routers
+│   ├── pwr_live.py             # PWR Live Plant (Phase 8) page — stepping, actuators, hero chart, KPI cards
+│   ├── transient.py            # PWR Snapshot & Scenarios page
 │   ├── helion_panel.py         # Five-beat narrative entry
 │   └── helion_*.py             # Helion UI helpers (gap table, lever cards, net-energy bar, η_recover sweep)
 ├── sim_runner.py
@@ -128,7 +131,7 @@ NUCLEARTWIN/
 
 ### 5.2 Long-scale / lifetime — excised (all families)
 
-- **Phase 3 (PWR):** `solvers/long_scale.py`, `models/pwr/{burnup,refueling,materials}`, `cache/baseline.py`, `ui/lifetime.py`, `events/`, related UI/tests. `models/pwr/efficiency.py` kept (Carnot / η display).
+- **Phase 3 (PWR) — excised, not live:** `solvers/long_scale.py`, `models/pwr/{burnup,refueling,materials}`, `cache/baseline.py`, `ui/lifetime.py`, `events/`, related UI/tests. `models/pwr/efficiency.py` kept (Carnot / η display).
 - **Phase 6.4 (MSR/Tokamak/Compare):** `solvers/msr_long.py`, `solvers/tokamak_long.py`; MSR “Years of operation” tab; Tokamak lifetime UI; Compare design-life energy row. Physics modules under `physics/msr/` and `physics/tokamak/` (including unused long-scale helpers) were not modified.
 
 ---

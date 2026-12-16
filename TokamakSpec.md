@@ -1,5 +1,7 @@
 # Tokamak Module — Engineering Specification (Faithful)
 
+> **STATUS (Phase F):** T0–T9 are live in `physics/tokamak/` + `solvers/tokamak_short.py`. **T10 long-scale lifetime (`lifetime.py`, `solvers/tokamak_long.py`, `[T-17]`–`[T-20]`) was excised** and is not reachable; the equations remain documented here only (so e.g. `A_wall` is a stored datum no live computation uses).
+
 *Reduced-order (0D, volume-averaged) magnetic-confinement tokamak model anchored to the
 **ITER** (R = 6.2 m, B = 5.3 T, Iₚ = 15 MA, Q ≈ 10, 500 MW) and **SPARC** (R = 1.85 m,
 B = 12.2 T, Iₚ = 8.7 MA, Q ≈ 11) D–T reference discharges. Physically faithful within the

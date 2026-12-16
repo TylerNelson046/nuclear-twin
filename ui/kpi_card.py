@@ -810,7 +810,8 @@ def _build_card_html(card: KPICard) -> str:
                 txt = f"{round(float(v), 6):.6f}".rstrip("0").rstrip(".")
                 return txt
             if abs(v) >= 100.0:
-                return f"{v:.0f}"
+                # A fractional band (net-ρ trip +497.5 pcm) must not print rounded ("498").
+                return f"{v:.0f}" if float(v).is_integer() else f"{v:.1f}"
             if abs(v) >= 10.0:
                 return f"{v:.1f}"
             return f"{v:.2f}"

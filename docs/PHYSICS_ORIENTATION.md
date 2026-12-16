@@ -10,15 +10,15 @@
 |---|---|
 | `models/pwr/` | Equations (kinetics, thermal, Xe/Sm, rods S-curve) |
 | `solvers/short_scale.py` | 13-state Radau ODE + `build_steady_state` / `ode_steady_snapshot` / critical searches |
-| `physics/reactivity.py` | **Display** waterfall helpers (`reactivity_components_pcm`) — may mirror ODE terms for teaching; not a second Transient KPI path |
+| `solvers/short_scale.py::reactivity_components` / `reactivity_from_state` | Reactivity ledger (waterfall) from the ODE state — the only ledger path; `ui/transient.py::build_pwr_reactivity_ledger_items` only orders/labels it (`physics/reactivity.py` was excised in R4) |
 | `physics/thermal_hydraulics.py` | DNBR / cladding display correlations |
 | `ui/transient.py` | Widgets only — reads ODE snapshots / end-of-sol comps |
 
-**Forbidden (Phase 2 gate):** computing PWR reactivity or equilibrium outside `models/`, `solvers/`, `physics/reactivity.py` (display), `physics/thermal_hydraulics.py` (DNBR display).
+**Forbidden (Phase 2 gate):** computing PWR reactivity or equilibrium outside `models/`, `solvers/` (and `physics/thermal_hydraulics.py` for the DNBR display correlation).
 
 ---
 
-## 2. Transient tab data flow
+## 2. Snapshot & Scenarios data flow (`ui/transient.py`; the Live Plant uses `solvers/pwr_live.py` over the same models)
 
 ```
 Sidebar sliders
@@ -67,13 +67,13 @@ Worth lives in `models/pwr/rods.py`:
 W(f) = W_total · [f − sin(2πf)/(2π)]     (returned as negative pcm / dk/k)
 ```
 
-UI and `physics/reactivity.py` both call this module — no duplicate formula in `ui/`.
+The ODE (`models/pwr/kinetics.py`/`solvers/short_scale.py`) and the UI ledger both call this module — no duplicate formula in `ui/`.
 
 ---
 
 ## 5. What was removed (Phase 2)
 
-- `physics/steady_state.py` (`run_pwr` algebraic snapshot)
+- `physics/steady_state.py` (`run_pwr` algebraic snapshot) — deleted; also deleted later: `physics/reactivity.py`, `physics/transient.py` (R4)
 - Dual KPI path that could disagree in sign with the ODE after rod ejection
 - UI criticality reconciliation / Xe–Sm pcm back-calc for Transient tiles
 

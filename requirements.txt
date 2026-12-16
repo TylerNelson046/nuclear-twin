@@ -6,9 +6,9 @@
 # Install: pip install -r requirements.txt
 #
 # numpy>=2.0 is required: live code calls np.trapezoid.
-# Removed in Phase F: SQLAlchemy (never imported), h5py (only the deleted Helion HDF5
-# save/load used it), pandas (never imported directly; streamlit pulls its own copy).
-# Numba was never a dependency and is not imported anywhere.
+# Removed in Phase F: h5py (only the deleted Helion HDF5 save/load used it) and pandas
+# (never imported directly; streamlit pulls its own copy). SQLAlchemy was already removed
+# before Phase F (never imported; it was absent at 9b32a0f); Numba was never a dependency.
 
 numpy>=2.0,<3
 scipy>=1.11,<2

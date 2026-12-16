@@ -205,3 +205,32 @@ def test_helion_net_energy_bar_legend_fits_inside_the_canvas_by_explicit_geometr
     bottom_px = top_below_plot_px + 28           # one legend row
     assert top_below_plot_px >= 40, "legend would overlap the tick labels / axis title"
     assert bottom_px <= int(m.b), f"legend bottom {bottom_px:.0f}px is past the bottom margin {int(m.b)}px (clipped)"
+
+
+def test_tokamak_compare_page_is_the_compare_page_not_a_single_machine() -> None:
+    """Compare-both must render the Compare surface: its own '% of design' sliders and both machines' numbers,
+    and its page must differ from the SPARC-only and ITER-only pages (it cannot be a single-machine render)."""
+    pages = {}
+    for m in (cfg.TOK_MACHINE_SPARC, cfg.TOK_MACHINE_ITER, cfg.TOK_MACHINE_COMPARE):
+        at = _open(REACTOR_TOKAMAK, tok_machine=m)
+        assert [r.value for r in at.radio if r.key == "tok_machine"] == [m], "session value did not take effect"
+        labels = [s.label for s in at.slider]
+        body = "\n".join(str(getattr(e, "value", "")) for e in list(at.markdown) + list(at.metric))
+        pages[m] = (labels, body)
+    cmp_labels, cmp_body = pages[cfg.TOK_MACHINE_COMPARE]
+    assert any("% of design" in l for l in cmp_labels), cmp_labels
+    for single in (cfg.TOK_MACHINE_SPARC, cfg.TOK_MACHINE_ITER):
+        s_labels, s_body = pages[single]
+        assert not any("% of design" in l for l in s_labels), (single, s_labels)
+        assert cmp_body != s_body, f"Compare page is byte-identical to the {single}-only page"
+    assert "ITER" in cmp_body and "SPARC" in cmp_body
+
+
+def test_net_reactivity_card_prints_the_exact_497_5_pcm_trip_not_498() -> None:
+    from ui import kpi_card as kc
+
+    html = kc._build_card_html(kc.make_reactivity_card(0.0))
+    assert "497.5" in html and ">498<" not in html and "498 pcm" not in html
+    assert kc.reactivity_status_from_rho_pcm(497.5) is kc.StatusLevel.WARNING  # inclusive WARNING at the trip
+    assert kc.reactivity_status_from_rho_pcm(200.0) is kc.StatusLevel.NORMAL
+    assert kc.reactivity_status_from_rho_pcm(-1000.0) is kc.StatusLevel.SHUTDOWN

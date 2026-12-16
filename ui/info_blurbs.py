@@ -525,7 +525,7 @@ HOW_TO_USE_STEPS: list[str] = [
     "**FRC** twin. Switch anytime from the top of the sidebar, or open **Compare** for all four.",
     "**Set the operating point.** Sidebar sliders drive every readout and chart. PWR: rods and "
     "boron. MSR: salt flow, rod step, off-gas. Tokamak: heating, density, H98, Z_eff. Helion: "
-    "rebuttal levers (η_recover, T_i/T_e, f_rep) plus circuit recovery.",
+    "rebuttal levers (η_recover, T_i/T_e) plus circuit recovery (η_circuit).",
     "**Read the live twin.** KPIs and plots update as you move inputs. PWR safety scenarios run "
     "as labelled transient overlays without rewriting your sliders. MSR **Demonstrate "
     "self-regulation** applies a +100 pcm step you can watch settle.",
