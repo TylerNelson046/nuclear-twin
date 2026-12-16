@@ -85,7 +85,7 @@ CALIBRATION_CHIPS: dict[str, tuple[str, ...]] = {
         "CALIBRATED · K_XE (shared with PWR) → −2500 pcm; TAU_STRIP_MSR τ_strip [CAL]",
     ),
     "[T-1]": (
-        "CALIBRATED · TOK_MACHINES A_wall first-wall area (ITER 680 m² / SPARC 60 m²)",
+        "CALIBRATED · TOK_MACHINES A_wall first-wall area (ITER 680 m² / SPARC 60 m²) — stored machine datum; no live computation uses it (wall loading is not implemented)",
     ),
     "[T-4]": (
         "EMPIRICAL · BETA_N_LIMIT_TOK boundary (diagnostic, imposed)",
@@ -119,7 +119,7 @@ CALIBRATION_CHIPS: dict[str, tuple[str, ...]] = {
         "CALIBRATED · HELION_PROFILE_FUSION power multiplier; EMPIRICAL · HELION_PROFILE_LENGTH",
     ),
     "[H-15]": (
-        "ANCHORED · HELION_E_CAP, HELION_ETA_DEC (proprietary, not modeled); EMPIRICAL · CHARGED_FUSION_RECOVERY_COUPLING",
+        "ANCHORED · HELION_E_CAP, HELION_ETA_DEC (proprietary, not modeled); ETA_CIRCUIT_MAX 0.95 demonstrated ceiling / ETA_CIRCUIT_SLIDER_MAX 0.975 Exploration bound, ETA_CIRCUIT_DEFAULT = ETA_CIRCUIT_FLOOR = 0 (Faithful lock); EMPIRICAL · CHARGED_FUSION_RECOVERY_COUPLING",
     ),
     "[H-16]": (
         "EMPIRICAL · HELION_STABILITY_S_STAR_OVER_E_MAX, HELION_STABILITY_ELONGATION_MIN tilt proxies",

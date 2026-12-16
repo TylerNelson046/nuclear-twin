@@ -104,6 +104,9 @@ def _actual(symbol: str) -> list[float]:
     import numpy as np
 
     v = getattr(cfg, symbol)
+    if isinstance(v, dict):
+        assert symbol == "TOK_MACHINES", f"{symbol}: dict-valued vault entry needs a key-wise check"
+        return []
     if isinstance(v, bool) or not isinstance(v, (int, float, tuple, list, np.ndarray)):
         return []
     return [float(x) for x in np.ravel(np.asarray(v, dtype=float))]
@@ -129,9 +132,51 @@ def test_register_values_match_the_live_config_values() -> None:
     assert not bad, f"register Value cells disagree with config: {bad}"
 
 
-def test_marker_rows_literals_appear_in_their_files() -> None:
-    """Inline calibrations: each marker's file must still hold the marker AND every numeric literal
-    printed in the row's Value cell must occur in that file."""
+def _marker_numbers(path: str, marker: str) -> list[set[float]]:
+    """Numeric literals at each *named location* of ``marker`` in ``path``.
+
+    The location is the smallest AST statement whose source span covers the marker line (so the marker's
+    own assignment / call / return, not the whole file). A marker that sits in a comment or string only
+    falls back to a +/-3-line window. Returns one literal set per occurrence of the marker."""
+    import ast
+
+    src = (REPO / path).read_text(encoding="utf-8")
+    lines = src.splitlines()
+    tree = ast.parse(src)
+    out: list[set[float]] = []
+    for i, ln in enumerate(lines, start=1):
+        if marker.lower() not in ln.lower():
+            continue
+        best = None
+        for node in ast.walk(tree):
+            if isinstance(node, ast.stmt) and node.lineno <= i <= (node.end_lineno or node.lineno):
+                if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.lineno != i:
+                    continue  # a marker inside a def body belongs to the inner statement, never to the def
+                span = (node.end_lineno or node.lineno) - node.lineno
+                if best is None or span < best[0]:
+                    best = (span, node)
+        if best is not None:
+            nums = {abs(float(n.value)) for n in ast.walk(best[1])
+                    if isinstance(n, ast.Constant) and isinstance(n.value, (int, float))
+                    and not isinstance(n.value, bool)}
+        else:
+            window = "\n".join(lines[max(0, i - 4): i + 3])
+            nums = {abs(float(x)) for x in re.findall(r"(?<![\w.])\d+(?:\.\d+)?", window)}
+        out.append(nums)
+    return out
+
+
+def _marker_value_numbers(cell: str) -> list[float]:
+    plain = cell.replace("−", "-").replace(",", "").translate(_SUP)
+    plain = re.sub(r"(\d+(?:\.\d+)?)\s*×\s*10(-?\d+)", r"\1e\2", plain)
+    return [abs(float(x)) for x in re.findall(r"(?<![\w.])\d+(?:\.\d+)?(?:e[-+]?\d+)?", plain)]
+
+
+def test_marker_rows_literals_match_their_named_location() -> None:
+    """Inline calibrations: every number (integers included) printed in a ``path::marker`` row's Value
+    cell must be a literal (up to a unit scaling) in the statement that holds the marker - not merely
+    somewhere in the file. Rows therefore print only numbers the code actually contains."""
+    checked = 0
     for line in TEXT.splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if not line.startswith("|") or len(cells) != 7:
@@ -139,19 +184,67 @@ def test_marker_rows_literals_appear_in_their_files() -> None:
         for tok in _TOKEN.findall(cells[0]):
             if "::" not in tok:
                 continue
-            path = tok.split("::", 1)[0]
-            src = (REPO / path).read_text(encoding="utf-8")
-            plain = re.sub(r"\d+(?:\.\d+)?\s*[×x]\s*10\S*", "", cells[1])
-            for lit in re.findall(r"(?<![\w.])\d+\.\d+", plain):
-                assert lit in src or lit.rstrip("0").rstrip(".") in src, f"{path}: literal {lit} not found"
+            path, marker = tok.split("::", 1)
+            sites = _marker_numbers(path, marker)
+            assert sites, f"{path}: marker {marker!r} not found"
+            want = _marker_value_numbers(cells[1])
+            ok_site = any(all(any(abs(c * k - w) <= 1e-9 + 2e-3 * abs(w) for c in site for k in _SCALES)
+                              for w in want) for site in sites)
+            assert ok_site, f"{tok}: Value cell numbers {want} are not all literals of one marker location"
+            checked += 1
+    assert checked >= 20, "expected the inline-calibration marker rows to be checked"
 
 
-def test_marker_rows_find_their_marker_in_the_file() -> None:
-    assert MARKER_ROWS, "expected path::marker rows (inline calibrations)"
-    for tok in MARKER_ROWS:
-        path, marker = tok.split("::", 1)
-        src = (REPO / path).read_text(encoding="utf-8")
-        assert marker.lower() in src.lower(), f"{path} no longer contains {marker!r}"
+def test_marker_checker_rejects_a_literal_from_elsewhere_in_the_file() -> None:
+    """Guard on the guard: a number that exists in the file but NOT at the marker's statement fails."""
+    here = _marker_numbers("models/pwr/efficiency.py", "flow_frac) ** 0.3")
+    assert here and all(0.3 in site for site in here)
+    assert not any(777.0 in site for site in here)
+
+
+def test_tok_machines_dict_values_match_the_register() -> None:
+    """Dict-valued vault entries are checked by key: `TOK_MACHINES` (`f_prof`) / (`A_wall`) rows must equal
+    the live per-machine values. (A dict symbol silently yielded no numbers before.)"""
+    seen = set()
+    for line in TEXT.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if not line.startswith("|") or len(cells) != 7 or "`TOK_MACHINES`" not in cells[0]:
+            continue
+        key = re.search(r"\(`(\w+)`\)", cells[0]).group(1)
+        pairs = re.findall(r"(ITER|SPARC)\s+([\d.]+)", cells[1])
+        assert len(pairs) == 2, (key, cells[1])
+        for name, val in pairs:
+            m = next(v for v in cfg.TOK_MACHINES.values() if v["label"] == name)
+            assert float(val) == pytest.approx(float(m[key])), (name, key, val, m[key])
+            seen.add((name, key))
+    assert seen >= {("ITER", "f_prof"), ("SPARC", "f_prof"), ("ITER", "A_wall"), ("SPARC", "A_wall")}
+
+
+def test_scenario_durations_and_event_times_equal_the_live_library() -> None:
+    """Exact scenario durations / event times come from scenarios.library.SCENARIOS, not from prose."""
+    from scenarios.library import SCENARIOS
+
+    want = {"scram": 300.0, "rod_ejection": 60.0, "lofa": 300.0, "boron_dilution": 600.0,
+            "sbo": cfg.SBO_DURATION_S}
+    for name, dur in want.items():
+        assert SCENARIOS[name].duration_s == dur, name
+        if name != "sbo":  # sbo is registered through its vault symbol SBO_DURATION_S
+            assert re.search(rf'name="{name}"`\s*\|\s*{dur:g} s', TEXT), f"register lacks {name} {dur:g} s"
+    assert cfg.BORON_EVENT_TIME_S == 10.0 and "`BORON_EVENT_TIME_S`" in TEXT
+
+
+def test_register_does_not_claim_helion_overheads_or_wall_area_as_live() -> None:
+    """Honesty: the Helion overheads feed no displayed number and A_wall is consumed by no computation."""
+    rows = {l for l in TEXT.splitlines() if l.startswith("|") and ("HELION_SYS_OVERHEAD" in l or "`A_wall`" in l)}
+    assert rows
+    for r in rows:
+        low = r.lower()
+        assert "not displayed" in low or "no live consumer" in low or "consumed by no live computation" in low, r[:80]
+    src = "".join((REPO / p).read_text() for p in
+                  ("ui/helion_panel.py", "ui/helion_sections.py", "ui/helion_gap.py", "ui/helion_net_energy_bar.py"))
+    assert "HELION_P_PARASITIC_W" not in src, "overhead total is displayed somewhere; update the register row"
+    assert not re.search(r"\.A_wall\b", "".join(p.read_text() for d in ("physics", "solvers", "ui")
+                                                   for p in (REPO / d).rglob("*.py"))), "A_wall is consumed; update row"
 
 
 def test_chip_column_resolves_to_real_chips_that_name_the_symbol() -> None:
@@ -180,7 +273,7 @@ def test_dash_chip_rows_state_why_there_is_no_guide_entry() -> None:
     "needle",
     [
         "HELION_Z_EFF_0", "criticality plug", "ALPHA_DOPPLER", "ALPHA_MOD", "F_Q_HOT_CHANNEL",
-        "leading constant calibrated", "SCRAM_WORTH_PCM", "M_FUEL", "M_COOLANT", "MDOT_SALT_MSR",
+        "q_dnb_norm", "SCRAM_WORTH_PCM", "M_FUEL", "M_COOLANT", "MDOT_SALT_MSR",
         "R_FG_MSR", "HELION_E_CAP", "HELION_ETA_DEC", "CHARGED_FUSION_RECOVERY_COUPLING",
         "DECAY_HEAT_A", "BETA_N_LIMIT_TOK", "K_XE", "K_SM", "LIVE_AUTO_KP_PCT",
         "LIVE_LEAK_RATE_FRAC_PER_H",
