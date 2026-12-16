@@ -11,12 +11,10 @@ from ui.kpi_card import (
     KPICard,
     StatusLevel,
     electric_power_display_max_mwe,
-    make_boron_card,
     make_dnbr_card,
     make_informational_card,
     make_keff_card,
     make_reactivity_card,
-    make_transient_reactivity_card,
 )
 
 
@@ -162,19 +160,6 @@ def test_steady_state_margin_bands():
     assert trip.status == StatusLevel.TRIP
 
 
-def test_boron_letdown_stays_green_at_eoc():
-    """Lifetime/operational letdown boron must not false-alarm near EOC."""
-    for ppm in (45.0, 124.0, 13.0):
-        card = make_boron_card(ppm, context="letdown")
-        assert card.status == StatusLevel.NORMAL, (ppm, card.status)
-
-
-def test_boron_margin_warns_low_ppm():
-    """Transient margin view still warns when boron hold-down is low."""
-    assert make_boron_card(50.0, context="margin").status == StatusLevel.WARNING
-    assert make_boron_card(250.0, context="margin").status == StatusLevel.NORMAL
-
-
 def test_informational_co2_year_zero():
     """Progress metrics must not trip at zero cumulative output."""
     card = make_informational_card("CO₂ avoided", 0.0, "Mt", "test", display_max=1.0)
@@ -208,13 +193,6 @@ def test_outage_days_zero_is_normal():
     assert card.status == StatusLevel.NORMAL
 
 
-def test_transient_reactivity_subcritical_stays_normal():
-    """Deep subcritical ρ after SCRAM must not false-warn via |ρ|."""
-    for rho in (-300.0, -100.0, 0.0, 25.0):
-        card = make_transient_reactivity_card(rho)
-        assert card.status == StatusLevel.NORMAL, (rho, card.status)
-
-
 def test_boron_monotone_at_commanded_power() -> None:
     """Lowering boron must increase net ρ at the commanded power setpoint."""
     from ui import transient as tr
@@ -230,7 +208,3 @@ def test_boron_monotone_at_commanded_power() -> None:
         prev = rho
 
 
-def test_transient_reactivity_supercritical_warns_or_trips():
-    """Positive supercritical excess must leave NORMAL."""
-    assert make_transient_reactivity_card(250.0).status == StatusLevel.WARNING
-    assert make_transient_reactivity_card(600.0).status == StatusLevel.TRIP

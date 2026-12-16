@@ -91,7 +91,8 @@ class TestNullDriverReproducesBaseline:
     """
 
     @pytest.fixture(scope="class")
-    def sol(self):
+    @classmethod
+    def sol(cls):
         return _run()
 
     def _check_quantity(self, sol, idx: int, key: str, baseline: dict, rtol_tol: float = 1e-6):
@@ -147,7 +148,8 @@ class TestConstantFlowFracFuncIdentity:
     SAMPLE_TIMES = np.array([0.0, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 120.0, 300.0])
 
     @pytest.fixture(scope="class")
-    def both_sols(self):
+    @classmethod
+    def both_sols(cls):
         sol_none = _run()
         sol_const = _run({"flow_frac_func": lambda t: 1.0})
         return sol_none, sol_const
@@ -190,7 +192,8 @@ class TestConstantBoronFuncIdentity:
     SAMPLE_TIMES = np.array([0.0, 1.0, 10.0, 60.0, 300.0])
 
     @pytest.fixture(scope="class")
-    def both_sols(self):
+    @classmethod
+    def both_sols(cls):
         sol_none = _run()
         sol_const = _run({"boron_func": lambda t: _B_BASELINE_PPM})
         return sol_none, sol_const

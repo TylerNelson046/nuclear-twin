@@ -23,13 +23,7 @@ from solvers.tokamak_short import (
     solve_operating_point,
 )
 from ui.info_blurbs import render_chart_title
-from ui.kpi_card import (
-    CardKind,
-    KPICard,
-    StatusLevel,
-    make_informational_card,
-    render_kpi_grid,
-)
+from ui.kpi_card import CardKind, KPICard, StatusLevel, render_kpi_grid
 from ui.theme import COLORS, apply_plotly_theme, render_plotly_chart
 
 _C = COLORS
@@ -691,7 +685,7 @@ def _limit_bars_figure(run: _TokTransientRun) -> go.Figure:
         annotation_text="disruption boundary (inclusive project UI band)",
     )
     fig.update_layout(xaxis_title="Operating-space limit",
-                      yaxis_title="Fraction of limit", yaxis=dict(range=[0, 1.3]),
+                      yaxis_title="Fraction of limit", yaxis=dict(range=[0, max(1.3, 1.2 * max(vals))]),
                       showlegend=False)
     return apply_plotly_theme(fig, height=340)
 

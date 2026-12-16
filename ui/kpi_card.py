@@ -523,10 +523,10 @@ _KPI_CSS = """
     margin-left:     0.25rem;
 }
 .kl-card:has(.kl-info-btn:hover),
-.kl-card:has(.kl-info-btn:focus) {
+.kl-card:has(.kl-info-btn:focus-visible) {
     z-index: 80;
 }
-.kl-info-btn:focus .kl-hover-tip,
+.kl-info-btn:focus-visible .kl-hover-tip,
 .kl-info-btn:hover .kl-hover-tip {
     visibility: visible;
     opacity:    1;
@@ -558,7 +558,7 @@ _KPI_CSS = """
     pointer-events:  none;
     transition:      opacity 0.12s ease;
 }
-.kl-info-btn:not(:hover):not(:focus) .kl-hover-tip {
+.kl-info-btn:not(:hover):not(:focus-visible) .kl-hover-tip {
     visibility: hidden !important;
     opacity:    0 !important;
 }
@@ -695,11 +695,6 @@ def _fill_color_from_bar(card: KPICard) -> str:
     if fp <= wp:
         return _AMBER
     return _GREEN
-
-
-def _fill_color(status: StatusLevel) -> str:
-    """Solid fill color matching current status (legacy helper)."""
-    return _STATUS_COLOR[status]
 
 
 def _bar_display(card: KPICard) -> tuple[float, str, str]:
@@ -935,18 +930,6 @@ def _build_card_html(card: KPICard) -> str:
 # Public render functions
 # ─────────────────────────────────────────────────────────────────────────────
 
-def render_kpi_card(card: KPICard) -> None:
-    """
-    Render a single KPI card inline via st.markdown.
-
-    Use this when placing cards manually inside st.columns().
-
-    Args:
-        card: KPICard specification (status auto-derived).
-    """
-    _inject_kpi_css()
-    st.markdown(_build_card_html(card), unsafe_allow_html=True)
-
 
 def render_kpi_grid(
     cards: list[KPICard],
@@ -1132,8 +1115,6 @@ def make_fuel_temp_card(
     )
 
 
-
-
 # Decision 3 — illustrative project UI bands [pcm], not plant setpoints.
 REACTIVITY_TRIP_PCM = 497.5
 REACTIVITY_WARN_PCM = 200.0
@@ -1304,8 +1285,6 @@ def make_electrical_power_card(
     )
 
 
-
-
 def make_informational_card(
     label: str,
     value: float,
@@ -1344,82 +1323,5 @@ def make_informational_card(
         limit_display=float(ref) if ref is not None else None,
         limit_display_label="ref" if ref is not None else "",
     )
-
-
-def make_boron_card(
-    boron_ppm: float,
-    delta: float | None = None,
-    *,
-    context: Literal["margin", "letdown"] = "margin",
-) -> KPICard:
-    """
-    KPICard for soluble boron concentration.
-
-    context:
-        margin   — transient/slider view: low boron reduces reactivity hold-down (warn < 200 ppm)
-        letdown  — lifetime/operational: baseline letdown readout; always green at physical values
-
-    Args:
-        boron_ppm: dissolved boron concentration [ppm]
-        delta:     rate of change [ppm/step] (optional)
-        context:   margin vs letdown display semantics
-    """
-    from config import B_BOC
-    if context == "letdown":
-        return KPICard(
-            label="Boron",
-            value=boron_ppm,
-            unit="ppm",
-            limit=0.0,
-            warning_threshold=200.0,
-            direction="higher_is_safer",
-            description="Operating letdown concentration (Eq I.1.7, I.2.4)",
-            help_key="boron_kpi",
-            delta=delta,
-            display_max=float(B_BOC) * 1.05,
-            status_override=StatusLevel.NORMAL,
-        )
-    return KPICard(
-        label="Boron",
-        value=boron_ppm,
-        unit="ppm",
-        limit=0.0,
-        warning_threshold=200.0,
-        direction="higher_is_safer",
-        description="Soluble boron concentration (Eq I.1.7)",
-        delta=delta,
-        display_max=float(B_BOC) * 1.05,
-    )
-
-
-def make_transient_reactivity_card(
-    rho_pcm: float,
-    *,
-    description: str = "",
-) -> KPICard:
-    """
-    KPICard for net reactivity in short-scale transients.
-
-    Warns/trips on positive supercritical excess only; deep subcritical ρ stays green.
-    """
-    if rho_pcm > 500.0:
-        status = StatusLevel.TRIP
-    elif rho_pcm > 200.0:
-        status = StatusLevel.WARNING
-    else:
-        status = StatusLevel.NORMAL
-    return KPICard(
-        label="Reactivity ρ",
-        value=rho_pcm,
-        unit="pcm",
-        limit=500.0,
-        warning_threshold=200.0,
-        direction="lower_is_safer",
-        description=description or f"Total ρ = {rho_pcm:+.1f} pcm (Eq I.1.1c)",
-        display_max=600.0,
-        status_override=status,
-    )
-
-
 
 

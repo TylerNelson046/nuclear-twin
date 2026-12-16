@@ -169,15 +169,21 @@ def _build_main_bar_figure(data: NetEnergyBarData) -> go.Figure:
         x=100.0,
         line=dict(color=COLORS["orange"], width=2, dash="dash"),
         annotation_text="Net energy (Q eng = 1)",
-        annotation_position="top right",
+        annotation_position="top left",
     )
-    fig.update_layout(barmode="stack", showlegend=True)
+    # Legend goes BELOW the axis title (horizontal) so it never collides with the Q_eng = 1
+    # annotation or clips at the right edge (Phase F, legends/clipping review).
+    fig.update_layout(
+        barmode="stack",
+        showlegend=True,
+        legend=dict(orientation="h", x=0.0, xanchor="left", y=-0.9, yanchor="top"),
+    )
     fig.update_xaxes(
         title_text="% of capacitor input",
         range=[0, max(105.0, data.pct_recovered + data.pct_deficit + 5.0)],
     )
     fig.update_yaxes(showticklabels=False)
-    return apply_plotly_theme(fig, height=120)
+    return apply_plotly_theme(fig, height=190)
 
 
 def _build_breakdown_figure(

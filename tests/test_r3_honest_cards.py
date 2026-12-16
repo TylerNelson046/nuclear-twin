@@ -23,12 +23,27 @@ import config as cfg
 
 
 def test_keff_card_shows_absolute_k_not_delta() -> None:
-    card = make_keff_card(1.0023, status_override=StatusLevel.WARNING)
+    """Absolute k is displayed; status comes from the real two-sided status function (no override)."""
+    card = make_keff_card(1.0023)
+    assert card.status is StatusLevel.WARNING  # +229 pcm: above the warning band, below trip
     html = _build_card_html(card)
     assert "1.00230" in html
     assert "Δk" not in html
     assert "trip" in html.lower()
     assert f"{float(K_EFF_TRIP):.3f}" in html
+
+
+def test_keff_status_is_two_sided_through_the_real_function() -> None:
+    """Boundaries through make_keff_card itself: deep subcritical is SHUTDOWN, never a +trip judgement."""
+    expected = [
+        (0.90, StatusLevel.SHUTDOWN),
+        (1.0000, StatusLevel.NORMAL),
+        (1.0015, StatusLevel.NORMAL),
+        (1.0023, StatusLevel.WARNING),
+        (float(K_EFF_TRIP) + 1e-6, StatusLevel.TRIP),
+    ]
+    for k, status in expected:
+        assert make_keff_card(k).status is status, f"k_eff={k}"
 
 
 def test_reactivity_deep_subcritical_is_shutdown_not_normal() -> None:
