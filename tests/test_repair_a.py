@@ -276,6 +276,7 @@ def test_pwr_live_pressurizer_footer_visible_not_tooltip_only():
     at = make_app_test(default_timeout=300)
     at.session_state["app_view"] = REACTOR_PWR
     at.session_state["active_reactor"] = REACTOR_PWR
+    at.session_state["pwr_view_mode"] = "snapshot"
     at.session_state["scenario_cache"] = {}
     at.run()
     assert not at.exception
@@ -321,6 +322,7 @@ def test_sbo_msr_pwr_does_not_leave_scenario_under_operating_snapshot():
     at = make_app_test(default_timeout=600)
     at.session_state["app_view"] = REACTOR_PWR
     at.session_state["active_reactor"] = REACTOR_PWR
+    at.session_state["pwr_view_mode"] = "snapshot"
     at.run()
     assert not at.exception
 
@@ -368,6 +370,7 @@ def test_failed_scenario_load_does_not_leave_previous_solution_looking_current()
     at = make_app_test(default_timeout=600)
     at.session_state["app_view"] = REACTOR_PWR
     at.session_state["active_reactor"] = REACTOR_PWR
+    at.session_state["pwr_view_mode"] = "snapshot"
     at.run()
     assert not at.exception
 
@@ -654,6 +657,7 @@ def test_a6_live_forced_failure_shows_only_generic_message():
     at = make_app_test(default_timeout=600)
     at.session_state["app_view"] = REACTOR_PWR
     at.session_state["active_reactor"] = REACTOR_PWR
+    at.session_state["pwr_view_mode"] = "snapshot"
     at.run()
     assert not at.exception
     at.button(key="btn_scenario_scram").click().run()

@@ -70,6 +70,7 @@ def test_pwr_page_shows_centerline_and_nameplate() -> None:
     at = make_app_test(default_timeout=300)
     at.session_state["app_view"] = REACTOR_PWR
     at.session_state["active_reactor"] = REACTOR_PWR
+    at.session_state["pwr_view_mode"] = "snapshot"
     at.session_state["scenario_cache"] = {}
     at.run()
     assert not at.exception

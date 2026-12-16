@@ -1592,3 +1592,60 @@ TOK_DEFAULT_FG_FRAC_PCT: int = 100        # Compare mode: Greenwald fraction at 
 TOK_DEFAULT_ZEFF_FRAC_PCT: int = 100      # Compare mode: Z_eff at design value
 # Compare f_G % must reach past Greenwald on both machines (SPARC ref 0.37 → need ≥271%).
 TOK_COMPARE_FG_FRAC_PCT_MAX: int = 300
+
+
+# =============================================================================
+# PHASE 8 — PWR LIVE PLANT SANDBOX (ILLUSTRATIVE CONTROL & SURROGATE PARAMETERS)
+# =============================================================================
+# All core physics stays in the canonical 13-state PWR ODE (SPEC.md Eqs I.1.1–I.1.7,
+# models/pwr/*, solvers/short_scale.py). The constants below parameterize operator
+# actuators, simplified inventory coupling, and illustrative Rod AUTO PI gains for
+# the Live Plant sandbox.
+
+# Load demand actuator (heat-removal setpoint, not a power guarantee)
+LIVE_LOAD_MIN_PCT: float = 0.0                  # minimum commanded load demand [%]
+LIVE_LOAD_MAX_PCT: float = 110.0                # maximum commanded load demand [%]
+LIVE_LOAD_RAMP_PCT_PER_MIN: float = 5.0         # actual load ramp rate [%/min]
+LIVE_LOAD_RAMP_PCT_PER_S: float = LIVE_LOAD_RAMP_PCT_PER_MIN / 60.0  # [%/s]
+
+# Control-rod actuator (normal travel rate; SCRAM uses SCRAM_DROP_TIME_S = 2.2 s smootherstep)
+LIVE_ROD_RATE_PCT_PER_S: float = 5.0            # normal rod travel rate limit [% travel/s]
+
+# Soluble boron actuator (Dilute / Hold / Add)
+LIVE_BORON_RATE_PPM_PER_MIN: float = 10.0       # boron dilution/boration rate [ppm/min]
+LIVE_BORON_RATE_PPM_PER_S: float = LIVE_BORON_RATE_PPM_PER_MIN / 60.0  # [ppm/s]
+LIVE_BORON_MIN_PPM: float = 0.0                 # lower boron concentration bound [ppm]
+LIVE_BORON_MAX_PPM: float = float(BORON_MAX_PPM)  # upper boron bound = 2000.0 [ppm]
+
+# Primary coolant pump dynamics (reuses existing LOFA coastdown constants)
+LIVE_PUMP_TRIP_TAU_S: float = float(LOFA_FLOW_TAU_S)        # pump coastdown τ = 10.0 [s]
+LIVE_PUMP_RESTART_TAU_S: float = 5.0                        # pump restart τ = 5.0 [s]
+LIVE_PUMP_NATCIRC_FRAC: float = float(LOFA_NATCIRC_FRAC)    # natural circulation floor = 0.05
+
+# Primary inventory & simplified heatsink surrogate (illustrative)
+LIVE_LEAK_RATE_FRAC_PER_H: float = 0.10         # illustrative primary leak rate [fraction/hr] (10%/hr)
+LIVE_CHARGING_RATE_FRAC_PER_H: float = 0.05     # illustrative charging makeup [fraction/hr] (+5%/hr)
+LIVE_SI_RATE_FRAC_PER_H: float = 0.20           # illustrative safety injection [fraction/hr] (+20%/hr)
+LIVE_LEAK_RATE_FRAC_PER_S: float = LIVE_LEAK_RATE_FRAC_PER_H / 3600.0
+LIVE_CHARGING_RATE_FRAC_PER_S: float = LIVE_CHARGING_RATE_FRAC_PER_H / 3600.0
+LIVE_SI_RATE_FRAC_PER_S: float = LIVE_SI_RATE_FRAC_PER_H / 3600.0
+LIVE_INVENTORY_KNEE_FRAC: float = 0.85          # simplified heatsink surrogate knee (85% inventory)
+LIVE_INVENTORY_EPS_FLOOR: float = 0.25          # ε(M) = 0.25 + 0.75*(M/0.85) for M < 0.85
+
+# Meaningful crossing alarm thresholds (no automatic trip / RPS modelled)
+LIVE_LOW_FLOW_ALARM_FRAC: float = 0.80          # low primary flow alarm crossing (< 80% rated)
+
+# Rod AUTO PI controller — illustrative gains (moves visible commanded rod position only)
+# Error e = n_fission - demand_frac; positive e inserts rods (more negative worth).
+LIVE_AUTO_KP_PCT: float = 35.0                  # illustrative proportional gain [% rod / unit power frac]
+LIVE_AUTO_KI_PCT_PER_S: float = 2.5             # illustrative integral gain [% rod / (s · unit power frac)]
+LIVE_AUTO_SLEW_SMOOTH_PCT: float = 0.20         # smooth tanh transition scale [%] for 5%/s rod rate limit
+
+# UI / runtime performance parameters
+LIVE_TICK_WALL_S: float = 1.0                   # live fragment auto-run tick interval [s]
+LIVE_SPEED_OPTIONS: tuple[int, ...] = (1, 60, 3600)
+LIVE_HISTORY_MAX_POINTS: int = 600              # capped/downsampled history point budget
+LIVE_HERO_POWER_YMAX_PCT: float = 115.0         # fixed percentage frame ceiling (extended only if exceeded)
+LIVE_ACTION_HOLD_WINDOW_S: float = 30.0         # simulated-time gesture window [s] for continuous control edits
+LIVE_MAX_STEP_LONG_S: float = 60.0              # Radau max_step [s] on long/dynamic chunks for chunk invariance
+
