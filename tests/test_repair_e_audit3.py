@@ -90,9 +90,12 @@ def test_e_helion_rendered_labels_not_demonstrated_and_gap_honest() -> None:
     # Faithful Q_eng still on the record; combined ceiling reported exactly.
     assert "0.03208" in body
     ceilings = at.session_state["helion_lab_gap_ceilings"]
+    assert float(ceilings.q_combined) == pytest.approx(0.9331149315944139, abs=5e-4)
     assert f"{float(ceilings.q_combined):.6f}" in body
     assert "combined ceiling" in low
-    assert "e_cap partition" in low or "E_cap partition" in body
+    assert "does not close" in low
+    assert "insufficient" in low
+    assert "E_cap partition" in body
     # T_i/T_e is never a slider label.
     assert not any("T_i/T_e" in str(s.label) for s in at.slider)
     assert not any("T_i/T_e" in str(s.label) for s in at.sidebar.slider)
@@ -118,8 +121,9 @@ def test_e_helion_gap_ti_te_and_combined_from_code() -> None:
     assert q_ti == pytest.approx(0.032084, abs=5e-6)
 
     ceilings = compute_gap_ceilings(faithful.result, params)
-    assert isinstance(ceilings.q_combined, float)
-    assert np.isfinite(ceilings.q_combined)
+    assert ceilings.q_combined == pytest.approx(0.9331149315944139, abs=5e-4)
+    assert ceilings.q_eta_circuit_alone == pytest.approx(0.923698762707082, abs=5e-4)
+    assert ceilings.q_e_cap_alone == pytest.approx(0.16040920102256137, abs=5e-4)
 
     bundle = build_exhibit_bundle(
         params, eta_recover=0.95, ti_te=10.0, eta_circuit=0.95, faithful=faithful,

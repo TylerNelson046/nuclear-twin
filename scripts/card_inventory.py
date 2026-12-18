@@ -49,6 +49,7 @@ SURFACES: list[tuple[str, str, dict, list[tuple[str, str]]]] = [
     ("Tokamak — ITER", "Tokamak", {"tok_machine": "ITER"}, []),
     ("Tokamak — SPARC (solo)", "Tokamak", {"tok_machine": "SPARC"}, []),
     ("Tokamak — Compare both", "Tokamak", {"tok_machine": "COMPARE"}, []),
+    ("Helion — Mode 1 Run the pulse (default Faithful)", "Helion", {}, []),
 ]
 
 _captured: list = []
@@ -185,45 +186,67 @@ _HELION_Q = {
     "Q sci (fusion ÷ heating)": "[H-17] Q_sci = fusion power / plasma heating (Faithful ledger)",
     "Fusion shortfall vs breakeven": "1 / Q_sci (derived from [H-17]); ~N× short of Q_sci = 1",
     "Q eng (recovered ÷ input)": "[H-15] Q_eng = recovered energy / E_cap (Faithful ledger, η_circuit = 0)",
-    # Phase G Pulse Lab playhead / ceiling readouts (ui.helion_pulse_lab)
-    "T_i": "§2a / [H-7] ion temperature at playhead (cached trajectory)",
-    "T_e": "§2a / [H-8] electron temperature at playhead (cached trajectory)",
-    "T_i/T_e": "§2a live ratio at playhead — contested Lackner quantity",
-    "n_e": "[H-1] quasineutrality at playhead",
-    "Fusion energy (running)": "[H-14] cumulative fusion energy to playhead",
-    "Recovered energy (running)": "[H-15] cumulative recovered energy to playhead",
-    "Q_sci (end of pulse)": "[H-15] end-of-pulse Q_sci (not a running value)",
-    "Q_eng (end of pulse)": "[H-15] end-of-pulse Q_eng (not a running value)",
-    "η_recover solo ceiling": "gap method — Q_eng at η_recover ceiling alone",
-    "T_i/T_e solo ceiling": "gap method — Q_eng at T_i/T_e ceiling alone",
-    "η_circuit solo ceiling": "gap method — Q_eng at η_circuit S10 ceiling alone",
-    "Combined ceiling": "gap method — η_recover=0.95, η_circuit=0.95, T_i/T_e=10",
+    # Phase G.5 Mode 2 readout (ui.helion_pulse_lab)
+    "IF · live Q_eng": "conditional Q_eng at current Mode 2 dials — not a model prediction",
+    "Combined ceiling": "gap method — five dials at most favorable; exact computed Q_eng",
+    "Distance to breakeven": "max(0, 1 − live Q_eng)",
 }
 
 
-def helion_contract_rows() -> list[str]:
-    """Helion readouts: kind / source equation / threshold role, from the production maps."""
-    from ui import helion_panel as hp
+def _helion_metric_row(m, *, eq: dict, disp: dict) -> str:
+    key = disp.get(m.label)
+    if key is not None:
+        return (f"| {m.label} | informational readout (st.metric) | {m.value} | {eq.get(key, '—')} | "
+                "none — no status, no limit, no warn/trip (value + unit only) |")
+    if m.label in _HELION_Q:
+        return (f"| {m.label} | informational readout (st.metric, helion_sections / pulse_lab) | {m.value} | "
+                f"{_HELION_Q[m.label]} | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines "
+                "(breakeven / net power), not limits or trips |")
+    if "ΔQ eng" in m.label or m.label.startswith("IF ·"):
+        return (f"| {m.label} | conditional counterfactual (Mode 2 / Exploration) | {m.value} | "
+                "Phase G.5 Mode 2 dials on the same engine | "
+                "reference only: net-power line Q_eng = 1 (ui.helion_gap.NET_POWER_Q_ENG); not a limit |")
+    return f"| {m.label} | UNCLASSIFIED | {m.value} | — | — |"
 
-    at = _run("Helion", {}, [])
+
+def helion_contract_rows() -> list[str]:
+    """Helion readouts: Mode 1 record metrics + Mode 2 live metrics + Mode 1 KPICards."""
+    from ui import helion_panel as hp
+    from ui.helion_pulse_lab import MODE_GAP
+
     eq = dict(hp.KPI_EQUATION_MAP)
     disp = {v[0]: k for k, v in hp.HELION_KPI_DISPLAY_BY_KEY.items()}
-    rows = []
-    for m in at.metric:
-        key = disp.get(m.label)
-        if key is not None:
-            rows.append(f"| {m.label} | informational readout (st.metric) | {m.value} | {eq.get(key, '—')} | "
-                        "none — no status, no limit, no warn/trip (value + unit only) |")
-        elif m.label in _HELION_Q:
-            rows.append(f"| {m.label} | informational readout (st.metric, helion_sections) | {m.value} | "
-                        f"{_HELION_Q[m.label]} | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines "
-                        "(breakeven / net power), not limits or trips |")
-        elif "ΔQ eng" in m.label or m.label.startswith("IF ·"):
-            rows.append(f"| {m.label} | conditional counterfactual (Exploration lever) | {m.value} | "
-                        "HelionTwoModeSpec §3 (L1, L3, η_circuit) via solvers.helion_modes | "
-                        "reference only: net-power line Q_eng = 1 (ui.helion_gap.NET_POWER_Q_ENG); not a limit |")
-        else:
-            rows.append(f"| {m.label} | UNCLASSIFIED | {m.value} | — | — |")
+    rows: list[str] = []
+
+    at1 = _run("Helion", {}, [])
+    mode1_metrics = list(at1.metric)
+    mode1_cards = list(_captured)
+    if not mode1_cards:
+        rows.append(
+            "| Mode 1 Pulse Lab KPICards | generator could not capture render_kpi_grid cards "
+            "on the Helion Mode 1 surface | — | — | — |"
+        )
+    else:
+        for c in mode1_cards:
+            num, _lim = _printed(c)
+            rows.append(
+                f"| {c.label} | Mode 1 KPICard ({c.kind.name.lower()}) | {num} {c.unit} | "
+                f"ui.helion_pulse_lab._mode1_kpi_cards | none for the value; "
+                "Q_eng card uses breakeven reference 1, not a safety trip |"
+            )
+    for m in mode1_metrics:
+        rows.append(_helion_metric_row(m, eq=eq, disp=disp))
+
+    at2 = _run("Helion", {"helion_lab_mode": MODE_GAP}, [])
+    mode2_only = [m for m in at2.metric if m.label in _HELION_Q or str(m.label).startswith("IF ·")]
+    if not mode2_only:
+        rows.append(
+            "| Mode 2 Pulse Lab metrics | generator could not see Mode 2 st.metric readouts "
+            "on the Helion Mode 2 surface | — | — | — |"
+        )
+    else:
+        for m in mode2_only:
+            rows.append(_helion_metric_row(m, eq=eq, disp=disp))
     return rows
 
 
@@ -273,7 +296,10 @@ def _render() -> str:
     for k, info in REACTORS.items():
         out.append(f"| {info['name']} | {info.get('type', '')} | {' '.join(str(info['power']).split())} | "
                    "none — static facts; no status, no limit |")
-    out += ["", "## Helion — headline / section readouts (`st.metric`) with kind · source · threshold contract", "",
+    out += ["", "## Helion — Mode 1 KPICards + record `st.metric` + Mode 2 readout metrics", "",
+            "Mode 1 playhead cards are `KPICard`s (`render_kpi_grid`). Mode 2 live Q / combined / "
+            "distance are `st.metric`. Record ledger metrics remain `st.metric`. If a surface "
+            "cannot be captured, the table says so explicitly rather than omitting it.", "",
             "| Metric | Kind | Value (default Faithful pulse) | Source equation | Threshold |", "|---|---|---|---|---|"]
     out += helion_contract_rows() + [""]
     from ui.layout import _helion_limit_groups, _pwr_limit_groups

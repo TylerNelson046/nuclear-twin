@@ -258,6 +258,17 @@ Scenario surfaces list only the cards rendered *after* the scenario button click
 | Gross electric | informational | 50.12 MWe | 89% of ref | tokamak_dashboard._transient_kpi_cards | higher is safer | not a status input (informational/performance badge only) | — | — | — | ref 56.0 MWe | bar ticks only (non-status): warn tick 56 MWe; limit tick 56 MWe | Thermal→electric at your cycle efficiency · Q_eng 1.82 |
 | Net electric | informational | 22.62 MWe | 40% of ref | tokamak_dashboard._transient_kpi_cards | higher is safer | not a status input (informational/performance badge only) | — | — | — | ref 56.0 MWe | bar ticks only (non-status): warn tick 56 MWe; limit tick 56 MWe | Gross − house load (27.5 MWe heating wall-plug) |
 
+## Helion — Mode 1 Run the pulse (default Faithful)
+
+| Card | Kind | Printed value | Badge as rendered | Built by (status source) | Direction | Status rule | Warn (exact) | Trip/limit (exact) | Threshold role | Printed threshold line | Bar ticks on non-status cards | Description |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| T_i | informational | 4.504 keV | 34% of ref | kpi_card.make_informational_card | higher is safer | not a status input (informational/performance badge only) | — | — | — | ref 13.3 keV | bar ticks only (non-status): warn tick 13.3449022 keV; limit tick 13.3449022 keV | Ion temperature at the playhead. |
+| T_e | informational | 1.429 keV | INFO | kpi_card.make_informational_card | higher is safer | not a status input (informational/performance badge only) | — | — | — | (none) | — | Electron temperature at the playhead. |
+| T_i/T_e | informational | 3.153 — | INFO | kpi_card.make_informational_card | higher is safer | not a status input (informational/performance badge only) | — | — | — | (none) | — | Ion/electron temperature ratio — integration output, not an input. |
+| Cumulative fusion | informational | 0 J | INFO | kpi_card.make_informational_card | higher is safer | not a status input (informational/performance badge only) | — | — | — | (none) | — | Running fusion yield [H-14] at the playhead. |
+| Cumulative recovered | informational | 0 J | 0% of ref | kpi_card.make_informational_card | higher is safer | not a status input (informational/performance badge only) | — | — | — | ref 5000000 J | bar ticks only (non-status): warn tick 5000000 J; limit tick 5000000 J | Running recovered energy [H-15] at the playhead. |
+| Q_eng | performance | 0.0321 — | 3% of target | helion_pulse_lab._mode1_kpi_cards | higher is safer | not a status input (informational/performance badge only) | — | — | — | breakeven 1.000 | bar ticks only (non-status): warn tick 0.5 —; limit tick 1 — | End-of-pulse wall-plug gain (not a running value). |
+
 ## Homepage — reactor cards (static descriptive cards, not KPICards)
 
 | Card | Type | Power line | Value/status/threshold |
@@ -267,13 +278,21 @@ Scenario surfaces list only the cards rendered *after* the scenario button click
 | Tokamak | Magnetic-Confinement Fusion | ITER 500 MW / SPARC 140 MW (D–T) | none — static facts; no status, no limit |
 | Helion FRC | Field-Reversed Configuration | D–He³ pulsed fusion | none — static facts; no status, no limit |
 
-## Helion — headline / section readouts (`st.metric`) with kind · source · threshold contract
+## Helion — Mode 1 KPICards + record `st.metric` + Mode 2 readout metrics
+
+Mode 1 playhead cards are `KPICard`s (`render_kpi_grid`). Mode 2 live Q / combined / distance are `st.metric`. Record ledger metrics remain `st.metric`. If a surface cannot be captured, the table says so explicitly rather than omitting it.
 
 | Metric | Kind | Value (default Faithful pulse) | Source equation | Threshold |
 |---|---|---|---|---|
-| Q sci (fusion ÷ heating) | informational readout (st.metric, helion_sections) | 3.22e-05 | [H-17] Q_sci = fusion power / plasma heating (Faithful ledger) | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
-| Fusion shortfall vs breakeven | informational readout (st.metric, helion_sections) | ~31,050× | 1 / Q_sci (derived from [H-17]); ~N× short of Q_sci = 1 | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
-| Q eng (recovered ÷ input) | informational readout (st.metric, helion_sections) | 0.032082 | [H-15] Q_eng = recovered energy / E_cap (Faithful ledger, η_circuit = 0) | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
+| T_i | Mode 1 KPICard (informational) | 4.504 keV | ui.helion_pulse_lab._mode1_kpi_cards | none for the value; Q_eng card uses breakeven reference 1, not a safety trip |
+| T_e | Mode 1 KPICard (informational) | 1.429 keV | ui.helion_pulse_lab._mode1_kpi_cards | none for the value; Q_eng card uses breakeven reference 1, not a safety trip |
+| T_i/T_e | Mode 1 KPICard (informational) | 3.153 — | ui.helion_pulse_lab._mode1_kpi_cards | none for the value; Q_eng card uses breakeven reference 1, not a safety trip |
+| Cumulative fusion | Mode 1 KPICard (informational) | 0 J | ui.helion_pulse_lab._mode1_kpi_cards | none for the value; Q_eng card uses breakeven reference 1, not a safety trip |
+| Cumulative recovered | Mode 1 KPICard (informational) | 0 J | ui.helion_pulse_lab._mode1_kpi_cards | none for the value; Q_eng card uses breakeven reference 1, not a safety trip |
+| Q_eng | Mode 1 KPICard (performance) | 0.0321 — | ui.helion_pulse_lab._mode1_kpi_cards | none for the value; Q_eng card uses breakeven reference 1, not a safety trip |
+| Q sci (fusion ÷ heating) | informational readout (st.metric, helion_sections / pulse_lab) | 3.22e-05 | [H-17] Q_sci = fusion power / plasma heating (Faithful ledger) | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
+| Fusion shortfall vs breakeven | informational readout (st.metric, helion_sections / pulse_lab) | ~31,050× | 1 / Q_sci (derived from [H-17]); ~N× short of Q_sci = 1 | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
+| Q eng (recovered ÷ input) | informational readout (st.metric, helion_sections / pulse_lab) | 0.032082 | [H-15] Q_eng = recovered energy / E_cap (Faithful ledger, η_circuit = 0) | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
 | Ion Temp | informational readout (st.metric) | 13.45 keV | §2a state / [H-7] | none — no status, no limit, no warn/trip (value + unit only) |
 | Ion vs Electron Temp Ratio | informational readout (st.metric) | 2.66 | §2a live ratio — load-bearing, contested (R7); never assumed equal | none — no status, no limit, no warn/trip (value + unit only) |
 | Lawson Triple Product | informational readout (st.metric) | 4.77e+18 m⁻³·keV·s | [H-17] n_i·T_i·τ_E | none — no status, no limit, no warn/trip (value + unit only) |
@@ -294,6 +313,12 @@ Scenario surfaces list only the cards rendered *after* the scenario button click
 | Fusion Energy | informational readout (st.metric) | 6.46 J | §2a E_fus_cum / [H-13] | none — no status, no limit, no warn/trip (value + unit only) |
 | Stability Margin | informational readout (st.metric) | 25.32 | [H-16] stability proxy | none — no status, no limit, no warn/trip (value + unit only) |
 | Elongation | informational readout (st.metric) | 3.03 | [H-16] l_s/(2·r_s) | none — no status, no limit, no warn/trip (value + unit only) |
+| IF · live Q_eng | informational readout (st.metric, helion_sections / pulse_lab) | 0.032082 | conditional Q_eng at current Mode 2 dials — not a model prediction | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
+| Combined ceiling | informational readout (st.metric, helion_sections / pulse_lab) | 0.933115 | gap method — five dials at most favorable; exact computed Q_eng | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
+| Distance to breakeven | informational readout (st.metric, helion_sections / pulse_lab) | 0.967918 | max(0, 1 − live Q_eng) | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
+| Q sci (fusion ÷ heating) | informational readout (st.metric, helion_sections / pulse_lab) | 3.22e-05 | [H-17] Q_sci = fusion power / plasma heating (Faithful ledger) | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
+| Fusion shortfall vs breakeven | informational readout (st.metric, helion_sections / pulse_lab) | ~31,050× | 1 / Q_sci (derived from [H-17]); ~N× short of Q_sci = 1 | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
+| Q eng (recovered ÷ input) | informational readout (st.metric, helion_sections / pulse_lab) | 0.032082 | [H-15] Q_eng = recovered energy / E_cap (Faithful ledger, η_circuit = 0) | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
 
 ## Theoretical Limits panel — PWR (name → value/source text as rendered)
 
@@ -353,4 +378,4 @@ Scenario surfaces list only the cards rendered *after* the scenario button click
 - Share of primary power delivered → 33.0 % · 44.0 % · 15.7 % · -96.8 %
 - ⑥ × capacity factor → 94.7 % · 90.0 % · 75.0 % · —
 
-_Total KPICard rows across surfaces: 167._
+_Total KPICard rows across surfaces: 173._

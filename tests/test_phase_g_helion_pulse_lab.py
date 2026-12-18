@@ -30,10 +30,16 @@ from sim_runner import dual_gain_for
 from physics.helion.single_pulse import PulsePhaseId
 
 
-# Phase E / G audited anchors.
+# Phase E / G audited anchors; G.5 five-dial ceilings.
 _FAITHFUL_Q_ENG = 0.032081840204512276
 _SOURCES_PCT = 3.2080896535
 _SINKS_PCT = 96.7919103465
+_COMBINED_CEILING = 0.9331149315944139
+_ETA_CIRCUIT_SOLO = 0.923698762707082
+_E_CAP_SOLO = 0.16040920102256137
+_MODE1_KPI_LABELS = (
+    "T_i", "T_e", "T_i/T_e", "Cumulative fusion", "Cumulative recovered", "Q_eng",
+)
 
 
 def _all_text(at) -> str:
@@ -190,8 +196,10 @@ def test_g5_gap_ceilings_report_combined_exactly() -> None:
     params = nominal_single_pulse_params()
     faithful = compute_polaris_snapshot(params)
     ceilings = compute_gap_ceilings(faithful.result, params)
-    assert isinstance(ceilings.q_combined, float)
-    assert np.isfinite(ceilings.q_combined)
+    assert ceilings.q_combined == pytest.approx(_COMBINED_CEILING, abs=5e-4)
+    assert ceilings.q_eta_circuit_alone == pytest.approx(_ETA_CIRCUIT_SOLO, abs=5e-4)
+    assert ceilings.q_e_cap_alone == pytest.approx(_E_CAP_SOLO, abs=5e-4)
+    assert ceilings.q_combined < 1.0
 
 
 # ---------------------------------------------------------------------------
@@ -210,7 +218,8 @@ def test_g5_mode1_renders_without_exception(helion_lab_page) -> None:
     text = _all_text(helion_lab_page)
     assert "Run the pulse" in text
     assert "The record — full energy ledger" in text
-    assert "T_i/T_e —" not in text or "T_i/T_e — Ion" not in text
+    assert "T_i/T_e — Ion" not in text
+    assert not any("T_i/T_e" in lab for lab in _slider_labels(helion_lab_page))
 
 
 def test_g5_mode1_zero_lever_sliders_three_graphs_six_kpis(helion_lab_page) -> None:
@@ -241,11 +250,19 @@ def test_g5_mode1_zero_lever_sliders_three_graphs_six_kpis(helion_lab_page) -> N
         or ("T_i/T_e" in names and "Cumulative fusion" not in names and "T_i" not in names)
     ]
     assert len(mode1_charts) == 3
+    import re
+
+    # Count rendered Mode 1 KPI cards from the single kl-grid markdown element.
+    grids = []
+    for el in helion_lab_page.markdown:
+        html = str(getattr(el, "value", "") or "")
+        labs = re.findall(r'class="kl-label">([^<]+)', html)
+        if labs:
+            grids.append(labs)
+    assert len(grids) == 1, grids
+    assert grids[0] == list(_MODE1_KPI_LABELS), grids[0]
+    assert len(grids[0]) == 6
     body = _all_text(helion_lab_page)
-    for want in (
-        "T_i", "T_e", "T_i/T_e", "Cumulative fusion", "Cumulative recovered", "Q_eng",
-    ):
-        assert want in body, f"missing Mode 1 KPI: {want}"
     assert "Peak T_i (achieved" in body
 
 
@@ -398,6 +415,37 @@ def test_g5_combined_ceiling_exposed_exact() -> None:
     assert not at.exception, [str(e) for e in at.exception]
     ceilings = at.session_state["helion_lab_gap_ceilings"]
     body = _all_text(at)
-    # Combined ceiling printed exactly (enough digits to match).
-    assert f"{float(ceilings.q_combined):.6f}" in body
+    # Production-path numeric pin (same standard as the removed Phase G pin).
+    assert float(ceilings.q_combined) == pytest.approx(_COMBINED_CEILING, abs=5e-4)
+    assert float(ceilings.q_eta_circuit_alone) == pytest.approx(_ETA_CIRCUIT_SOLO, abs=5e-4)
+    assert float(ceilings.q_e_cap_alone) == pytest.approx(_E_CAP_SOLO, abs=5e-4)
+    metrics = {str(m.label): str(m.value) for m in at.metric}
+    assert "Combined ceiling" in metrics
+    assert float(metrics["Combined ceiling"]) == pytest.approx(_COMBINED_CEILING, abs=5e-4)
     assert "IF · live Q_eng" in body
+    low = body.lower()
+    assert "does not close" in low
+    assert "insufficient" in low
+
+
+def test_g5_confinement_required_is_out_of_range_text() -> None:
+    def _script() -> None:
+        import streamlit as st
+        import ui.helion_panel as hp
+        from ui.helion_pulse_lab import MODE_GAP as _MG
+
+        st.session_state["helion_lab_mode"] = _MG
+        hp.render_helion_panel(include_sidebar=True)
+
+    at = AppTest.from_function(_script)
+    at.run(timeout=400)
+    assert not at.exception, [str(e) for e in at.exception]
+    captions = [str(c.value) for c in at.caption]
+    conf_caps = [c for c in captions if "1.0 = model as-is" in c]
+    assert conf_caps, captions
+    assert "beyond this dial's range" in conf_caps[0]
+    # Raw extrapolated required (~2.86e6) must not appear on the confinement caption.
+    assert "2857025" not in conf_caps[0]
+    assert "2.86e" not in conf_caps[0].lower()
+    ceilings = at.session_state["helion_lab_gap_ceilings"]
+    assert float(ceilings.conf_required) > float(cfg.CONFINEMENT_MULTIPLIER_CEILING)

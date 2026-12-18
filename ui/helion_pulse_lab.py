@@ -899,26 +899,42 @@ def _frac_to_pct_tenths(frac: float) -> float:
     return round(float(frac) * 1000.0) / 10.0
 
 
+_OUT_OF_RANGE = "beyond this dial's range"
+
+
 def _fmt_req(val: float, *, kind: str) -> str:
+    """Required-value caption for a Mode 2 dial. Out-of-range never prints the raw number."""
     if not math.isfinite(val):
         return "unreachable"
     if kind == "eq":
-        if val < float(cfg.EQUIPARTITION_MULTIPLIER_FLOOR) - 1e-12:
-            return f"{val:.3g} (below floor — unreachable in band)"
+        lo = float(cfg.EQUIPARTITION_MULTIPLIER_FLOOR)
+        hi = float(cfg.EQUIPARTITION_MULTIPLIER_CEILING)
+        if val < lo - 1e-12 or val > hi + 1e-12:
+            return _OUT_OF_RANGE
         return f"{val:.3g}"
     if kind == "conf":
-        if val > float(cfg.CONFINEMENT_MULTIPLIER_CEILING) + 1e-12:
-            return f"{val:.3g} (above ceiling — unreachable in band)"
+        lo = float(cfg.CONFINEMENT_MULTIPLIER_FLOOR)
+        hi = float(cfg.CONFINEMENT_MULTIPLIER_CEILING)
+        if val < lo - 1e-12 or val > hi + 1e-12:
+            return _OUT_OF_RANGE
         return f"{val:.3g}"
     if kind == "eta":
-        if val > 1.0:
-            return f"{val:.3f} (beyond 100%)"
+        # η_recover dial 0–95%.
+        hi = float(cfg.ETA_RECOVER_CEILING)
+        if val < -1e-12 or val > hi + 1e-12:
+            return _OUT_OF_RANGE
+        return f"{val:.3f}"
+    if kind == "eta_circuit":
+        hi = float(cfg.ETA_CIRCUIT_SLIDER_MAX)
+        if val < -1e-12 or val > hi + 1e-12:
+            return _OUT_OF_RANGE
         return f"{val:.3f}"
     if kind == "e_cap":
-        mj = val / 1e6
-        if mj < float(cfg.HELION_EXP_E_CAP_LO) / 1e6 - 1e-12:
-            return f"{mj:.3g} MJ (below 1 MJ floor — unreachable in band)"
-        return f"{mj:.3g} MJ"
+        lo = float(cfg.HELION_EXP_E_CAP_LO)
+        hi = float(cfg.HELION_EXP_E_CAP_HI)
+        if val < lo - 1e-9 or val > hi + 1e-9:
+            return _OUT_OF_RANGE
+        return f"{val / 1e6:.3g} MJ"
     return f"{val:.4g}"
 
 
@@ -1019,7 +1035,7 @@ def render_mode2_sliders(ceilings: GapCeilingBundle) -> Mode2Settings:
     )
     st.caption(
         f"Demonstrated ceiling {demo_pct:g}%. Required: "
-        f"{_fmt_req(ceilings.eta_circuit_required, kind='eta')}. "
+        f"{_fmt_req(ceilings.eta_circuit_required, kind='eta_circuit')}. "
         f"Solo ceiling Q_eng = {ceilings.q_eta_circuit_alone:.4f}."
     )
 
@@ -1086,6 +1102,16 @@ def _render_mode2_readout(
         f"η_circuit: {ceilings.q_eta_circuit_alone:.4f} · "
         f"E_cap@1 MJ: {ceilings.q_e_cap_alone:.4f}."
     )
+    if ceilings.q_combined < NET_POWER_Q_ENG:
+        st.info(
+            "Combined ceiling stays below breakeven — public numbers do not close "
+            "the energy balance in this 0D closure. Insufficient to reach Q_eng = 1."
+        )
+    else:
+        st.info(
+            "Combined ceiling is at or above unity only under those IF dials — "
+            "not a prediction."
+        )
     # Distance bar — no stacked legend.
     pct = min(max(q_live, 0.0), 1.0) * 100.0
     fig = go.Figure()

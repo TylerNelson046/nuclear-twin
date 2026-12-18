@@ -355,7 +355,8 @@ def _render_gap_table(bundle: HelionExhibitBundle, ceilings=None) -> None:
 
     st.caption(
         "Gap numbers use Faithful Q_eng as baseline, then disclosed counterfactuals "
-        "(equipartition / confinement multipliers + post-hoc η_recover / η_circuit / E_cap)."
+        "(equipartition / confinement multipliers + post-hoc η_recover / η_circuit / E_cap). "
+        "Solo ceilings that leave a dial short of Q_eng = 1 are insufficient alone."
     )
     st.markdown(
         "| Dial | Faithful floor | What would have to be true? |\n"
@@ -368,23 +369,35 @@ def _render_gap_table(bundle: HelionExhibitBundle, ceilings=None) -> None:
         f"(true analytic req E_cap ≤ {gap.e_cap.required / 1e6:.2f} MJ) |\n"
         f"| Equipartition mult. | 1.0 (classical [H-9]) | "
         f"solo floor → Q_eng ≈ {ceilings.q_eq_alone:.6f} "
-        f"(vs Faithful {q0:.6f}); required {_fmt_req_safe(ceilings.eq_required)} |\n"
+        f"(vs Faithful {q0:.6f}); required "
+        f"{_fmt_req_safe(ceilings.eq_required, lo=cfg.EQUIPARTITION_MULTIPLIER_FLOOR, hi=cfg.EQUIPARTITION_MULTIPLIER_CEILING)} |\n"
         f"| Confinement mult. | 1.0 (model as-is [H-11]) | "
         f"solo ceiling → Q_eng ≈ {ceilings.q_conf_alone:.6f}; "
-        f"required {_fmt_req_safe(ceilings.conf_required)} |\n"
+        f"required {_fmt_req_safe(ceilings.conf_required, lo=cfg.CONFINEMENT_MULTIPLIER_FLOOR, hi=cfg.CONFINEMENT_MULTIPLIER_CEILING)} |\n"
         f"| η_circuit | 0 (Faithful pin) | "
-        f"requires η_circuit ≥ {eta_c_req:.3f} on Faithful traj for Q_eng = 1; "
+        f"requires η_circuit ≥ {_fmt_req_safe(eta_c_req, lo=0.0, hi=float(cfg.ETA_CIRCUIT_SLIDER_MAX))} "
+        f"on Faithful traj for Q_eng = 1; "
         f"S10 demonstrated ≤ {eta_c_demo:.2f} |"
     )
     st.markdown(
         f"**Combined ceiling (all five most favorable):** Q_eng = **{q_combined:.6f}** "
-        f"(target {NET_POWER_Q_ENG:.0f}) — reported exactly as computed."
+        f"(target {NET_POWER_Q_ENG:.0f}) — reported exactly as computed. "
+        + (
+            "Insufficient — does not close the energy balance."
+            if q_combined < NET_POWER_Q_ENG
+            else "At/above unity under those IF assumptions only — not a prediction."
+        )
     )
 
 
-def _fmt_req_safe(val: float) -> str:
+def _fmt_req_safe(val: float, *, lo: float | None = None, hi: float | None = None) -> str:
+    """Record gap-table required value; out-of-range never prints the raw number."""
     if not math.isfinite(val):
         return "unreachable"
+    if lo is not None and val < float(lo) - 1e-12:
+        return "beyond this dial's range"
+    if hi is not None and val > float(hi) + 1e-12:
+        return "beyond this dial's range"
     return f"{val:.4g}"
 
 

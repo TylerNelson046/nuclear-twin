@@ -197,15 +197,15 @@ def test_e_helion_gap_table_names_eta_circuit_and_combined_at_95() -> None:
     at.run(timeout=300)
     assert not at.exception, [str(e) for e in at.exception]
     body = _page_text(at)
-    assert "requires η_circuit" in body or "η_circuit ≥" in body
-    assert "Combined ceiling" in body or "combined ceiling" in body.lower()
-    assert "97.5" in body or "0.975" in body
+    assert "requires η_circuit" in body
+    assert "Combined ceiling" in body
+    assert "0.975" in body
     assert not any(
         "f_rep" in str(s.label).lower() or "repetition" in str(s.label).lower()
         for s in at.sidebar.slider
     )
     assert "L4 —" not in body
-    assert "T_i/T_e —" not in body or "T_i/T_e — Ion" not in body
+    assert "T_i/T_e — Ion" not in body
     assert "η_recover" in body
     assert "η_circuit" in body
 
