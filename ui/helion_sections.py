@@ -485,45 +485,26 @@ def _render_lever_strip(bundle: HelionExhibitBundle) -> None:
     )
 
 
-def _render_gap_table(bundle: HelionExhibitBundle) -> None:
-    """'What would have to be true?' — Ti/Te Q, true η/E_cap reqs, combined energy derivation."""
-    gap = bundle.gap
+def _render_gap_table(bundle: HelionExhibitBundle, ceilings=None) -> None:
+    """'What would have to be true?' — Ti/Te Q, true η/E_cap reqs, combined energy derivation.
+
+    Uses the same gap-ceiling helper as the Pulse Lab Beyond-Lackner panel when
+    ``ceilings`` is provided (single method — no second computation path).
+    """
+    from ui.helion_pulse_lab import GapCeilingBundle, compute_gap_ceilings
+
+    if ceilings is None:
+        ceilings = compute_gap_ceilings(bundle.faithful.result, bundle.params)
+    assert isinstance(ceilings, GapCeilingBundle)
+    gap = ceilings.gap
     q0 = gap.q_eng_baseline
-    budget = cycle_budget_for(bundle.faithful.result)
-    e_cap = float(budget.E_cap)
-    e_vac = float(budget.partition.E_vacuum_field)
-    e_plasma = float(budget.eta_recover) * (
-        float(budget.stages.W_exp) + float(budget.stages.E_fus_charged_coupled)
-    )
-    if e_vac > 0.0 and math.isfinite(q0):
-        eta_c_req = max(0.0, (e_cap - e_plasma) / e_vac)
-    else:
-        eta_c_req = float("inf")
+    e_cap = ceilings.e_cap
+    eta_c_req = ceilings.eta_circuit_required
     eta_c_demo = float(cfg.ETA_CIRCUIT_MAX)
     eta_c_hyp = float(cfg.ETA_CIRCUIT_SLIDER_MAX)
-
-    # Counterfactual: T_i/T_e alone at ceiling, Faithful η_recover / η_circuit=0.
-    ti_te_traj = run_mode_a(
-        bundle.params,
-        profile=EXPERIMENTAL,
-        constant_overrides=bundle.baseline,
-        lever_overrides={"ti_te_ratio": TI_TE_RATIO_CEILING},
-    )
-    q_ti_te_alone = float(q_eng_at_recovery(
-        ti_te_traj,
-        eta_recover=ETA_RECOVER_DEFAULT,
-        baseline=bundle.baseline,
-        eta_circuit=0.0,
-    ))
-
-    # Combined IF ceilings (η_recover=0.95, η_circuit=0.95, T_i/T_e=10).
-    q_combined = float(q_eng_at_recovery(
-        ti_te_traj,
-        eta_recover=ETA_RECOVER_CEILING,
-        baseline=bundle.baseline,
-        eta_circuit=eta_c_demo,
-    ))
-    e_rec_comb = float(q_combined * e_cap) if math.isfinite(q_combined) else float("nan")
+    q_ti_te_alone = ceilings.q_ti_te_alone
+    q_combined = ceilings.q_combined
+    e_rec_comb = ceilings.e_recovered_combined
 
     st.caption(
         "Gap numbers use the shared Faithful Q_eng as the baseline, then disclosed "
@@ -571,15 +552,15 @@ def _render_gap_table(bundle: HelionExhibitBundle) -> None:
 
 
 def render_helion_narrative() -> None:
-    """Lackner exhibit — shared Faithful ledger + disclosed counterfactuals.
+    """Phase G Pulse Lab on top; Phase E ledger / gap record demoted below.
 
-    1. Question
-    2. One pulse energy ledger (Faithful) — every E_cap term + fusion aside
-    3. Lackner-faithful vs Helion-favorable assumptions
-    4. Exactly 3 contested levers (isolated marginals; L3 honesty)
-    5. Gap table (Ti/Te Q, η/E_cap reqs, combined @ .95)
-    6. Short conclusion
+    Lab (interaction): fire/scrub a cached pulse trajectory, KPIs at the playhead,
+    Faithful ⇄ Helion-favorable toggle with ghost overlay, Beyond-Lackner panel.
+    Below (unchanged record): one-pulse energy ledger, E_cap partition, sources &
+    sinks, gap table. Full Lackner argument text lives in a collapsed expander.
     """
+    from ui.helion_pulse_lab import compute_gap_ceilings, render_pulse_lab
+
     params = _narrative_base_params()
     faithful = _ensure_faithful_snapshot(params)
 
@@ -597,12 +578,21 @@ def render_helion_narrative() -> None:
         eta_circuit=eta_circuit,
         faithful=faithful,
     )
+    ceilings = compute_gap_ceilings(bundle.faithful.result, bundle.params)
 
-    # 1. Question
-    st.header("Can the public numbers close the energy balance?")
-    st.markdown(blurb("helion_intro"))
+    # ── Pulse Lab (top) ──────────────────────────────────────────────────────
+    render_pulse_lab(
+        params,
+        eta_recover=eta_recover,
+        ti_te=ti_te,
+        eta_circuit=eta_circuit,
+        faithful_result=bundle.faithful.result,
+        ceilings=ceilings,
+    )
 
-    # 2. One pulse energy ledger
+    st.divider()
+
+    # ── Phase E record (demoted, values unchanged) ───────────────────────────
     st.subheader("One pulse energy ledger (Faithful)")
     st.caption(
         f"Shared Faithful [H-15] cycle budget — same machine, n_points={_SECTION_N_POINTS}, "
@@ -631,7 +621,7 @@ def render_helion_narrative() -> None:
     )
     cols[2].metric(
         "Q eng (recovered ÷ input)",
-        f"{bundle.faithful_q_eng:.4f}",
+        f"{bundle.faithful_q_eng:.6f}",
         help=blurb("helion_kpi_q_eng_detail") or None,
     )
     budget = cycle_budget_for(bundle.faithful.result)
@@ -651,15 +641,9 @@ def render_helion_narrative() -> None:
 
     st.divider()
 
-    # 3. Faithful vs Helion-favorable
     st.subheader("Lackner-faithful versus Helion-favorable assumptions")
-    st.markdown(blurb("helion_beat_critique"))
-    _render_lackner_dispute()
     _render_assumptions_block()
 
-    st.divider()
-
-    # 4. Contested levers only (no sensitivity / radiation / Q-strip sprawl)
     st.subheader("Contested levers that move the answer")
     st.markdown(
         "Three contested IF levers on this engine: η_recover, T_i/T_e, and η_circuit. "
@@ -667,15 +651,13 @@ def render_helion_narrative() -> None:
     )
     _render_lever_strip(bundle)
 
-    st.divider()
-
-    # 5. Gap table
     st.subheader("What would have to be true?")
-    _render_gap_table(bundle)
+    _render_gap_table(bundle, ceilings=ceilings)
 
-    st.divider()
-
-    # 6. Conclusion
-    st.subheader("What public data cannot settle")
-    st.markdown(blurb("helion_beat_why_0d"))
-    st.warning(blurb("helion_ti_te_caveat"))
+    with st.expander("The Lackner argument — full text", expanded=False):
+        st.markdown(blurb("helion_intro"))
+        st.markdown(blurb("helion_beat_critique"))
+        _render_lackner_dispute()
+        st.subheader("What public data cannot settle")
+        st.markdown(blurb("helion_beat_why_0d"))
+        st.warning(blurb("helion_ti_te_caveat"))

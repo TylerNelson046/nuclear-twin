@@ -482,6 +482,118 @@ def integrate_stage_energies(
     )
 
 
+@dataclass(frozen=True)
+class CumulativeStageSeries:
+    """[H-15] Per-sample running totals from the same quadrature as StageEnergies.
+
+    Presentation-only additive series — does not alter ``integrate_stage_energies``
+    or ``compute_cycle_energy_budget``. Final samples equal the stage integrals.
+    """
+
+    t: NDArray[np.float64]                       # [s]
+    W_in_cum: NDArray[np.float64]                # [J]
+    W_exp_cum: NDArray[np.float64]               # [J]
+    E_fus_charged_coupled_cum: NDArray[np.float64]  # [J]
+    E_fus_total_cum: NDArray[np.float64]         # [J] from state idx 8
+
+
+def integrate_stage_energy_series(
+    sol,
+    schedule: PulseSchedule,
+    r_w: float = cfg.HELION_R_W,
+    y0: NDArray[np.float64] | None = None,
+) -> CumulativeStageSeries:
+    """[H-15] Same midpoint/left-endpoint loop as ``integrate_stage_energies``, sampled.
+
+    Args:
+        sol:       object with .t [s] and .y [11 × n]
+        schedule:  B_w(t) driver
+        r_w:       wall/coil radius [m]
+        y0:        initial state (inventory / V_0 on adiabatic legs)
+    Returns:
+        CumulativeStageSeries with running W_in, W_exp, charged-fusion coupled, E_fus
+    """
+    t = np.asarray(sol.t, dtype=np.float64)
+    y = np.asarray(sol.y, dtype=np.float64)
+    n = int(t.shape[0])
+    inventory = ParticleInventory.from_state(y0) if y0 is not None else None
+    V_0 = None
+    if y0 is not None:
+        st0 = unpack(y0)
+        V_0 = plasma_volume(st0["r_s"], st0["l_s"])
+
+    W_in_cum = np.zeros(n, dtype=np.float64)
+    W_exp_cum = np.zeros(n, dtype=np.float64)
+    E_fus_ch_burn_cum = np.zeros(n, dtype=np.float64)
+    W_in = W_exp = E_fus_charged_burn = 0.0
+
+    for k in range(n - 1):
+        dt = float(t[k + 1] - t[k])
+        tk = float(t[k])
+        phase = schedule.phase_at(tk)
+        snap = power_snapshot(y[:, k], schedule, tk, r_w, V_0, inventory)
+        V = _plasma_volume_at(y, k, schedule, V_0, inventory, tk)
+
+        dW_comp, dB_w_dt = _flux_change_work_midpoint(
+            y, t, k, schedule, dt, r_w, V_0, inventory,
+        )
+        if dB_w_dt > 0.0 and dW_comp > 0.0:
+            W_in += dW_comp
+        elif dB_w_dt < 0.0 and dW_comp < 0.0:
+            W_exp += abs(dW_comp)
+
+        E_fus_ch = (snap.P_fus_i + snap.P_fus_e) * V * dt
+        if phase == PulsePhaseId.BURN:
+            E_fus_charged_burn += E_fus_ch
+
+        W_in_cum[k + 1] = W_in
+        W_exp_cum[k + 1] = W_exp
+        E_fus_ch_burn_cum[k + 1] = E_fus_charged_burn
+
+    coupling = float(cfg.CHARGED_FUSION_RECOVERY_COUPLING)
+    return CumulativeStageSeries(
+        t=t,
+        W_in_cum=W_in_cum,
+        W_exp_cum=W_exp_cum,
+        E_fus_charged_coupled_cum=coupling * E_fus_ch_burn_cum,
+        E_fus_total_cum=y[IDX_E_FUS_CUM, :].copy(),
+    )
+
+
+def recovered_energy_series(
+    series: CumulativeStageSeries,
+    *,
+    eta_recover: float,
+    eta_circuit: float,
+    E_vacuum_field: float,
+    k_circuit_credit: int | None = None,
+) -> NDArray[np.float64]:
+    """[H-15] Running E_recovered from cumulative stage work + vacuum-field credit [J].
+
+    Plasma-coupled term tracks the stage series. Vacuum/coil circuit recovery is a
+    partition credit (not an ODE state); it steps on at ``k_circuit_credit`` (default:
+    last sample) so the final value matches ``CycleEnergyBudget.E_recovered``.
+
+    Args:
+        series:            cumulative stage series from ``integrate_stage_energy_series``
+        eta_recover:       single [H-15] recovery factor [—]
+        eta_circuit:       vacuum-field round-trip fraction [—]
+        E_vacuum_field:    partition slice [J]
+        k_circuit_credit:  sample index where η_circuit·E_vacuum is credited
+    Returns:
+        E_recovered_cum [J], length == len(series.t), non-decreasing when η≥0
+    """
+    eta = float(eta_recover)
+    e_rec = eta * (series.W_exp_cum + series.E_fus_charged_coupled_cum)
+    circuit = float(eta_circuit) * float(E_vacuum_field)
+    if circuit != 0.0:
+        k_on = len(series.t) - 1 if k_circuit_credit is None else int(k_circuit_credit)
+        k_on = max(0, min(k_on, len(series.t) - 1))
+        e_rec = e_rec.copy()
+        e_rec[k_on:] = e_rec[k_on:] + circuit
+    return e_rec
+
+
 def compute_cycle_energy_budget(
     sol,
     schedule: PulseSchedule,

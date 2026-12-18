@@ -602,12 +602,11 @@ _LEVER_SLIDER_LABELS: dict[str, str] = {
 
 
 def render_helion_panel(*, include_sidebar: bool = True) -> None:
-    """Helion panel — thin entry to the Phase E Lackner exhibit.
+    """Helion panel — thin entry to the Phase G Pulse Lab + Phase E ledger record.
 
-    Presentation only: one question, one Faithful ledger, Faithful vs favorable
-    assumptions, contested levers, gap table, conclusion. Physics engine and
-    honest-framing gates are unchanged. Cadence / recovery-approach / system-power
-    panels are not mounted (left on disk for Phase F).
+    Presentation only: Pulse Lab (fire/scrub trajectory) on top; Faithful ledger,
+    levers, and gap table demoted below. Physics engine and honest-framing gates
+    are unchanged. No cadence / f_rep / average-power views.
     """
     inject_dark_theme()
     _init_session_state()

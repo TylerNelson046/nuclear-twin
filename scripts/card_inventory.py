@@ -185,6 +185,19 @@ _HELION_Q = {
     "Q sci (fusion ÷ heating)": "[H-17] Q_sci = fusion power / plasma heating (Faithful ledger)",
     "Fusion shortfall vs breakeven": "1 / Q_sci (derived from [H-17]); ~N× short of Q_sci = 1",
     "Q eng (recovered ÷ input)": "[H-15] Q_eng = recovered energy / E_cap (Faithful ledger, η_circuit = 0)",
+    # Phase G Pulse Lab playhead / ceiling readouts (ui.helion_pulse_lab)
+    "T_i": "§2a / [H-7] ion temperature at playhead (cached trajectory)",
+    "T_e": "§2a / [H-8] electron temperature at playhead (cached trajectory)",
+    "T_i/T_e": "§2a live ratio at playhead — contested Lackner quantity",
+    "n_e": "[H-1] quasineutrality at playhead",
+    "Fusion energy (running)": "[H-14] cumulative fusion energy to playhead",
+    "Recovered energy (running)": "[H-15] cumulative recovered energy to playhead",
+    "Q_sci (end of pulse)": "[H-15] end-of-pulse Q_sci (not a running value)",
+    "Q_eng (end of pulse)": "[H-15] end-of-pulse Q_eng (not a running value)",
+    "η_recover solo ceiling": "gap method — Q_eng at η_recover ceiling alone",
+    "T_i/T_e solo ceiling": "gap method — Q_eng at T_i/T_e ceiling alone",
+    "η_circuit solo ceiling": "gap method — Q_eng at η_circuit S10 ceiling alone",
+    "Combined ceiling": "gap method — η_recover=0.95, η_circuit=0.95, T_i/T_e=10",
 }
 
 
