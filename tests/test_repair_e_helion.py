@@ -141,16 +141,18 @@ def helion_page():
 def test_e5_exhibit_structure_on_production_path(helion_page) -> None:
     assert not helion_page.exception, [str(e) for e in helion_page.exception]
     text = _all_text(helion_page)
+    exp_labels = " ".join(str(e.label) for e in helion_page.expander)
+    combined = f"{text}\n{exp_labels}"
     for phrase in (
-        "Can the public numbers close the energy balance?",
+        "Run the pulse",
+        "What would it take",
+        "The record — full energy ledger",
         "One pulse energy ledger",
         "Lackner-faithful versus Helion-favorable",
-        "Contested levers that move the answer",
-        "What would have to be true?",
         "What public data cannot settle",
         "Calibrated anchor",
     ):
-        assert phrase in text, f"missing exhibit text: {phrase}"
+        assert phrase in combined, f"missing exhibit text: {phrase}"
 
 
 def test_e5_no_dead_panel_or_r7_leakage_on_page(helion_page) -> None:
@@ -171,21 +173,23 @@ def test_e5_no_dead_panel_or_r7_leakage_on_page(helion_page) -> None:
 
 
 def test_e5_faithful_q_eng_invariant_when_circuit_slider_moves() -> None:
-    """AppTest: move η_circuit slider; Faithful Q_eng metric must not change."""
+    """AppTest: Mode 2 η_circuit moves; Faithful ledger Q_eng must not change."""
 
     def _script() -> None:
         import streamlit as st
         import ui.helion_panel as hp
+        from ui.helion_pulse_lab import MODE_GAP
 
         hp._init_session_state()
-        # Start at Faithful lock.
+        st.session_state["helion_lab_mode"] = MODE_GAP
         st.session_state["helion_lever_eta_circuit"] = 0
         hp.render_helion_panel(include_sidebar=True)
 
     at = AppTest.from_function(_script)
-    at.run(timeout=300)
+    at.run(timeout=400)
     assert not at.exception, [str(e) for e in at.exception]
 
+    # Faithful Q from the demoted record (expander still emits metrics).
     def _faithful_q(at_page) -> float | None:
         for m in at_page.metric:
             if "Q eng (recovered" in str(m.label):
@@ -195,14 +199,13 @@ def test_e5_faithful_q_eng_invariant_when_circuit_slider_moves() -> None:
     q_before = _faithful_q(at)
     assert q_before is not None, "Faithful Q eng metric missing"
 
-    # Move circuit slider into the demonstrated band (percent widget storage).
     slider = next(
-        (s for s in at.sidebar.slider if "η_circuit" in str(s.label) or "circuit" in str(s.label).lower()),
+        (s for s in at.slider if "η_circuit" in str(s.label) or "circuit" in str(s.label).lower()),
         None,
     )
-    assert slider is not None, "η_circuit slider missing from sidebar"
-    slider.set_value(90)  # 90%
-    at.run(timeout=300)
+    assert slider is not None, "η_circuit slider missing from Mode 2"
+    slider.set_value(90.0)
+    at.run(timeout=400)
     assert not at.exception, [str(e) for e in at.exception]
     q_after = _faithful_q(at)
     assert q_after is not None
@@ -212,12 +215,7 @@ def test_e5_faithful_q_eng_invariant_when_circuit_slider_moves() -> None:
 
 
 def test_e5_lever_persistence_across_family_switch() -> None:
-    """Helion → leave → Helion keeps T_i/T_e via helion_persisted_levers.
-
-    Exercises the same persist-on-leave / restore-on-entry helpers that
-    ``route_active_reactor`` calls, without mounting the full PWR dashboard
-    (Tokamak/MSR worker owns that surface).
-    """
+    """Helion → leave → Helion keeps Mode 2 dials via helion_persisted_levers."""
 
     def _script() -> None:
         import streamlit as st
@@ -227,55 +225,49 @@ def test_e5_lever_persistence_across_family_switch() -> None:
         from ui.helion_sections import persist_helion_levers, restore_helion_levers
 
         _init_session_state()
-        # Non-default contested ratio while "on Helion".
-        st.session_state["helion_lever_ti_te"] = 7.5
+        st.session_state["helion_lever_eq_mult"] = 0.5
+        st.session_state["helion_lever_conf_mult"] = 2.0
+        st.session_state["helion_lever_e_cap_mj"] = 3.0
         st.session_state["helion_lever_eta_recover"] = int(
             round(float(cfg.ETA_RECOVER_DEFAULT) * 100.0)
         )
         st.session_state["helion_lever_eta_circuit"] = 0
-        st.session_state["helion_lever_f_rep"] = float(cfg.F_REP_DEFAULT_HZ)
 
-        # Leave Helion: persist into non-widget keys, then drop widget keys
-        # (simulates Streamlit discarding unmounted family widgets).
         persist_helion_levers()
         for key in (
-            "helion_lever_ti_te",
+            "helion_lever_eq_mult",
+            "helion_lever_conf_mult",
+            "helion_lever_e_cap_mj",
             "helion_lever_eta_recover",
             "helion_lever_eta_circuit",
-            "helion_lever_f_rep",
         ):
             del st.session_state[key]
 
-        # Re-enter Helion: restore into widget keys before sidebar mounts.
         restore_helion_levers()
-        st.write(f"ti_te={st.session_state['helion_lever_ti_te']}")
+        st.write(f"eq={st.session_state['helion_lever_eq_mult']}")
 
     at = AppTest.from_function(_script)
     at.run(timeout=120)
     assert not at.exception, [str(e) for e in at.exception]
-    assert float(at.session_state["helion_lever_ti_te"]) == pytest.approx(7.5)
+    assert float(at.session_state["helion_lever_eq_mult"]) == pytest.approx(0.5)
     persisted = at.session_state["helion_persisted_levers"]
     assert isinstance(persisted, dict)
-    assert float(persisted["ti_te"]) == pytest.approx(7.5)
+    assert float(persisted["eq_mult"]) == pytest.approx(0.5)
+    assert float(persisted["conf_mult"]) == pytest.approx(2.0)
 
 
-def test_e5_seeded_ti_te_survives_first_sidebar_mount() -> None:
-    """Pre-seeded T_i/T_e must not be overwritten by first-visit ceiling init.
-
-    Persistence is leave/enter only — same-family mount must not write
-    ``helion_persisted_levers`` (that path was the η_circuit 90%→0% bug).
-    """
+def test_e5_seeded_mode2_survives_first_mount() -> None:
+    """Pre-seeded Mode 2 dial must not be clobbered on same-family mount."""
 
     def _script() -> None:
         import streamlit as st
         import ui.helion_panel as hp
 
-        st.session_state["helion_lever_ti_te"] = 8.0
+        st.session_state["helion_lever_eq_mult"] = 0.25
         hp.render_helion_panel(include_sidebar=True)
 
     at = AppTest.from_function(_script)
     at.run(timeout=300)
     assert not at.exception, [str(e) for e in at.exception]
-    assert float(at.session_state["helion_lever_ti_te"]) == pytest.approx(8.0)
-    # Must NOT restore-overwrite on same-family rerun: persist bag stays absent.
+    assert float(at.session_state["helion_lever_eq_mult"]) == pytest.approx(0.25)
     assert "helion_persisted_levers" not in at.session_state

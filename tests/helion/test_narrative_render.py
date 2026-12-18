@@ -51,16 +51,16 @@ def test_narrative_page_renders_without_exception(rendered) -> None:
 
 
 def test_exhibit_structure_present(rendered) -> None:
-    """Phase E Lackner exhibit — required section headers, in order."""
+    """Phase G.5 two-mode exhibit — required sections present."""
+    text = _all_text(rendered)
     headers = " ".join(h.value for h in rendered.header)
     sub = " ".join(s.value for s in rendered.subheader)
-    combined = f"{headers}\n{sub}"
+    combined = f"{headers}\n{sub}\n{text}"
     for phrase in (
-        "Can the public numbers close the energy balance?",
+        "Run the pulse",
+        "What would it take",
         "One pulse energy ledger",
         "Lackner-faithful versus Helion-favorable",
-        "Contested levers that move the answer",
-        "What would have to be true?",
         "What public data cannot settle",
     ):
         assert phrase in combined, f"exhibit section missing: {phrase}"
@@ -98,11 +98,23 @@ def test_every_kpi_carries_a_plain_language_tooltip(rendered) -> None:
     assert not bare, f"metrics rendered without an explanatory tooltip: {bare}"
 
 
-def test_conditional_target_column_is_if_badged(rendered) -> None:
-    """§5.5 / gate §8.5 — conditional Exploration numbers never read as predictions."""
-    labels = [m.label for m in rendered.metric]
+def test_conditional_target_column_is_if_badged() -> None:
+    """§5.5 / gate §8.5 — Mode 2 live Q_eng is IF-badged (never reads as a prediction)."""
+
+    def _script() -> None:
+        import streamlit as st
+        import ui.helion_panel as hp
+        from ui.helion_pulse_lab import MODE_GAP
+
+        st.session_state["helion_lab_mode"] = MODE_GAP
+        hp.render_helion_panel(include_sidebar=True)
+
+    at = AppTest.from_function(_script)
+    at.run(timeout=400)
+    assert not at.exception, [str(e) for e in at.exception]
+    labels = [m.label for m in at.metric]
     assert any("IF" in lbl for lbl in labels), (
-        "no IF-badged metric found; conditional lever numbers must be badged so they "
+        "no IF-badged metric found; conditional Mode 2 numbers must be badged so they "
         f"cannot read as model outputs. labels={labels}"
     )
 

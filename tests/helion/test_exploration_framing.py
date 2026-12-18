@@ -304,30 +304,40 @@ def test_every_lever_card_cites_its_source_id():
 
 
 def test_live_helion_page_is_conditional_and_never_claims_net_gain() -> None:
-    """Rendered production page at the most favourable T_i/T_e: conditional framing, no gain claim."""
+    """Mode 2 at most-favourable dials: conditional framing, no gain claim."""
     from streamlit.testing.v1 import AppTest
 
     def _script() -> None:
+        import streamlit as st
         import ui.helion_panel as hp
+        from ui.helion_pulse_lab import MODE_GAP
 
+        st.session_state["helion_lab_mode"] = MODE_GAP
+        st.session_state["helion_lever_eta_recover"] = 95
+        st.session_state["helion_lever_eta_circuit"] = 97.5
+        st.session_state["helion_lever_eq_mult"] = 0.05
+        st.session_state["helion_lever_conf_mult"] = 4.0
+        st.session_state["helion_lever_e_cap_mj"] = 1.0
         hp.render_helion_panel(include_sidebar=True)
 
     at = AppTest.from_function(_script)
-    at.run(timeout=300)
+    at.run(timeout=400)
     assert not at.exception, [str(e) for e in at.exception]
-    ratio = next(s for s in at.sidebar.slider if "T_i/T_e" in str(s.label))
-    ratio.set_value(float(ratio.max))
-    at.run(timeout=300)
-    assert not at.exception, [str(e) for e in at.exception]
+    assert not any("T_i/T_e" in str(s.label) for s in at.slider)
     chunks = []
-    for getter in ("markdown", "caption", "info", "warning", "success", "error", "header", "subheader"):
+    for getter in (
+        "markdown", "caption", "info", "warning", "success", "error",
+        "header", "subheader",
+    ):
         chunks += [str(getattr(el, "value", "")) for el in getattr(at, getter, [])]
     text = "\n".join(chunks).lower()
-    assert "what would have to be true" in text  # conditional framing is on the page
-    for phrase in ("net gain achieved", "achieves net gain", "reaches net gain",
-                   "net-power machine", "proves the device", "q_eng ≥ 1 reached"):
+    assert "what would it take" in text  # Mode 2 conditional framing
+    for phrase in (
+        "net gain achieved", "achieves net gain", "reaches net gain",
+        "net-power machine", "proves the device", "q_eng ≥ 1 reached",
+    ):
         assert phrase not in text, f"live Helion page overclaims: {phrase!r}"
-    # No Q_eng metric on the page may read >= 1 at the lever ceiling (HelionTwoModeSpec §8 gate 3).
     for m in at.metric:
-        if str(m.label).startswith("Q eng"):
-            assert float(str(m.value)) < 1.0, (m.label, m.value)
+        lab = str(m.label)
+        if "Q eng" in lab or "Q_eng" in lab or "live Q_eng" in lab:
+            assert float(str(m.value).split()[0]) < 1.0, (m.label, m.value)

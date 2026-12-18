@@ -66,13 +66,13 @@ def test_full_session_reset_clears_every_family_and_returns_home() -> None:
     at = _open(REACTOR_PWR, pwr_view_mode="snapshot")
     at.slider(key="power_pct").set_value(40).run()
     at.session_state["tok_machine"] = cfg.TOK_MACHINE_SPARC
-    at.session_state["helion_lever_ti_te"] = 7.0
+    at.session_state["helion_lever_eq_mult"] = 0.5
     at.session_state["msr_probe"] = 123
     assert at.session_state["power_pct"] == 40
     at.button(key="nav_reset_session").click().run()
     assert not at.exception, [str(e) for e in at.exception]
     keys = set(at.session_state.filtered_state)
-    for gone in ("power_pct", "tok_machine", "helion_lever_ti_te", "msr_probe"):
+    for gone in ("power_pct", "tok_machine", "helion_lever_eq_mult", "msr_probe"):
         assert gone not in keys, f"{gone} survived the full-session reset"
     from ui.app_sections import VIEW_HOME
 

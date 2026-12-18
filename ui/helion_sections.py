@@ -12,8 +12,6 @@ from typing import Any
 
 import streamlit as st
 
-from ui.slider_help import ranged_slider
-
 import config as cfg
 from physics.helion.gain import DualGain
 from physics.helion.params import SinglePulseParams
@@ -35,8 +33,6 @@ from ui.helion_lever_cards import (
     ETA_CIRCUIT_LEVER_ID,
     ETA_RECOVER_CEILING,
     ETA_RECOVER_DEFAULT,
-    LEVER_CARDS,
-    TI_TE_RATIO_CEILING,
     TI_TE_RATIO_FLOOR,
     lever_contributions,
 )
@@ -47,7 +43,6 @@ from ui.helion_panel import (
     _eta_frac_from_session,
     _fmt_sci,
     _frac_to_pct_tenths,
-    _render_eta_circuit_slider,
     _render_lackner_dispute,
     extract_burn_peak_diagnostics,
     render_helion_pulse_kpis,
@@ -62,11 +57,13 @@ _SECTION_N_POINTS = 240
 _NARR_INIT_KEY = "_helion_narrative_inited"
 _PERSISTED_LEVERS_KEY = "helion_persisted_levers"
 
-# Contested levers on the exhibit (exactly 3). f_rep / L4 breeding are off the page.
+# Mode 2 dials (exactly 5). T_i/T_e dial removed in Phase G.5; f_rep / L4 off the page.
 _LEVER_PERSIST_MAP: dict[str, str] = {
     "eta_recover": "helion_lever_eta_recover",
     "eta_circuit": "helion_lever_eta_circuit",
-    "ti_te": "helion_lever_ti_te",
+    "eq_mult": "helion_lever_eq_mult",
+    "conf_mult": "helion_lever_conf_mult",
+    "e_cap_mj": "helion_lever_e_cap_mj",
 }
 
 POLARIS_SECTION_DISCLAIMER = (
@@ -269,7 +266,7 @@ def build_exhibit_bundle(
 # ---------------------------------------------------------------------------
 
 def persist_helion_levers() -> None:
-    """Copy current Helion lever widget values into non-widget session storage.
+    """Copy current Helion Mode 2 dial values into non-widget session storage.
 
     Called only when *leaving* Helion (route_active_reactor). Never restore on
     same-family reruns.
@@ -289,7 +286,7 @@ def persist_helion_levers() -> None:
 
 
 def restore_helion_levers() -> None:
-    """Sync persisted levers into widget keys — only when *entering* Helion."""
+    """Sync persisted Mode 2 dials into widget keys — only when *entering* Helion."""
     stored = _ss_get(_PERSISTED_LEVERS_KEY)
     if not isinstance(stored, dict):
         return
@@ -305,233 +302,64 @@ def restore_helion_levers() -> None:
             st.session_state[widget_key] = val
 
 
-def _eta_pct_slider(
-    label: str,
-    *,
-    lo_frac: float,
-    hi_frac: float,
-    default_frac: float,
-    key: str,
-    help: str | None = None,
-    demonstrated_frac: float | None = None,
-) -> float:
-    """Efficiency slider labelled in %; returns dimensionless fraction."""
-    raw = _ss_get(key, default_frac)
-    try:
-        raw_f = float(raw)
-    except (TypeError, ValueError):
-        raw_f = float(default_frac)
-    if raw_f <= 1.0:
-        st.session_state[key] = int(round(raw_f * 100.0))
-    pct = ranged_slider(
-        label,
-        int(round(lo_frac * 100.0)),
-        int(round(hi_frac * 100.0)),
-        None,  # default comes from the session_state value set above (no value= + Session-State warning)
-        1,
-        key=key,
-        help=help,
-        format="%d%%",
-    )
-    frac = float(pct) / 100.0
-    if demonstrated_frac is not None:
-        demo_pct = int(round(demonstrated_frac * 100.0))
-        if frac > float(demonstrated_frac) + 1e-12:
-            st.caption(f"Beyond demonstrated ({demo_pct}%) — hypothetical.")
-        else:
-            st.caption(f"Demonstrated band ≤ {demo_pct}%.")
-    return frac
-
-
 def render_helion_narrative_sidebar() -> None:
-    """Sidebar — exactly three contested levers (η_recover, T_i/T_e, η_circuit).
+    """Sidebar — Mode 1 labels / one-line notes only (no lever prose blocks).
 
-    State ownership: widgets own values on same-family reruns. Persistence is
-    handled exclusively by route_active_reactor on family leave/enter.
+    Mode 2 dials live on the Mode 2 screen. T_i/T_e is never a user input.
+    Persistence is handled by route_active_reactor on family leave/enter.
     """
-    # First visit with no persisted/widget state: open T_i/T_e at favorable ceiling.
     if not _ss_get(_NARR_INIT_KEY):
-        if (
-            _PERSISTED_LEVERS_KEY not in st.session_state
-            and "helion_lever_ti_te" not in st.session_state
-        ):
-            st.session_state["helion_lever_ti_te"] = cfg.TI_TE_RATIO_CEILING
         st.session_state[_NARR_INIT_KEY] = True
 
-    st.markdown("**Contested levers (3)**")
-    st.caption(
-        "Conditional (IF) inputs on the same engine — not model predictions. They "
-        "drive the Helion-favorable column only. They do **not** touch the Faithful "
-        "ledger (η_circuit pinned at 0 there). f_rep / breeding are omitted — they "
-        "do not move per-pulse Q_eng in this exhibit."
-    )
-    _eta_pct_slider(
-        "η_recover — Direct conversion efficiency [%]",
-        lo_frac=cfg.ETA_RECOVER_SWEEP_FLOOR,
-        hi_frac=cfg.ETA_RECOVER_CEILING,
-        default_frac=cfg.ETA_RECOVER_DEFAULT,
-        key="helion_lever_eta_recover",
-        demonstrated_frac=None,  # ≤95% is a claimed/hypothetical ceiling, not demonstrated
-        help=(
-            "Direct conversion efficiency (η_recover). Hard-capped at 95% — Helion's "
-            "stated breakeven-recovery *claim* (hypothetical / proprietary — not a "
-            "demonstrated device measurement in this twin). "
-            "⚠ Helion's direct energy conversion efficiency is proprietary and not "
-            "modelled. This is a hypothetical input only."
-        ),
-    )
-    st.caption(
-        f"Hypothetical / claimed band ≤ {int(round(cfg.ETA_RECOVER_CEILING * 100))}% "
-        "(not demonstrated device behavior)."
-    )
-    ranged_slider(
-        "T_i/T_e — Ion vs electron temp ratio [—]",
-        cfg.TI_TE_RATIO_FLOOR, cfg.TI_TE_RATIO_CEILING,
-        key="helion_lever_ti_te", step=0.1,
-        help=(
-            "Contested assumption (Lackner 2026). Floor ≈ classical 0D equipartition "
-            f"collapse ({cfg.TI_TE_RATIO_FLOOR:.1f}) — a model assumption, not "
-            f"demonstrated device behavior; ceiling {cfg.TI_TE_RATIO_CEILING:.0f} is "
-            "Helion-favorable / hypothetical. An assumption injection that OVERRIDES "
-            "classical equipartition — never a model output."
-        ),
-    )
-    st.caption(
-        f"0D assumption floor ≈ {cfg.TI_TE_RATIO_FLOOR:.1f} (classical collapse in this "
-        f"model — not demonstrated device behavior); Helion-favorable / hypothetical "
-        f"up to {cfg.TI_TE_RATIO_CEILING:.0f}."
-    )
-    _render_eta_circuit_slider()
-    st.caption(
-        "Exploration-only. Faithful baseline pins η_circuit = 0 (Decision 8); moving "
-        "this slider never changes the Faithful ledger."
-    )
+    st.markdown("**Helion**")
+    st.caption("Mode 1 — Run the pulse · Mode 2 — What would it take")
+    st.caption("Faithful: classical [H-9] · Favorable: Mode 2 dials")
+    st.caption("T_i/T_e is an integration output, not a slider")
+    st.caption("η_circuit Faithful pin = 0")
 
 
 def _render_assumptions_block() -> None:
-    """Lackner-faithful vs Helion-favorable — clearly separated, no KPI sprawl."""
+    """Lackner-faithful vs Helion-favorable — Mode 2 dials, no T_i/T_e input."""
     st.markdown(
         "| | Lackner-faithful | Helion-favorable (IF) |\n"
         "|---|---|---|\n"
-        f"| η_recover | {ETA_RECOVER_DEFAULT:.2f} (locked device η in this twin) | "
-        f"up to {ETA_RECOVER_CEILING:.2f} (claimed / hypothetical — not demonstrated) |\n"
-        f"| T_i/T_e | seeded, collapses toward ~{TI_TE_RATIO_FLOOR:.1f} "
-        f"(0D model assumption, not demonstrated device behavior) | "
-        f"held at up to {TI_TE_RATIO_CEILING:.0f} (outside 0D / hypothetical) |\n"
+        f"| η_recover | {ETA_RECOVER_DEFAULT:.2f} (locked device η) | "
+        f"up to {ETA_RECOVER_CEILING:.2f} (claimed / hypothetical) |\n"
+        f"| Equipartition mult. | 1.0 (classical [H-9]) | "
+        f"down to {cfg.EQUIPARTITION_MULTIPLIER_FLOOR} (weaker drag) |\n"
+        f"| Confinement mult. | 1.0 (model as-is [H-11]) | "
+        f"up to {cfg.CONFINEMENT_MULTIPLIER_CEILING} (H-factor) |\n"
         f"| η_circuit | **0** (Decision 8 pin) | S10 demonstrated ≤ "
         f"{cfg.ETA_CIRCUIT_MAX:.2f}; hypothetical to "
         f"{cfg.ETA_CIRCUIT_SLIDER_MAX:.3f} |\n"
+        f"| E_cap | {cfg.HELION_E_CAP / 1e6:.0f} MJ | accounting-only "
+        f"{cfg.HELION_EXP_E_CAP_LO / 1e6:.0f}–{cfg.HELION_EXP_E_CAP_HI / 1e6:.0f} MJ |\n"
+        f"| T_i/T_e | seeded → ~{TI_TE_RATIO_FLOOR:.1f} (integration output) | "
+        f"same — never a user input |\n"
     )
     st.info(HYPOTHETICAL_SECTION_DISCLAIMER)
-    with st.expander("Sources for each contested lever"):
-        for card in LEVER_CARDS:
-            if card.lever_id not in {"L1", "L3"}:
-                continue
-            st.markdown(
-                f"**{card.lever_id} — {card.name}** ({', '.join(card.sources)}): "
-                f"{card.helion_quote}"
-            )
-            st.markdown(
-                f"Opposing ({', '.join(card.opposing_sources)}): {card.opposing_view}"
-            )
-        st.markdown(
-            f"**η_circuit** (S10): demonstrated ≤ {cfg.ETA_CIRCUIT_MAX * 100:.0f}%; "
-            f"slider explores to {cfg.ETA_CIRCUIT_SLIDER_MAX * 100:.1f}% "
-            "(beyond demonstrated / hypothetical). Faithful lock = 0. "
-            "Do not treat claimed η_recover / T_i/T_e ceilings as demonstrated."
-        )
 
 
-def _render_lever_strip(bundle: HelionExhibitBundle) -> None:
-    """Exactly the three contested levers' isolated ΔQ_eng — honest about tiny L3."""
-    st.metric(
-        "IF · exploration Q eng",
-        f"{bundle.exploration_q_eng:.4f}",
-        help=(
-            f"CONDITIONAL counterfactual: Q_eng IF η_recover={bundle.eta_recover:.2f}, "
-            f"T_i/T_e={bundle.ti_te:.1f}, η_circuit={bundle.eta_circuit:.3f} "
-            f"(separate Exploration trajectory — not the Faithful ledger run). "
-            f"Faithful floor Q_eng = {bundle.faithful_q_eng:.4f} (η_circuit pinned at 0)."
-        ),
-    )
-    by_id = {c.lever_id: c for c in bundle.contributions}
-    labels = {
-        "L1": "η_recover",
-        "L3": "T_i/T_e",
-        ETA_CIRCUIT_LEVER_ID: "η_circuit",
-    }
-    cols = st.columns(3)
-    for col, lid in zip(cols, ("L1", "L3", ETA_CIRCUIT_LEVER_ID)):
-        with col:
-            c = by_id[lid]
-            # L3 is typically ≪ 0.001 — show enough digits to not round to +0.0000.
-            fmt = f"{c.delta_q_eng:+.6f}" if abs(c.delta_q_eng) < 0.001 else f"{c.delta_q_eng:+.4f}"
-            st.metric(
-                f"{labels[lid]} ΔQ eng",
-                fmt,
-                help=(
-                    "Isolated change in per-pulse Q_eng from this lever alone against "
-                    "the Faithful 0D baseline."
-                ),
-            )
-    delta_total = sum(c.delta_q_eng for c in bundle.contributions)
-    observed = bundle.exploration_q_eng - bundle.faithful_q_eng
-    l3 = by_id["L3"].delta_q_eng
-    st.caption(
-        f"Isolated marginals (vs Faithful): Σ ΔQ = {delta_total:+.4f}; "
-        f"exploration − Faithful = {observed:+.4f}. "
-        f"T_i/T_e's modeled effect is tiny (ΔQ ≈ {l3:+.6f}) — η_circuit dominates; "
-        "do not read all three as material movers."
-    )
+def _render_gap_table(bundle: HelionExhibitBundle, ceilings=None) -> None:
+    """Gap table for the demoted record — Phase G.5 five-dial ceilings."""
+    from ui.helion_pulse_lab import GapCeilingBundle, compute_gap_ceilings
 
-
-def _render_gap_table(bundle: HelionExhibitBundle) -> None:
-    """'What would have to be true?' — Ti/Te Q, true η/E_cap reqs, combined energy derivation."""
-    gap = bundle.gap
+    if ceilings is None:
+        ceilings = compute_gap_ceilings(bundle.faithful.result, bundle.params)
+    assert isinstance(ceilings, GapCeilingBundle)
+    gap = ceilings.gap
     q0 = gap.q_eng_baseline
-    budget = cycle_budget_for(bundle.faithful.result)
-    e_cap = float(budget.E_cap)
-    e_vac = float(budget.partition.E_vacuum_field)
-    e_plasma = float(budget.eta_recover) * (
-        float(budget.stages.W_exp) + float(budget.stages.E_fus_charged_coupled)
-    )
-    if e_vac > 0.0 and math.isfinite(q0):
-        eta_c_req = max(0.0, (e_cap - e_plasma) / e_vac)
-    else:
-        eta_c_req = float("inf")
+    eta_c_req = ceilings.eta_circuit_required
     eta_c_demo = float(cfg.ETA_CIRCUIT_MAX)
-    eta_c_hyp = float(cfg.ETA_CIRCUIT_SLIDER_MAX)
-
-    # Counterfactual: T_i/T_e alone at ceiling, Faithful η_recover / η_circuit=0.
-    ti_te_traj = run_mode_a(
-        bundle.params,
-        profile=EXPERIMENTAL,
-        constant_overrides=bundle.baseline,
-        lever_overrides={"ti_te_ratio": TI_TE_RATIO_CEILING},
-    )
-    q_ti_te_alone = float(q_eng_at_recovery(
-        ti_te_traj,
-        eta_recover=ETA_RECOVER_DEFAULT,
-        baseline=bundle.baseline,
-        eta_circuit=0.0,
-    ))
-
-    # Combined IF ceilings (η_recover=0.95, η_circuit=0.95, T_i/T_e=10).
-    q_combined = float(q_eng_at_recovery(
-        ti_te_traj,
-        eta_recover=ETA_RECOVER_CEILING,
-        baseline=bundle.baseline,
-        eta_circuit=eta_c_demo,
-    ))
-    e_rec_comb = float(q_combined * e_cap) if math.isfinite(q_combined) else float("nan")
+    q_combined = ceilings.q_combined
 
     st.caption(
-        "Gap numbers use the shared Faithful Q_eng as the baseline, then disclosed "
-        "counterfactual trajectories (T_i/T_e ODE path + post-hoc η_recover / η_circuit) "
-        "— not a claim that one pulse result feeds every cell."
+        "Gap numbers use Faithful Q_eng as baseline, then disclosed counterfactuals "
+        "(equipartition / confinement multipliers + post-hoc η_recover / η_circuit / E_cap). "
+        "Solo ceilings that leave a dial short of Q_eng = 1 are insufficient alone."
     )
     st.markdown(
-        "| Lever | Faithful floor | What would have to be true? |\n"
+        "| Dial | Faithful floor | What would have to be true? |\n"
         "|---|---|---|\n"
         f"| Recovery η | {gap.eta_dec.baseline:.2f} (locked device η) | "
         f"{gap.eta_dec.message()} "
@@ -539,143 +367,136 @@ def _render_gap_table(bundle: HelionExhibitBundle) -> None:
         f"| Wall-plug E_cap | {gap.e_cap.baseline / 1e6:.0f} MJ | "
         f"{gap.e_cap.message()} "
         f"(true analytic req E_cap ≤ {gap.e_cap.required / 1e6:.2f} MJ) |\n"
-        f"| T_i/T_e | collapses toward ~{TI_TE_RATIO_FLOOR:.1f} in 0D | "
-        f"hold {TI_TE_RATIO_CEILING:.0f} → Q_eng ≈ {q_ti_te_alone:.6f} "
-        f"(vs Faithful {q0:.6f}) — insufficient alone; ΔQ ≈ "
-        f"{q_ti_te_alone - q0:+.6f} |\n"
+        f"| Equipartition mult. | 1.0 (classical [H-9]) | "
+        f"solo floor → Q_eng ≈ {ceilings.q_eq_alone:.6f} "
+        f"(vs Faithful {q0:.6f}); required "
+        f"{_fmt_req_safe(ceilings.eq_required, lo=cfg.EQUIPARTITION_MULTIPLIER_FLOOR, hi=cfg.EQUIPARTITION_MULTIPLIER_CEILING)} |\n"
+        f"| Confinement mult. | 1.0 (model as-is [H-11]) | "
+        f"solo ceiling → Q_eng ≈ {ceilings.q_conf_alone:.6f}; "
+        f"required {_fmt_req_safe(ceilings.conf_required, lo=cfg.CONFINEMENT_MULTIPLIER_FLOOR, hi=cfg.CONFINEMENT_MULTIPLIER_CEILING)} |\n"
         f"| η_circuit | 0 (Faithful pin) | "
-        f"requires η_circuit ≥ {eta_c_req:.3f} on Faithful traj for Q_eng = 1; "
-        f"S10 demonstrated ≤ {eta_c_demo:.2f}; hypothetical to {eta_c_hyp:.3f} |"
+        f"requires η_circuit ≥ {_fmt_req_safe(eta_c_req, lo=0.0, hi=float(cfg.ETA_CIRCUIT_SLIDER_MAX))} "
+        f"on Faithful traj for Q_eng = 1; "
+        f"S10 demonstrated ≤ {eta_c_demo:.2f} |"
     )
     st.markdown(
-        f"**Combined-bound derivation (IF, disclosed counterfactual):** "
-        f"η_recover = {ETA_RECOVER_CEILING:.2f} (claimed / hypothetical), "
-        f"η_circuit = {eta_c_demo:.2f} (S10 demonstrated ceiling), "
-        f"T_i/T_e = {TI_TE_RATIO_CEILING:.0f} → "
-        f"E_recovered ≈ {e_rec_comb / 1e6:.4f} MJ on E_cap = {e_cap / 1e6:.0f} MJ → "
-        f"Q_eng = E_recovered/E_cap ≈ **{q_combined:.4f}** "
-        f"(target {NET_POWER_Q_ENG:.0f}). "
+        f"**Combined ceiling (all five most favorable):** Q_eng = **{q_combined:.6f}** "
+        f"(target {NET_POWER_Q_ENG:.0f}) — reported exactly as computed. "
         + (
-            "Still below unity — claimed / S10 ceilings do not close the gap in this "
-            "0D closure."
+            "Insufficient — does not close the energy balance."
             if q_combined < NET_POWER_Q_ENG
             else "At/above unity under those IF assumptions only — not a prediction."
         )
     )
-    if not gap.closable_within_range and eta_c_req > eta_c_hyp:
-        st.caption(
-            f"At this plasma point Faithful Q_eng ≈ {q0:.4f}. Closing net energy is "
-            "**not** reachable inside the explorable engineering bounds with this 0D "
-            "closure — that is the finding, not a prediction."
-        )
+
+
+def _fmt_req_safe(val: float, *, lo: float | None = None, hi: float | None = None) -> str:
+    """Record gap-table required value; out-of-range never prints the raw number."""
+    if not math.isfinite(val):
+        return "unreachable"
+    if lo is not None and val < float(lo) - 1e-12:
+        return "beyond this dial's range"
+    if hi is not None and val > float(hi) + 1e-12:
+        return "beyond this dial's range"
+    return f"{val:.4g}"
 
 
 def render_helion_narrative() -> None:
-    """Lackner exhibit — shared Faithful ledger + disclosed counterfactuals.
+    """Phase G.5 two-mode Helion lab + one collapsed record expander.
 
-    1. Question
-    2. One pulse energy ledger (Faithful) — every E_cap term + fusion aside
-    3. Lackner-faithful vs Helion-favorable assumptions
-    4. Exactly 3 contested levers (isolated marginals; L3 honesty)
-    5. Gap table (Ti/Te Q, η/E_cap reqs, combined @ .95)
-    6. Short conclusion
+    Mode 1 — Run the pulse (no lever sliders). Mode 2 — What would it take
+    (exactly five dials). Ledger / E_cap partition / gap / Lackner text live
+    behind a single expander. Lever-card section removed (Mode 2 replaces it).
     """
+    from ui.helion_pulse_lab import (
+        MODE_GAP,
+        MODE_RUN,
+        _SS_MODE,
+        compute_gap_ceilings,
+        render_pulse_lab,
+    )
+
     params = _narrative_base_params()
     faithful = _ensure_faithful_snapshot(params)
 
-    eta_recover = _eta_frac_from_session(
-        "helion_lever_eta_recover", cfg.ETA_RECOVER_DEFAULT,
-    )
-    ti_te = float(_ss_get("helion_lever_ti_te", cfg.TI_TE_RATIO_FLOOR))
-    eta_circuit = _eta_frac_from_session(
-        "helion_lever_eta_circuit", cfg.ETA_CIRCUIT_DEFAULT,
-    )
+    # Exhibit bundle still seeds exploration at Faithful defaults (no T_i/T_e dial).
     bundle = build_exhibit_bundle(
         params,
-        eta_recover=eta_recover,
-        ti_te=ti_te,
-        eta_circuit=eta_circuit,
+        eta_recover=float(ETA_RECOVER_DEFAULT),
+        ti_te=float(TI_TE_RATIO_FLOOR),
+        eta_circuit=float(cfg.ETA_CIRCUIT_DEFAULT),
         faithful=faithful,
     )
+    ceilings = compute_gap_ceilings(bundle.faithful.result, bundle.params)
 
-    # 1. Question
-    st.header("Can the public numbers close the energy balance?")
-    st.markdown(blurb("helion_intro"))
-
-    # 2. One pulse energy ledger
-    st.subheader("One pulse energy ledger (Faithful)")
-    st.caption(
-        f"Shared Faithful [H-15] cycle budget — same machine, n_points={_SECTION_N_POINTS}, "
-        "η_circuit pinned at 0. The ledger below is this Faithful result only. "
-        "Exploration lever strip and gap table use **disclosed counterfactual** "
-        "trajectories (T_i/T_e ODE path and/or post-hoc η_recover / η_circuit) — "
-        "legitimate what-ifs, not a second claim that one pulse result feeds every surface. "
-        "Every E_cap partition term is shown (including zeros); fusion recovery is reported "
-        "separately because it is fusion yield, not an E_cap slice."
+    if _SS_MODE not in st.session_state:
+        st.session_state[_SS_MODE] = MODE_RUN
+    mode = st.radio(
+        "Helion mode",
+        options=(MODE_RUN, MODE_GAP),
+        key=_SS_MODE,
+        horizontal=True,
     )
-    q_sci = float(bundle.faithful.diag.Q_sci)
-    shortfall = (1.0 / q_sci) if q_sci > 0.0 else float("inf")
-    cols = st.columns(3)
-    cols[0].metric(
-        "Q sci (fusion ÷ heating)",
-        _fmt_sci(q_sci, 2),
-        help=blurb("helion_kpi_q_sci") or None,
+
+    render_pulse_lab(
+        params,
+        faithful_result=bundle.faithful.result,
+        ceilings=ceilings,
+        mode=mode,
     )
-    cols[1].metric(
-        "Fusion shortfall vs breakeven",
-        f"~{shortfall:,.0f}×" if math.isfinite(shortfall) else "—",
-        help=(
-            "How many times larger the fusion yield would have to be for Q_sci to "
-            "reach 1 (1 / Q_sci). Faithful 0D: fusion is short by orders of magnitude."
-        ),
-    )
-    cols[2].metric(
-        "Q eng (recovered ÷ input)",
-        f"{bundle.faithful_q_eng:.4f}",
-        help=blurb("helion_kpi_q_eng_detail") or None,
-    )
-    budget = cycle_budget_for(bundle.faithful.result)
-    render_net_energy_bar(
-        budget,
-        bundle.faithful.gain,
-        key_prefix="faithful",
-        always_show_fusion=True,
-        show_all_terms=True,
-    )
-    render_helion_pulse_kpis(
-        bundle.faithful.diag,
-        hide_q_eng_headline=True,
-        show_density_anchor_headline=True,
-    )
-    st.info(POLARIS_SECTION_DISCLAIMER)
 
-    st.divider()
+    # ── The record — one collapsed expander (values unchanged, demoted) ──────
+    with st.expander(
+        "The record — full energy ledger & gap analysis", expanded=False,
+    ):
+        st.subheader("One pulse energy ledger (Faithful)")
+        st.caption(
+            f"Shared Faithful [H-15] cycle budget — n_points={_SECTION_N_POINTS}, "
+            "η_circuit pinned at 0. Every E_cap partition term is shown."
+        )
+        q_sci = float(bundle.faithful.diag.Q_sci)
+        shortfall = (1.0 / q_sci) if q_sci > 0.0 else float("inf")
+        cols = st.columns(3)
+        cols[0].metric(
+            "Q sci (fusion ÷ heating)",
+            _fmt_sci(q_sci, 2),
+            help=blurb("helion_kpi_q_sci") or None,
+        )
+        cols[1].metric(
+            "Fusion shortfall vs breakeven",
+            f"~{shortfall:,.0f}×" if math.isfinite(shortfall) else "—",
+            help="1 / Q_sci — Faithful 0D fusion shortfall.",
+        )
+        cols[2].metric(
+            "Q eng (recovered ÷ input)",
+            f"{bundle.faithful_q_eng:.6f}",
+            help=blurb("helion_kpi_q_eng_detail") or None,
+        )
+        budget = cycle_budget_for(bundle.faithful.result)
+        render_net_energy_bar(
+            budget,
+            bundle.faithful.gain,
+            key_prefix="faithful",
+            always_show_fusion=True,
+            show_all_terms=True,
+        )
+        render_helion_pulse_kpis(
+            bundle.faithful.diag,
+            hide_q_eng_headline=True,
+            show_density_anchor_headline=True,
+        )
+        st.info(POLARIS_SECTION_DISCLAIMER)
 
-    # 3. Faithful vs Helion-favorable
-    st.subheader("Lackner-faithful versus Helion-favorable assumptions")
-    st.markdown(blurb("helion_beat_critique"))
-    _render_lackner_dispute()
-    _render_assumptions_block()
+        st.subheader("Lackner-faithful versus Helion-favorable assumptions")
+        _render_assumptions_block()
 
-    st.divider()
+        st.subheader("Gap analysis")
+        _render_gap_table(bundle, ceilings=ceilings)
 
-    # 4. Contested levers only (no sensitivity / radiation / Q-strip sprawl)
-    st.subheader("Contested levers that move the answer")
-    st.markdown(
-        "Three contested IF levers on this engine: η_recover, T_i/T_e, and η_circuit. "
-        "Isolated marginals below — η_circuit dominates; T_i/T_e's modeled ΔQ is tiny."
-    )
-    _render_lever_strip(bundle)
-
-    st.divider()
-
-    # 5. Gap table
-    st.subheader("What would have to be true?")
-    _render_gap_table(bundle)
-
-    st.divider()
-
-    # 6. Conclusion
-    st.subheader("What public data cannot settle")
-    st.markdown(blurb("helion_beat_why_0d"))
-    st.warning(blurb("helion_ti_te_caveat"))
+        st.subheader("The Lackner argument — full text")
+        st.markdown(blurb("helion_intro"))
+        st.markdown(blurb("helion_beat_critique"))
+        _render_lackner_dispute()
+        st.subheader("What public data cannot settle")
+        st.markdown(blurb("helion_beat_why_0d"))
+        st.warning(blurb("helion_ti_te_caveat"))

@@ -242,6 +242,8 @@ def run_mode_a(
     constant_overrides: Mapping[str, float] | None = None,
     lever_overrides: Mapping[str, float] | None = None,
     tie_te_mode: str | None = None,
+    equipartition_multiplier: float = 1.0,
+    confinement_multiplier: float = 1.0,
 ) -> SinglePulseRunResult:
     """Execute one Mode A single-pulse simulation end to end.
 
@@ -261,6 +263,10 @@ def run_mode_a(
     today's behavior exactly. "seeded" forces the classical merge-seeded evolution (== a
     Faithful run when the L3 dial is inert); "held" pins the contested ratio as the §7
     named assumption. It shapes only the trajectory, never :func:`dual_gain_for`.
+
+    ``equipartition_multiplier`` / ``confinement_multiplier`` (Phase G.5) are single
+    factors on existing [H-9] / [H-11] terms. Default 1.0 leaves the trajectory
+    bit-identical to Phase G.
     """
     if preset is not None:
         p = preset.params
@@ -277,6 +283,8 @@ def run_mode_a(
         y0, schedule, r_w=consts["r_w"], n_points=p.n_points,
         ti_te_ratio_override=levers["ti_te_ratio"],  # L3 [H-9] override (inactive at floor)
         tie_te_mode=tie_te_mode,                      # §4/[H-9] closure selector (None=legacy)
+        equipartition_multiplier=float(equipartition_multiplier),
+        confinement_multiplier=float(confinement_multiplier),
     )
     # [H-11] Adopt the τ_E-clamped burn window the integrator actually used, so every
     # downstream consumer (ledger, narration, timescales, traces, result.schedule)
