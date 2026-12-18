@@ -40,6 +40,7 @@ def ion_electron_energy_rates(
     dn_i_dt: float = 0.0,
     dn_e_dt: float = 0.0,
     ti_te_ratio_override: float | None = None,
+    equipartition_multiplier: float = 1.0,
 ) -> tuple[float, float]:
     """[H-7],[H-8] Ion and electron temperature rates including Step-3 equipartition.
 
@@ -87,6 +88,9 @@ def ion_electron_energy_rates(
         dn_e_dt:  electron density time derivative [m⁻³/s]
         ti_te_ratio_override: L3 assumption — if not None, replace physical [H-9]
             ``P_ei`` with the ratio-holding value (see above). None → classical [H-9].
+        equipartition_multiplier: Phase G.5 single factor on classical [H-9] P_ei [—].
+            Default 1.0 ≡ classical (bit-identical). Ignored when the L3 hold override
+            is active (that path replaces P_ei entirely).
     Returns:
         (dT_i_dt [keV/s], dT_e_dt [keV/s])
     """
@@ -100,6 +104,7 @@ def ion_electron_energy_rates(
 
     if ti_te_ratio_override is None:
         P_ei = equipartition_power(n_D, n_He3, n_T, T_i_keV, T_e_keV)
+        P_ei = float(equipartition_multiplier) * P_ei
     else:
         # [H-9] override (L3, S5/S6): solve P_ei_hold so d(T_i/T_e)/dt = 0.
         # numerators of the two rate eqns excluding the ∓P_ei coupling term:

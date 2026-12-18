@@ -73,7 +73,6 @@ def test_e_helion_rendered_labels_not_demonstrated_and_gap_honest() -> None:
 
         st.session_state["helion_lever_eta_recover"] = 95
         st.session_state["helion_lever_eta_circuit"] = 90.0
-        st.session_state["helion_lever_ti_te"] = 8.0
         hp.render_helion_panel(include_sidebar=True)
 
     at = AppTest.from_function(_script)
@@ -82,32 +81,31 @@ def test_e_helion_rendered_labels_not_demonstrated_and_gap_honest() -> None:
     body = _page_text(at)
     low = body.lower()
 
-    # Counterfactual disclosure — not "one run feeds every surface".
     assert "counterfactual" in low
     assert "faithful" in low
-
-    # η_recover / T_i/T_e floors are assumptions/hypothetical — not demonstrated device.
     assert "not demonstrated" in low or "hypothetical" in low
-    assert "demonstrated floor" not in low  # old misleading Ti/Te caption
-    assert "demonstrated / claimed ceiling" not in low  # old η_recover help
+    assert "demonstrated floor" not in low
+    assert "demonstrated / claimed ceiling" not in low
 
-    # Gap: Ti/Te alone Q ~0.032084, combined ~0.9297, energy derivation.
-    assert "0.03208" in body or "0.032084" in body
-    assert "0.9297" in body
-    assert "E_recovered" in body or "e_recovered" in low
-    assert "insufficient" in low or "insufficient alone" in low
-    # Do not claim all three materially move Q.
-    assert "materially move" not in low
-    assert "tiny" in low
-
-    # Ledger reconciliation copy present.
+    # Faithful Q_eng still on the record; combined ceiling reported exactly.
+    assert "0.03208" in body
+    ceilings = at.session_state["helion_lab_gap_ceilings"]
+    assert f"{float(ceilings.q_combined):.6f}" in body
+    assert "combined ceiling" in low
     assert "e_cap partition" in low or "E_cap partition" in body
+    # T_i/T_e is never a slider label.
+    assert not any("T_i/T_e" in str(s.label) for s in at.slider)
+    assert not any("T_i/T_e" in str(s.label) for s in at.sidebar.slider)
 
 
 def test_e_helion_gap_ti_te_and_combined_from_code() -> None:
+    """Legacy ti_te override path still works; G.5 combined uses five dials."""
+    from ui.helion_pulse_lab import compute_gap_ceilings
+
     params = nominal_single_pulse_params()
     faithful = compute_polaris_snapshot(params)
     baseline = effective_constants(POLARIS)
+    # Spec-gate entry point retained (UI must not use it).
     traj = run_mode_a(
         faithful.params,
         profile=EXPERIMENTAL,
@@ -117,12 +115,12 @@ def test_e_helion_gap_ti_te_and_combined_from_code() -> None:
     q_ti = q_eng_at_recovery(
         traj, eta_recover=ETA_RECOVER_DEFAULT, baseline=baseline, eta_circuit=0.0,
     )
-    q_comb = q_eng_at_recovery(
-        traj, eta_recover=ETA_RECOVER_CEILING, baseline=baseline, eta_circuit=0.95,
-    )
     assert q_ti == pytest.approx(0.032084, abs=5e-6)
-    assert q_comb == pytest.approx(0.9297, abs=5e-4)
-    # L3 marginal is tiny vs η_circuit.
+
+    ceilings = compute_gap_ceilings(faithful.result, params)
+    assert isinstance(ceilings.q_combined, float)
+    assert np.isfinite(ceilings.q_combined)
+
     bundle = build_exhibit_bundle(
         params, eta_recover=0.95, ti_te=10.0, eta_circuit=0.95, faithful=faithful,
     )

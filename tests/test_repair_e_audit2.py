@@ -56,65 +56,55 @@ def test_e_helion_slider_max_is_97_5_not_98() -> None:
 
 
 def test_e_helion_levers_retain_across_family_switch_and_move_exploration() -> None:
-    """Set every contested lever non-default → rerun → leave → return → exact retention.
+    """Mode 2 dials non-default → leave → return → exact retention; live Q moves."""
+    from ui.helion_pulse_lab import MODE_GAP
 
-    Exploration Q_eng must move vs Faithful; Faithful stays pinned at η_circuit=0.
-    """
-    at = make_app_test(default_timeout=300)
+    at = make_app_test(default_timeout=400)
     at.session_state["app_view"] = REACTOR_HELION
     at.session_state["active_reactor"] = REACTOR_HELION
-    # Non-default contested levers (percent storage for η_*).
+    at.session_state["helion_lab_mode"] = MODE_GAP
     at.session_state["helion_lever_eta_recover"] = 95
     at.session_state["helion_lever_eta_circuit"] = 90.0
-    at.session_state["helion_lever_ti_te"] = 8.0
+    at.session_state["helion_lever_eq_mult"] = 0.5
+    at.session_state["helion_lever_conf_mult"] = 2.0
+    at.session_state["helion_lever_e_cap_mj"] = 3.0
     at.run()
     assert not at.exception, [str(e) for e in at.exception]
 
-    # Slider widgets must show the seeded non-defaults (not restored to 0).
     circ = next(
-        s for s in at.sidebar.slider
+        s for s in at.slider
         if "η_circuit" in str(s.label) or "circuit" in str(s.label).lower()
     )
     assert float(circ.value) == pytest.approx(90.0)
     assert float(circ.max) == pytest.approx(97.5)
 
     recover = next(
-        s for s in at.sidebar.slider
+        s for s in at.slider
         if "η_recover" in str(s.label) or "recover" in str(s.label).lower()
     )
     assert int(recover.value) == 95
 
-    ti = next(
-        s for s in at.sidebar.slider
-        if "T_i/T_e" in str(s.label) or "Ion vs" in str(s.label)
-    )
-    assert float(ti.value) == pytest.approx(8.0)
-
-    # No f_rep / breeding widgets on the exhibit (mention-as-omitted copy is OK).
+    # T_i/T_e slider must be absent; Mode 2 has exactly five dials.
+    assert not any("T_i/T_e" in str(s.label) for s in at.slider)
     assert not any(
         "f_rep" in str(s.label).lower() or "repetition" in str(s.label).lower()
-        for s in at.sidebar.slider
-    )
-    assert not any("breeding" in str(s.label).lower() for s in at.sidebar.slider)
-    assert not any(
-        getattr(w, "key", None) == "helion_lever_breeding" for w in getattr(at.sidebar, "checkbox", [])
+        for s in list(at.slider) + list(at.sidebar.slider)
     )
 
     metrics = {str(m.label): m for m in at.metric}
     assert "Q eng (recovered ÷ input)" in metrics
     faithful_q = float(str(metrics["Q eng (recovered ÷ input)"].value))
-    assert "IF · exploration Q eng" in metrics
-    explor_q = float(str(metrics["IF · exploration Q eng"].value))
+    assert "IF · live Q_eng" in metrics
+    explor_q = float(str(metrics["IF · live Q_eng"].value))
     assert explor_q > faithful_q + 0.1, (
-        f"exploration must move vs Faithful: {explor_q} vs {faithful_q}"
+        f"Mode 2 live Q must move vs Faithful: {explor_q} vs {faithful_q}"
     )
 
-    # Move η_circuit further and rerun — must stick at 97.5, not snap to 0.
     circ.set_value(97.5)
     at.run()
     assert not at.exception, [str(e) for e in at.exception]
     circ2 = next(
-        s for s in at.sidebar.slider
+        s for s in at.slider
         if "η_circuit" in str(s.label) or "circuit" in str(s.label).lower()
     )
     assert float(circ2.value) == pytest.approx(97.5)
@@ -122,7 +112,6 @@ def test_e_helion_levers_retain_across_family_switch_and_move_exploration() -> N
     faithful_q2 = float(str(metrics2["Q eng (recovered ÷ input)"].value))
     assert faithful_q2 == pytest.approx(faithful_q, abs=1e-9)
 
-    # Family switch away/back via production app path.
     at.session_state["app_view"] = REACTOR_PWR
     at.session_state["active_reactor"] = REACTOR_PWR
     at.run()
@@ -130,28 +119,30 @@ def test_e_helion_levers_retain_across_family_switch_and_move_exploration() -> N
     assert "helion_persisted_levers" in at.session_state
     persisted = at.session_state["helion_persisted_levers"]
     assert isinstance(persisted, dict)
-    assert float(persisted["ti_te"]) == pytest.approx(8.0)
+    assert float(persisted["eq_mult"]) == pytest.approx(0.5)
     assert float(persisted["eta_circuit"]) == pytest.approx(0.975)
     assert float(persisted["eta_recover"]) == pytest.approx(0.95)
 
-    # Simulate Streamlit discarding unmounted family widget keys.
     for k in (
         "helion_lever_eta_recover",
         "helion_lever_eta_circuit",
-        "helion_lever_ti_te",
+        "helion_lever_eq_mult",
+        "helion_lever_conf_mult",
+        "helion_lever_e_cap_mj",
     ):
         if k in at.session_state:
             del at.session_state[k]
 
     at.session_state["app_view"] = REACTOR_HELION
     at.session_state["active_reactor"] = REACTOR_HELION
+    at.session_state["helion_lab_mode"] = MODE_GAP
     at.run()
     assert not at.exception, [str(e) for e in at.exception]
-    assert float(at.session_state["helion_lever_ti_te"]) == pytest.approx(8.0)
+    assert float(at.session_state["helion_lever_eq_mult"]) == pytest.approx(0.5)
     assert float(at.session_state["helion_lever_eta_circuit"]) == pytest.approx(97.5)
     assert int(at.session_state["helion_lever_eta_recover"]) == 95
     circ3 = next(
-        s for s in at.sidebar.slider
+        s for s in at.slider
         if "η_circuit" in str(s.label) or "circuit" in str(s.label).lower()
     )
     assert float(circ3.value) == pytest.approx(97.5)
@@ -192,7 +183,7 @@ def test_e_helion_one_bundle_ledger_reconciles_with_fusion() -> None:
 
 
 def test_e_helion_gap_table_names_eta_circuit_and_combined_at_95() -> None:
-    """Rendered gap table includes η_circuit requirement + combined-bound @ .95."""
+    """Rendered record gap table includes η_circuit requirement + combined ceiling."""
 
     def _script() -> None:
         import streamlit as st
@@ -200,7 +191,6 @@ def test_e_helion_gap_table_names_eta_circuit_and_combined_at_95() -> None:
 
         st.session_state["helion_lever_eta_recover"] = 95
         st.session_state["helion_lever_eta_circuit"] = 90.0
-        st.session_state["helion_lever_ti_te"] = 8.0
         hp.render_helion_panel(include_sidebar=True)
 
     at = AppTest.from_function(_script)
@@ -208,17 +198,16 @@ def test_e_helion_gap_table_names_eta_circuit_and_combined_at_95() -> None:
     assert not at.exception, [str(e) for e in at.exception]
     body = _page_text(at)
     assert "requires η_circuit" in body or "η_circuit ≥" in body
-    assert "η_circuit = 0.95" in body
-    assert "Combined-bound" in body or "combined-bound" in body.lower()
+    assert "Combined ceiling" in body or "combined ceiling" in body.lower()
     assert "97.5" in body or "0.975" in body
-    # Contested strip is exactly three levers — no L4 breeding card / f_rep slider.
     assert not any(
         "f_rep" in str(s.label).lower() or "repetition" in str(s.label).lower()
         for s in at.sidebar.slider
     )
     assert "L4 —" not in body
-    assert "η_recover ΔQ eng" in body or "η_recover" in body
-    assert "η_circuit ΔQ eng" in body or "η_circuit" in body
+    assert "T_i/T_e —" not in body or "T_i/T_e — Ion" not in body
+    assert "η_recover" in body
+    assert "η_circuit" in body
 
 
 # ── Tokamak: Compare KPIs + termination traces ───────────────────────────────

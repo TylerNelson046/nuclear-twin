@@ -763,6 +763,21 @@ TI_TE_RATIO_FLOOR = 2.7               # L3 floor — classical equipartition col
 TI_TE_RATIO_CEILING = 10.0            # L3 cap — Kirtley & Milroy gain assumption;
                                       # Lackner-contested [H-9]/[H-10] (S5, S6)
 
+# --- Phase G.5 exploration multipliers (project-chosen bounds) ----------------
+# Single factors on EXISTING [H-9] / [H-11] terms. Default 1.0 ≡ classical /
+# model-as-is; Faithful pulse at 1.0 must stay bit-identical to Phase G.
+# Bounds are project-chosen exploration limits (not device measurements).
+EQUIPARTITION_MULTIPLIER_DEFAULT = 1.0   # 1.0 = classical [H-9] ion–electron exchange
+EQUIPARTITION_MULTIPLIER_FLOOR = 0.05    # project-chosen exploration floor [—]
+EQUIPARTITION_MULTIPLIER_CEILING = 1.0   # classical upper end of the dial [—]
+EQUIPARTITION_MULTIPLIER_STEP = 0.05
+CONFINEMENT_MULTIPLIER_DEFAULT = 1.0     # 1.0 = model transport losses as-is [H-11]
+CONFINEMENT_MULTIPLIER_FLOOR = 0.25      # project-chosen exploration floor (H-factor) [—]
+CONFINEMENT_MULTIPLIER_CEILING = 4.0     # project-chosen exploration ceiling [—]
+CONFINEMENT_MULTIPLIER_STEP = 0.25
+# Loss-term factor applied inside the ODE: P_trans / dn_loss *= 1 / H.
+# H = CONFINEMENT_MULTIPLIER (H-factor style).
+
 # --- Lackner dispute plot (rendered from our own engine) — HelionTwoModeSpec.md §5.3 ---
 # Reproduces Lackner et al. (2026, S5 / R7a) directly from [H-9] and [H-13]: across a
 # T_i sweep at compressed burn density, compare the ion→electron equipartition drain

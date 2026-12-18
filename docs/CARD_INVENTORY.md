@@ -271,18 +271,6 @@ Scenario surfaces list only the cards rendered *after* the scenario button click
 
 | Metric | Kind | Value (default Faithful pulse) | Source equation | Threshold |
 |---|---|---|---|---|
-| T_i | informational readout (st.metric, helion_sections) | 4.50 keV | §2a / [H-7] ion temperature at playhead (cached trajectory) | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
-| T_e | informational readout (st.metric, helion_sections) | 1.43 keV | §2a / [H-8] electron temperature at playhead (cached trajectory) | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
-| T_i/T_e | informational readout (st.metric, helion_sections) | 3.15 | §2a live ratio at playhead — contested Lackner quantity | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
-| n_e | informational readout (st.metric, helion_sections) | 2.141e+21 m⁻³ | [H-1] quasineutrality at playhead | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
-| Fusion energy (running) | informational readout (st.metric, helion_sections) | 0 J | [H-14] cumulative fusion energy to playhead | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
-| Recovered energy (running) | informational readout (st.metric, helion_sections) | 0 J | [H-15] cumulative recovered energy to playhead | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
-| Q_sci (end of pulse) | informational readout (st.metric, helion_sections) | 3.2207e-05 | [H-15] end-of-pulse Q_sci (not a running value) | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
-| Q_eng (end of pulse) | informational readout (st.metric, helion_sections) | 0.032082 | [H-15] end-of-pulse Q_eng (not a running value) | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
-| η_recover solo ceiling | informational readout (st.metric, helion_sections) | 0.0381 | gap method — Q_eng at η_recover ceiling alone | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
-| T_i/T_e solo ceiling | informational readout (st.metric, helion_sections) | 0.032084 | gap method — Q_eng at T_i/T_e ceiling alone | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
-| η_circuit solo ceiling | informational readout (st.metric, helion_sections) | 0.9237 | gap method — Q_eng at η_circuit S10 ceiling alone | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
-| Combined ceiling | informational readout (st.metric, helion_sections) | 0.9297 | gap method — η_recover=0.95, η_circuit=0.95, T_i/T_e=10 | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
 | Q sci (fusion ÷ heating) | informational readout (st.metric, helion_sections) | 3.22e-05 | [H-17] Q_sci = fusion power / plasma heating (Faithful ledger) | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
 | Fusion shortfall vs breakeven | informational readout (st.metric, helion_sections) | ~31,050× | 1 / Q_sci (derived from [H-17]); ~N× short of Q_sci = 1 | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
 | Q eng (recovered ÷ input) | informational readout (st.metric, helion_sections) | 0.032082 | [H-15] Q_eng = recovered energy / E_cap (Faithful ledger, η_circuit = 0) | none for the value; Q_sci = 1 / Q_eng = 1 are reference lines (breakeven / net power), not limits or trips |
@@ -306,10 +294,6 @@ Scenario surfaces list only the cards rendered *after* the scenario button click
 | Fusion Energy | informational readout (st.metric) | 6.46 J | §2a E_fus_cum / [H-13] | none — no status, no limit, no warn/trip (value + unit only) |
 | Stability Margin | informational readout (st.metric) | 25.32 | [H-16] stability proxy | none — no status, no limit, no warn/trip (value + unit only) |
 | Elongation | informational readout (st.metric) | 3.03 | [H-16] l_s/(2·r_s) | none — no status, no limit, no warn/trip (value + unit only) |
-| IF · exploration Q eng | conditional counterfactual (Exploration lever) | 0.0321 | HelionTwoModeSpec §3 (L1, L3, η_circuit) via solvers.helion_modes | reference only: net-power line Q_eng = 1 (ui.helion_gap.NET_POWER_Q_ENG); not a limit |
-| η_recover ΔQ eng | conditional counterfactual (Exploration lever) | +0.000000 | HelionTwoModeSpec §3 (L1, L3, η_circuit) via solvers.helion_modes | reference only: net-power line Q_eng = 1 (ui.helion_gap.NET_POWER_Q_ENG); not a limit |
-| T_i/T_e ΔQ eng | conditional counterfactual (Exploration lever) | +0.000000 | HelionTwoModeSpec §3 (L1, L3, η_circuit) via solvers.helion_modes | reference only: net-power line Q_eng = 1 (ui.helion_gap.NET_POWER_Q_ENG); not a limit |
-| η_circuit ΔQ eng | conditional counterfactual (Exploration lever) | +0.000000 | HelionTwoModeSpec §3 (L1, L3, η_circuit) via solvers.helion_modes | reference only: net-power line Q_eng = 1 (ui.helion_gap.NET_POWER_Q_ENG); not a limit |
 
 ## Theoretical Limits panel — PWR (name → value/source text as rendered)
 

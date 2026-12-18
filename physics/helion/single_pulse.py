@@ -655,6 +655,8 @@ def single_pulse_derivative(
     r_w: float = cfg.HELION_R_W,
     phase_override: PulsePhaseId | None = None,
     ti_te_ratio_override: float | None = None,
+    equipartition_multiplier: float = 1.0,
+    confinement_multiplier: float = 1.0,
 ) -> NDArray[np.float64]:
     """[H-7],[H-8] Full §2a state derivative for one Helion FRC pulse.
 
@@ -670,6 +672,10 @@ def single_pulse_derivative(
         ti_te_ratio_override: L3 [H-9] assumption (S5/S6) — if not None, hold T_i/T_e
             during the BURN hold via the ratio-holding P_ei (see energy_balance.py);
             applied only on burn, where classical equipartition would re-collapse it.
+        equipartition_multiplier: Phase G.5 factor on classical [H-9] P_ei [—]
+            (default 1.0 ≡ classical).
+        confinement_multiplier: Phase G.5 H-factor on [H-11] transport losses [—]
+            (default 1.0 ≡ model as-is). Loss terms scaled by 1/H.
     Returns:
         dy/dt [state units/s]
     """
@@ -729,15 +735,18 @@ def single_pulse_derivative(
         n_i = n_D + n_He3 + n_T
         n_e = quasineutrality(n_D, n_He3, n_T)
         tau_N = confinement_time(r_s, T_i, B_w)
-        dn_D_loss = density_loss_rate(n_D, tau_N)
-        dn_He3_loss = density_loss_rate(n_He3, tau_N)
-        dn_T_loss = density_loss_rate(n_T, tau_N)
+        # Phase G.5: H-factor on [H-11] — loss terms *= 1/H (H=1 → identical).
+        h_conf = max(float(confinement_multiplier), 1.0e-12)
+        loss_scale = 1.0 / h_conf
+        dn_D_loss = density_loss_rate(n_D, tau_N) * loss_scale
+        dn_He3_loss = density_loss_rate(n_He3, tau_N) * loss_scale
+        dn_T_loss = density_loss_rate(n_T, tau_N) * loss_scale
         rd_D, rd_He3, rd_T = reaction_density_rates(n_D, n_He3, n_T, T_i)
         dn_D_dt = dn_D_loss + rd_D
         dn_He3_dt = dn_He3_loss + rd_He3
         dn_T_dt = dn_T_loss + rd_T
-        P_trans_i = transport_power(n_i, T_i, tau_N)
-        P_trans_e = transport_power(n_e, T_e, tau_N)
+        P_trans_i = transport_power(n_i, T_i, tau_N) * loss_scale
+        P_trans_e = transport_power(n_e, T_e, tau_N) * loss_scale
         dn_i_trans_dt = dn_D_loss + dn_He3_loss + dn_T_loss
         dn_e_trans_dt = dn_D_loss + 2.0 * dn_He3_loss + dn_T_loss
 
@@ -774,6 +783,7 @@ def single_pulse_derivative(
         dn_i_dt=dn_i_trans_dt if phase == PulsePhaseId.BURN else 0.0,
         dn_e_dt=dn_e_trans_dt if phase == PulsePhaseId.BURN else 0.0,
         ti_te_ratio_override=ti_te_override,
+        equipartition_multiplier=float(equipartition_multiplier),
     )
 
     dydt = np.zeros(STATE_LEN, dtype=np.float64)
@@ -909,6 +919,8 @@ def _integrate_adiabatic_segment(
     r_w: float,
     max_step: float,
     phase: PulsePhaseId,
+    equipartition_multiplier: float = 1.0,
+    confinement_multiplier: float = 1.0,
 ):
     """Radau integration on the dynamic subset for one adiabatic leg."""
     psi_p = float(y0[IDX_PSI_P])
@@ -918,6 +930,8 @@ def _integrate_adiabatic_segment(
         y_full = sync_adiabatic_state(y_dyn, t, schedule, inventory, V_0, psi_p)
         return single_pulse_derivative(
             t, y_full, schedule, inventory, V_0, r_w, phase_override=phase,
+            equipartition_multiplier=equipartition_multiplier,
+            confinement_multiplier=confinement_multiplier,
         )[list(_DYNAMIC_ADIABATIC)]
 
     sol = solve_ivp(
@@ -946,6 +960,8 @@ def _integrate_burn_segment(
     r_w: float,
     max_step: float,
     ti_te_ratio_override: float | None = None,
+    equipartition_multiplier: float = 1.0,
+    confinement_multiplier: float = 1.0,
 ):
     """Radau integration on the full §2a vector during the burn hold."""
 
@@ -953,6 +969,8 @@ def _integrate_burn_segment(
         return single_pulse_derivative(
             t, y, schedule, inventory, V_0, r_w,
             ti_te_ratio_override=ti_te_ratio_override,
+            equipartition_multiplier=equipartition_multiplier,
+            confinement_multiplier=confinement_multiplier,
         )
 
     sol = solve_ivp(
@@ -1019,6 +1037,8 @@ def run_single_pulse(
     n_points: int = 500,
     ti_te_ratio_override: float | None = None,
     tie_te_mode: str | None = None,
+    equipartition_multiplier: float = 1.0,
+    confinement_multiplier: float = 1.0,
 ):
     """Integrate the full single-pulse ODE with Radau. FaithfulHelionSpec.md Step 6.
 
@@ -1042,6 +1062,10 @@ def run_single_pulse(
             feeds the path below. None = legacy passthrough (unchanged). "seeded" forces
             the dial inert (classical [H-9] from the merge-seeded T_i,0). "held" passes
             the dial through as the explicit beyond-0D sustainment assumption (S5/S6).
+        equipartition_multiplier: Phase G.5 factor on classical [H-9] P_ei [—]
+            (default 1.0 ≡ classical / Phase G bit-identical).
+        confinement_multiplier: Phase G.5 H-factor on [H-11] transport losses [—]
+            (default 1.0 ≡ model as-is / Phase G bit-identical).
     Returns:
         scipy OdeResult with .t [s] and .y [11 × n_points]
     Raises:
@@ -1115,6 +1139,8 @@ def run_single_pulse(
         if phase in (PulsePhaseId.COMPRESSION, PulsePhaseId.EXPANSION):
             sol_seg, y_curr = _integrate_adiabatic_segment(
                 y_curr, t0, t1, schedule, inventory, V_0, r_w, max_step, phase,
+                equipartition_multiplier=equipartition_multiplier,
+                confinement_multiplier=confinement_multiplier,
             )
         else:
             # L3 [H-9] assumption injection: establish the dialed T_i/T_e at burn
@@ -1132,6 +1158,8 @@ def run_single_pulse(
             sol_seg, y_curr = _integrate_burn_segment(
                 y_curr, t0, t1, schedule, inventory, V_0, r_w, max_step,
                 ti_te_ratio_override=ti_te_active,
+                equipartition_multiplier=equipartition_multiplier,
+                confinement_multiplier=confinement_multiplier,
             )
         dense_sols.append((t0, t1, phase, sol_seg))
 

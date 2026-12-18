@@ -9,7 +9,6 @@ from dataclasses import dataclass
 import plotly.graph_objects as go
 import streamlit as st
 
-from ui.slider_help import ranged_slider
 from plotly.subplots import make_subplots
 
 import config as cfg
@@ -194,10 +193,12 @@ def _init_session_state() -> None:
         "helion_eta_dec": EXPERIMENTAL.exposed_constants["eta_DEC"].default,
         "helion_e_cap": EXPERIMENTAL.exposed_constants["E_cap"].default,
         "helion_r_w": EXPERIMENTAL.exposed_constants["r_w"].default,
-        # HelionTwoModeSpec.md §3.2 Exploration levers used by beat-④ charts.
+        # Phase G.5 Mode 2 dials (T_i/T_e dial removed — ratio is integration output).
         "helion_lever_eta_recover": cfg.ETA_RECOVER_DEFAULT,
         "helion_lever_eta_circuit": cfg.ETA_CIRCUIT_DEFAULT,
-        "helion_lever_ti_te": cfg.TI_TE_RATIO_FLOOR,
+        "helion_lever_eq_mult": cfg.EQUIPARTITION_MULTIPLIER_DEFAULT,
+        "helion_lever_conf_mult": cfg.CONFINEMENT_MULTIPLIER_DEFAULT,
+        "helion_lever_e_cap_mj": cfg.HELION_E_CAP / 1e6,
         "helion_lever_f_rep": cfg.F_REP_DEFAULT_HZ,
         "helion_sys_overhead_magnet_mw": cfg.HELION_SYS_OVERHEAD_MAGNET_MW,
         "helion_sys_overhead_controls_mw": cfg.HELION_SYS_OVERHEAD_CONTROLS_MW,
@@ -389,53 +390,6 @@ def _frac_to_pct_tenths(frac: float) -> float:
     return round(float(frac) * 1000.0) / 10.0
 
 
-def _render_eta_circuit_slider() -> float:
-    """Circuit round-trip recovery slider [H-15], labelled in % (cross-family convention).
-
-    Demonstrated ceiling is ETA_CIRCUIT_MAX (0.95 / 95%); the slider may go to
-    ETA_CIRCUIT_SLIDER_MAX (0.975 / 97.5%) and that beyond-demonstrated band is labelled.
-    """
-    key = "helion_lever_eta_circuit"
-    raw = _ss_get(key, cfg.ETA_CIRCUIT_DEFAULT)
-    try:
-        raw_f = float(raw)
-    except (TypeError, ValueError):
-        raw_f = float(cfg.ETA_CIRCUIT_DEFAULT)
-    # Migrate legacy 0–1 fraction storage to percent widget storage.
-    if raw_f <= 1.0:
-        st.session_state[key] = _frac_to_pct_tenths(raw_f)
-    elif abs(raw_f - round(raw_f)) < 1e-12:
-        # Legacy integer percent (e.g. 90) — keep as float tenths.
-        st.session_state[key] = float(int(round(raw_f)))
-    lo_pct = _frac_to_pct_tenths(cfg.ETA_CIRCUIT_FLOOR)
-    hi_pct = _frac_to_pct_tenths(cfg.ETA_CIRCUIT_SLIDER_MAX)  # 97.5 exactly
-    demo_pct = _frac_to_pct_tenths(cfg.ETA_CIRCUIT_MAX)  # 95.0
-    if abs(hi_pct - 97.5) > 1e-9:
-        raise RuntimeError(f"η_circuit slider max must be 97.5%, got {hi_pct}")
-    ranged_slider(
-        "η_circuit — Magnetic circuit recovery [%]",
-        min_value=float(lo_pct),
-        max_value=float(hi_pct),
-        step=0.5,
-        key=key,
-        format="%.1f%%",
-        help=(
-            "Magnetic circuit recovery (η_circuit) — round-trip magnetic energy "
-            f"returned to the capacitors [H-15]. Demonstrated ceiling {demo_pct:g}% "
-            f"(S10); slider may go to {hi_pct:g}% (beyond demonstrated / hypothetical). "
-            "Exploration-only — never moves the Faithful baseline (Decision 8)."
-        ),
-    )
-    frac = float(st.session_state[key]) / 100.0
-    if frac > float(cfg.ETA_CIRCUIT_MAX) + 1e-12:
-        st.caption(
-            f"Beyond demonstrated ceiling ({demo_pct:g}%, S10) — hypothetical range only."
-        )
-    else:
-        st.caption(f"Demonstrated band ≤ {demo_pct:g}% (S10).")
-    return frac
-
-
 def render_helion_pulse_kpis(
     diag: BurnPeakDiagnostics,
     *,
@@ -602,11 +556,10 @@ _LEVER_SLIDER_LABELS: dict[str, str] = {
 
 
 def render_helion_panel(*, include_sidebar: bool = True) -> None:
-    """Helion panel — thin entry to the Phase G Pulse Lab + Phase E ledger record.
+    """Helion panel — Phase G.5 two-mode lab + demoted record expander.
 
-    Presentation only: Pulse Lab (fire/scrub trajectory) on top; Faithful ledger,
-    levers, and gap table demoted below. Physics engine and honest-framing gates
-    are unchanged. No cadence / f_rep / average-power views.
+    Mode 1 Run the pulse / Mode 2 What would it take. Physics engine unchanged
+    at Faithful defaults. No cadence / f_rep / average-power views.
     """
     inject_dark_theme()
     _init_session_state()
