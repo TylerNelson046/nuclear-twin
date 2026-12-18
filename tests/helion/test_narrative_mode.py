@@ -22,7 +22,6 @@ from ui.info_blurbs import blurb
 _EXHIBIT_KEYS = (
     "helion_intro",
     "helion_beat_critique",
-    "helion_beat_rebuttals",
     "helion_beat_why_0d",
 )
 
@@ -57,15 +56,6 @@ def test_exhibit_keeps_honest_device_framing_and_names_dispute() -> None:
     assert "orders of magnitude" in low or "1000" in low
 
 
-def test_rebuttals_copy_is_explicitly_conditional() -> None:
-    low = blurb("helion_beat_rebuttals").lower()
-    assert "if" in low
-    assert "never" in low and "prediction" in low
-    # Phase E: no dangling repeat-pulse / Mode-C leakage in live exhibit blurbs.
-    assert "repeat-this-pulse" not in low
-    assert "mode c" not in low
-
-
 def test_exhibit_blurbs_scrub_internal_r7_leakage() -> None:
     low = _all_exhibit_prose()
     for tag in ("r7a", "r7b", "r7c", "faithfulhelionspec", "heliontwomodespec", "mode c"):
@@ -87,11 +77,6 @@ def test_narrative_orchestration_functions_present() -> None:
 
 def test_phase_blurbs_present() -> None:
     for key in (
-        "helion_phase_formation",
-        "helion_phase_compression",
-        "helion_phase_burn",
-        "helion_phase_expansion",
-        "helion_phase_recovery",
         "helion_density_anchor",
     ):
         text = blurb(key)

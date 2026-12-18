@@ -350,15 +350,12 @@ def test_d6_decay_heat_labels_constants_and_citations() -> None:
     assert "DECAY_HEAT_T_OP_DEFAULT_S" in th_src
     # 3. Unused DECAY_HEAT_UNCERTAINTY_FACTOR removed & false +20% claim removed
     assert not hasattr(cfg, "DECAY_HEAT_UNCERTAINTY_FACTOR")
-    docs_src = (root / "ui" / "physics_docs.py").read_text(encoding="utf-8")
-    assert "+20% uncertainty band applied" not in docs_src
     # 4. Unsupported ANS-5.1-2014 provenance removed from runtime modules
     for rel in (
         "physics/thermal_hydraulics.py",
         "config.py",
         "models/pwr/thermal.py",
         "scenarios/library.py",
-        "ui/physics_docs.py",
     ):
         src = (root / rel).read_text(encoding="utf-8")
         assert "ANS-5.1-2014" not in src, f"Unsupported ANS-5.1-2014 provenance remains in {rel}"

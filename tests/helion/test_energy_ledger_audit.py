@@ -16,7 +16,7 @@ from physics.helion.single_pulse import (
     run_single_pulse,
     trenta_reference_state,
 )
-from sim_runner import run_preset
+from tests.support import run_preset
 
 _BURN_TOL = 0.12
 # Full-pulse residual is order-unity (~1.0) pending compression enthalpy accounting.
@@ -36,7 +36,7 @@ def test_burn_hold_energy_balance_tightens() -> None:
 
 @pytest.mark.xfail(
     reason="Full compress→expand ledger pending [H-15] compression enthalpy accounting",
-    strict=False,
+    strict=True,
 )
 def test_full_pulse_energy_balance_closes() -> None:
     """Aspirational close gate — currently xfail; do not weaken burn-hold."""

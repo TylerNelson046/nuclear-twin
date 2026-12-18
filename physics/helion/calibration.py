@@ -10,7 +10,7 @@ the Step 10 gate report.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -19,7 +19,6 @@ import config as cfg
 from physics.helion.fusion_power import fusion_power_density
 from physics.helion.single_pulse import (
     PulseSchedule,
-    compute_energy_ledger,
     initial_state,
     plasma_volume,
     run_single_pulse,

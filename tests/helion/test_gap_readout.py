@@ -20,9 +20,8 @@ from ui.helion_gap import (
     GapReadout,
     e_cap_requirement,
     eta_dec_requirement,
-    gap_to_net_power,
 )
-from ui.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
+from solvers.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
 from physics.helion.params import SinglePulseParams
 from sim_runner import cycle_budget_for, run_mode_a
 
@@ -89,17 +88,6 @@ def test_ecap_requirement_already_met():
 # Engine composition — the striking honest result at a real plasma point
 # ---------------------------------------------------------------------------
 
-def test_gap_at_realistic_point_is_not_closable_within_range():
-    """At max core magnet, BOTH levers land outside plausible engineering."""
-    readout = gap_to_net_power(SinglePulseParams(magnet_strength=30.0), n_points=_N)
-    assert 0.0 < readout.q_eng_baseline < 1.0
-    assert readout.eta_dec.required > _CEILING          # η_DEC needed > 0.95
-    assert readout.e_cap.required < _FLOOR              # E_cap needed < 1 MJ
-    assert readout.eta_dec.within_range is False
-    assert readout.e_cap.within_range is False
-    assert readout.closable_within_range is False
-
-
 # ---------------------------------------------------------------------------
 # Marker matches mode — reported requirement fed back yields Q_eng ≈ 1
 # ---------------------------------------------------------------------------
@@ -110,47 +98,3 @@ def _q_eng_with(base: SinglePulseParams, overrides: dict[str, float]) -> float:
         run_mode_a(params, profile=EXPERIMENTAL, constant_overrides=overrides)
     ).Q_eng
 
-
-def test_reported_eta_requirement_yields_q_eng_1():
-    base = SinglePulseParams(magnet_strength=20.0)
-    readout = gap_to_net_power(base, n_points=_N)
-    req = readout.eta_dec.required
-    assert math.isfinite(req)
-    overrides = dict(readout.baseline_constants)
-    overrides["eta_DEC"] = req                 # raw value (may exceed 0.95)
-    q = _q_eng_with(base, overrides)
-    assert math.isclose(q, 1.0, abs_tol=1e-4), f"η_DEC={req:.3f} should give Q_eng=1, got {q:.5f}"
-
-
-def test_reported_ecap_requirement_yields_q_eng_1():
-    """E_cap-lever marker-matches-mode — honoring the W_in energy-conservation floor.
-
-    For a FEASIBLE requirement (E_cap ≥ W_in) the reported value fed back through the
-    engine yields Q_eng ≈ 1, exactly like the η_DEC lever. For D-³He the E_cap requirement
-    is always below the W_in floor (q_eng0 ≪ 1 ⇒ required = q_eng0·E_cap < W_in): the
-    analytic linear inverse extrapolates past the point where E_cap ≥ W_in (energy
-    conservation) still holds, so the engine must REFUSE it — a silently-accepted sub-W_in
-    E_cap producing Q_eng=1 would be free energy. Either outcome is honest; unlike η_DEC
-    (which has no engine-side floor, so its linear inverse stays consistent even out of
-    range), E_cap cannot manufacture gain below the compression-work floor.
-    """
-    base = SinglePulseParams(magnet_strength=20.0)
-    readout = gap_to_net_power(base, n_points=_N)
-    req = readout.e_cap.required
-    assert req > 0.0
-    overrides = dict(readout.baseline_constants)
-    overrides["E_cap"] = req
-    try:
-        q = _q_eng_with(base, overrides)
-    except (AssertionError, ValueError):
-        # Requirement is below the W_in energy-conservation floor — the engine correctly
-        # rejects it (anti-optimism: the E_cap lever cannot reach Q_eng=1 for this plasma).
-        assert readout.e_cap.within_range is False
-        return
-    assert math.isclose(q, 1.0, abs_tol=1e-4), f"E_cap={req:.3e} should give Q_eng=1, got {q:.5f}"
-
-
-def test_gap_readout_uses_polaris_baseline_by_default():
-    readout = gap_to_net_power(SinglePulseParams(), n_points=_N)
-    assert readout.baseline_constants == effective_constants(POLARIS)
-    assert readout.eta_dec.baseline == effective_constants(POLARIS)["eta_DEC"]

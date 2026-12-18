@@ -13,7 +13,7 @@ from conftest import make_app_test
 from physics.tokamak.machines import get_machine
 from sim_runner import cycle_budget_for, dual_gain_for, nominal_single_pulse_params
 from ui.helion_lever_cards import ETA_RECOVER_CEILING, ETA_RECOVER_DEFAULT, TI_TE_RATIO_CEILING
-from ui.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
+from solvers.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
 from ui.helion_net_energy_bar import _fmt_ledger_pct, build_net_energy_bar_data
 from ui.helion_recovery_sweep import q_eng_at_recovery
 from ui.helion_sections import build_exhibit_bundle, compute_polaris_snapshot

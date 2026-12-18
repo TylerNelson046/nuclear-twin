@@ -15,10 +15,8 @@
 # A bright solid fill shows the current value position; tick marks at
 # warning and limit positions give precise visual anchors.
 #
-# SPECIAL DISPLAY MODES
-# ---------------------
-#   "shutdown_margin"  → displays "+X pcm above minimum" framing
-#   "k_effective"      → displays deviation from 1.000 ("+0.0020 Δk")
+# DISPLAY: every card shows the measured quantity itself with its unit (R3 contract) — the former
+# alternative display modes had no caller and were deleted in Phase F.
 #
 # USAGE
 # -----
@@ -127,7 +125,6 @@ class KPICard:
         delta_unit:         unit for the delta label (e.g. "°C/min"); None → same as unit
         display_max:        right edge of margin bar; auto-computed when None
         display_min:        left edge of margin bar for signed ranges; default 0
-        display_mode:       "default", "shutdown_margin", or "k_effective"
         help_key:           optional BLURBS key for hover tooltip (falls back to description)
     """
 
@@ -142,7 +139,6 @@ class KPICard:
     delta_unit:         str | None = None
     display_max:        float | None = None
     display_min:        float | None = None
-    display_mode:       Literal["default", "shutdown_margin", "k_effective"] = "default"
     help_key:           str | None = None
     show_margin_bar:    bool = True
     compact:            bool = False
@@ -215,12 +211,6 @@ class KPICard:
 
     def _resolve_bar_thresholds(self) -> tuple[float, float, float]:
         """Map display value + thresholds to the scalar tracked on the margin bar."""
-        if self.display_mode == "k_effective":
-            dev = self.value - 1.0
-            bar_value = max(0.0, dev)
-            bar_warning = max(0.0, self.warning_threshold - 1.0)
-            bar_limit = max(0.0, self.limit - 1.0)
-            return bar_value, bar_warning, bar_limit
         return self.value, self.warning_threshold, self.limit
 
     def _status_from_bar(
@@ -523,10 +513,10 @@ _KPI_CSS = """
     margin-left:     0.25rem;
 }
 .kl-card:has(.kl-info-btn:hover),
-.kl-card:has(.kl-info-btn:focus) {
+.kl-card:has(.kl-info-btn:focus-visible) {
     z-index: 80;
 }
-.kl-info-btn:focus .kl-hover-tip,
+.kl-info-btn:focus-visible .kl-hover-tip,
 .kl-info-btn:hover .kl-hover-tip {
     visibility: visible;
     opacity:    1;
@@ -558,7 +548,7 @@ _KPI_CSS = """
     pointer-events:  none;
     transition:      opacity 0.12s ease;
 }
-.kl-info-btn:not(:hover):not(:focus) .kl-hover-tip {
+.kl-info-btn:not(:hover):not(:focus-visible) .kl-hover-tip {
     visibility: hidden !important;
     opacity:    0 !important;
 }
@@ -621,19 +611,8 @@ def _format_display_value(card: KPICard) -> str:
     """
     Return the formatted value string for the card body.
 
-    Handles special display modes without changing bar / status logic.
+    Formats value + override without changing bar / status logic.
     """
-    if card.display_mode == "shutdown_margin":
-        # "X pcm above minimum" framing — value is already SDM in pcm
-        if card.value >= 0:
-            return f"+{card.value:,.0f}"
-        return f"{card.value:,.0f}"  # negative = below minimum (TRIP condition)
-
-    if card.display_mode == "k_effective":
-        # Deviation from criticality: "+0.0020" not "1.0020"
-        dev = card.value - 1.0
-        return f"{dev:+.4f}"
-
     if card.value_override is not None:
         return card.value_override
 
@@ -695,11 +674,6 @@ def _fill_color_from_bar(card: KPICard) -> str:
     if fp <= wp:
         return _AMBER
     return _GREEN
-
-
-def _fill_color(status: StatusLevel) -> str:
-    """Solid fill color matching current status (legacy helper)."""
-    return _STATUS_COLOR[status]
 
 
 def _bar_display(card: KPICard) -> tuple[float, str, str]:
@@ -808,12 +782,7 @@ def _build_card_html(card: KPICard) -> str:
         badge_text = f"{icon} {_STATUS_LABEL[card.status]}"
         guide_opacity = "0.55" if card.status == StatusLevel.TRIP else "0.28"
 
-    # Unit label — special overrides for display modes
     unit_label = card.unit
-    if card.display_mode == "shutdown_margin":
-        unit_label = "pcm above min" if card.value >= 0 else "pcm BELOW min"
-    elif card.display_mode == "k_effective":
-        unit_label = "Δk"
 
     show_unit = not (
         card.value_override is not None and card.value_override.lower() == "trip"
@@ -841,7 +810,8 @@ def _build_card_html(card: KPICard) -> str:
                 txt = f"{round(float(v), 6):.6f}".rstrip("0").rstrip(".")
                 return txt
             if abs(v) >= 100.0:
-                return f"{v:.0f}"
+                # A fractional band (net-ρ trip +497.5 pcm) must not print rounded ("498").
+                return f"{v:.0f}" if float(v).is_integer() else f"{v:.1f}"
             if abs(v) >= 10.0:
                 return f"{v:.1f}"
             return f"{v:.2f}"
@@ -935,18 +905,6 @@ def _build_card_html(card: KPICard) -> str:
 # Public render functions
 # ─────────────────────────────────────────────────────────────────────────────
 
-def render_kpi_card(card: KPICard) -> None:
-    """
-    Render a single KPI card inline via st.markdown.
-
-    Use this when placing cards manually inside st.columns().
-
-    Args:
-        card: KPICard specification (status auto-derived).
-    """
-    _inject_kpi_css()
-    st.markdown(_build_card_html(card), unsafe_allow_html=True)
-
 
 def render_kpi_grid(
     cards: list[KPICard],
@@ -978,7 +936,6 @@ def render_kpi_grid(
                 delta_unit=card.delta_unit,
                 display_max=card.display_max,
                 display_min=card.display_min,
-                display_mode=card.display_mode,
                 help_key=card.help_key,
                 show_margin_bar=card.show_margin_bar,
                 compact=True,
@@ -1132,8 +1089,6 @@ def make_fuel_temp_card(
     )
 
 
-
-
 # Decision 3 — illustrative project UI bands [pcm], not plant setpoints.
 REACTIVITY_TRIP_PCM = 497.5
 REACTIVITY_WARN_PCM = 200.0
@@ -1251,7 +1206,6 @@ def make_keff_card(
         delta=delta,
         display_min=0.90,
         display_max=max(1.02, float(K_EFF_TRIP) * 1.01),
-        display_mode="default",
         status_override=status,
         limit_display=float(K_EFF_TRIP),
         limit_display_label="trip",
@@ -1304,8 +1258,6 @@ def make_electrical_power_card(
     )
 
 
-
-
 def make_informational_card(
     label: str,
     value: float,
@@ -1344,82 +1296,5 @@ def make_informational_card(
         limit_display=float(ref) if ref is not None else None,
         limit_display_label="ref" if ref is not None else "",
     )
-
-
-def make_boron_card(
-    boron_ppm: float,
-    delta: float | None = None,
-    *,
-    context: Literal["margin", "letdown"] = "margin",
-) -> KPICard:
-    """
-    KPICard for soluble boron concentration.
-
-    context:
-        margin   — transient/slider view: low boron reduces reactivity hold-down (warn < 200 ppm)
-        letdown  — lifetime/operational: baseline letdown readout; always green at physical values
-
-    Args:
-        boron_ppm: dissolved boron concentration [ppm]
-        delta:     rate of change [ppm/step] (optional)
-        context:   margin vs letdown display semantics
-    """
-    from config import B_BOC
-    if context == "letdown":
-        return KPICard(
-            label="Boron",
-            value=boron_ppm,
-            unit="ppm",
-            limit=0.0,
-            warning_threshold=200.0,
-            direction="higher_is_safer",
-            description="Operating letdown concentration (Eq I.1.7, I.2.4)",
-            help_key="boron_kpi",
-            delta=delta,
-            display_max=float(B_BOC) * 1.05,
-            status_override=StatusLevel.NORMAL,
-        )
-    return KPICard(
-        label="Boron",
-        value=boron_ppm,
-        unit="ppm",
-        limit=0.0,
-        warning_threshold=200.0,
-        direction="higher_is_safer",
-        description="Soluble boron concentration (Eq I.1.7)",
-        delta=delta,
-        display_max=float(B_BOC) * 1.05,
-    )
-
-
-def make_transient_reactivity_card(
-    rho_pcm: float,
-    *,
-    description: str = "",
-) -> KPICard:
-    """
-    KPICard for net reactivity in short-scale transients.
-
-    Warns/trips on positive supercritical excess only; deep subcritical ρ stays green.
-    """
-    if rho_pcm > 500.0:
-        status = StatusLevel.TRIP
-    elif rho_pcm > 200.0:
-        status = StatusLevel.WARNING
-    else:
-        status = StatusLevel.NORMAL
-    return KPICard(
-        label="Reactivity ρ",
-        value=rho_pcm,
-        unit="pcm",
-        limit=500.0,
-        warning_threshold=200.0,
-        direction="lower_is_safer",
-        description=description or f"Total ρ = {rho_pcm:+.1f} pcm (Eq I.1.1c)",
-        display_max=600.0,
-        status_override=status,
-    )
-
-
 
 

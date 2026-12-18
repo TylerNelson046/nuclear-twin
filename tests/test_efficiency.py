@@ -14,25 +14,19 @@ def test_carnot_efficiency_uses_kelvin():
     assert 0.40 < eta_c < 0.50
 
 
-def test_actual_efficiency_initial_near_33_percent():
-    """Phase 3 reference: η_actual_initial ≈ 0.33."""
-    eta = eff.actual_efficiency(ETA_SG_INIT)
-    assert 0.30 < eta < 0.36
-
-
-def test_electrical_power_scales_with_thermal():
-    """Eq I.2.5b: P_elec = P_th * η_actual(η_SG)."""
-    P_th = 3400e6
-    eta = eff.actual_efficiency(ETA_SG_INIT)
-    P_e = eff.electrical_power(P_th, eta_SG=ETA_SG_INIT)
-    assert P_e == pytest.approx(P_th * eta, rel=1e-9)
+def test_plant_mwe_at_rated_matches_dialed_efficiency():
+    """Eq I.2.5b/c: rated power, rated flow, BOL → P_th × η_dialed (live plant_electrical_mwe)."""
+    from config import P_RATED_TH
+    mwe = eff.plant_electrical_mwe(1.0, 1.0, 0.0, 0.33)
+    assert mwe == pytest.approx(0.33 * float(P_RATED_TH) / 1e6, rel=1e-9)
 
 
 def test_flow_derate_reduces_effective_eta():
-    """Eq I.2.5c: reduced flow lowers η_SG contribution."""
-    eta_full = eff.actual_efficiency(ETA_SG_INIT, mdot_frac=1.0)
-    eta_low = eff.actual_efficiency(ETA_SG_INIT, mdot_frac=0.95)
-    assert eta_low < eta_full
+    """Eq I.2.5c: reduced flow lowers η_SG contribution (factor flow_frac**0.3)."""
+    full = eff.plant_electrical_mwe(1.0, 1.0, 0.0, 0.33)
+    low = eff.plant_electrical_mwe(1.0, 0.95, 0.0, 0.33)
+    assert low < full
+    assert low / full == pytest.approx(0.95 ** 0.3, rel=1e-9)
 
 
 def test_sg_decay_rate_negative():

@@ -1,15 +1,12 @@
 # app.py — Streamlit entry point only. No physics here.
 #
+# Phase F (D5): the per-rerun ``importlib.reload(config)`` was removed — no code mutates
+# config at runtime and a reload cannot update names other modules already imported.
+#
 # Refinement Phase 4: sidebar, slider-reset, and section routers live in
 # ui/app_sections.py. This file only configures the page and dispatches.
 
 from __future__ import annotations
-
-import importlib
-
-import config as _config
-
-importlib.reload(_config)
 
 import streamlit as st
 

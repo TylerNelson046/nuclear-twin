@@ -73,17 +73,3 @@ def thermal_derivatives(
     return dT_fuel, dT_graph, dT_hx
 
 
-def steady_secondary_demand(n: float, P0: float = P_RATED_MSR_TH) -> float:
-    """
-    Secondary-loop heat removal that balances fission power at power fraction n. [M-8c]
-
-    At steady state the load pulls exactly the fission power. Used as the default
-    Q_secondary so the plant sits at equilibrium unless the user perturbs the load.
-
-    Args:
-        n:  power fraction [dimensionless]
-        P0: rated thermal power [W]
-    Returns:
-        Q_secondary [W]
-    """
-    return P0 * n

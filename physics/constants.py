@@ -221,5 +221,4 @@ BARN_TO_CM2: float = 1e-24
 # | ui/schematic_pwr.py       | boron_boc_ppm via config.B_BOC    |
 # | models/pwr/materials.py     | clad_oxide_limit_um, H_pickup_*   |
 # | ui/layout.py              | safety limit constants            |
-# | ui/physics_docs.py        | boron_max_ppm                     |
 # | tests/test_physics_ref.py | beta_eff, prompt_neutron_lifetime |

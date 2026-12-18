@@ -1,15 +1,18 @@
-# NUCLEARTWIN — pinned install manifest (Phase 0)
-# Verified under: Python 3.14 / numpy 2.4.6 / streamlit 1.57.0 (2026-12-06)
+# NUCLEARTWIN — install manifest
+# Python: >=3.10 (pyproject.toml requires-python). Last verified 2026-12-16 under
+# Python 3.13.11 / numpy 2.2.6 / scipy 1.17.1 / streamlit 1.54.0 / pytest 9.1.1; earlier
+# phases were verified under Python 3.14 / streamlit 1.57.0 — the streamlit pin below is
+# the project's tested target, not what this verification machine had installed.
 # Install: pip install -r requirements.txt
 #
-# numpy>=2.0 is required: live code calls np.trapezoid (removed/renamed path
-# from older numpy). SQLAlchemy was listed previously but never imported — removed.
+# numpy>=2.0 is required: live code calls np.trapezoid.
+# Removed in Phase F: h5py (only the deleted Helion HDF5 save/load used it) and pandas
+# (never imported directly; streamlit pulls its own copy). SQLAlchemy was already removed
+# before Phase F (never imported; it was absent at 9b32a0f); Numba was never a dependency.
 
 numpy>=2.0,<3
 scipy>=1.11,<2
 streamlit>=1.57,<1.58
 plotly>=5.18,<7
-pandas>=2.0,<4
 pytest>=7.4,<10
 pydantic>=2.0,<3
-h5py>=3.10,<4

@@ -81,9 +81,3 @@ def test_kpi_ui_sections_cover_detail_metrics() -> None:
     assert "He3 production rate" in section_keys
     assert len(section_keys) == 17
 
-
-def test_audit_mapping_tables_export() -> None:
-    tables = panel.audit_mapping_tables()
-    assert len(tables["sliders"]) == 5
-    assert len(tables["kpis"]) == len(panel.KPI_EQUATION_MAP)
-    assert len(tables["slider_session_keys"]) == 5

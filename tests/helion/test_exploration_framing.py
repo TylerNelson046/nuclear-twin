@@ -32,11 +32,9 @@ import pytest
 
 import config as cfg
 import ui.helion_lever_cards as lc
-from ui.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
+from solvers.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
 from physics.helion.params import SinglePulseParams
-from physics.helion.lifetime import run_lifetime
 from sim_runner import cycle_budget_for, run_mode_a
-from solvers.helion_zoom import derive_burn_template
 
 # Resolved Faithful §2d constants — the equalized baseline both modes compute on.
 _FAITHFUL_CONSTS = effective_constants(POLARIS)
@@ -72,31 +70,9 @@ def test_exploration_prose_is_conditional_and_never_claims_q_eng_ge_1():
     ("IF X holds"), never a prediction. The banner declares it, and the per-column KPI
     assumption strings (the lever-derived KPIs) are badged "IF".
     """
-    baseline = _FAITHFUL_CONSTS
-
-    def traj(ratio: float):
-        return run_mode_a(
-            SinglePulseParams(n_points=80),
-            profile=EXPERIMENTAL,
-            constant_overrides=baseline,
-            lever_overrides={"ti_te_ratio": float(ratio)},
-        )
-
-    strip = lc.kpi_strip(
-        traj(lc.TI_TE_RATIO_FLOOR),
-        traj(5.0),
-        traj(lc.TI_TE_RATIO_CEILING),
-        baseline,
-        eta_recover=0.92,
-        ti_te_current=5.0,
-    )
-
-    # The lever-derived KPI strings are badged conditional ("IF ..."), per gate 5.
-    assert strip.exploration.assumption.lstrip().upper().startswith("IF")
-    assert strip.target.assumption.lstrip().upper().startswith("IF")
-    # The Faithful anchor is NOT badged "IF" — it is the locked control, not an assumption.
-    assert not strip.faithful.assumption.lstrip().upper().startswith("IF")
-
+    # The per-column KPI strip (`kpi_strip`) was dead after the Phase E exhibit redesign and
+    # was deleted in Phase F; the live-page conditional framing is asserted by
+    # ``test_live_helion_page_is_conditional_and_never_claims_net_gain`` below.
     # The banner declares the whole mode conditional ("if/assuming"), not a prediction.
     banner = lc.EXPLORATION_BANNER.lower()
     assert "conditional" in banner
@@ -112,8 +88,6 @@ def test_exploration_prose_is_conditional_and_never_claims_q_eng_ge_1():
             lc.L3_CONTESTABILITY_LABEL,
             lc.KPI_STRIP_CAPTION,
             lc.P_BREM_DIAGNOSTIC_CAPTION,
-            strip.exploration.assumption,
-            strip.target.assumption,
         ]
     ).lower()
     forbidden = (
@@ -327,38 +301,33 @@ def test_every_lever_card_cites_its_source_id():
 # Test 7 — Mode C honesty: L4 breeding is inventory-trend only; no Q_eng ≥ 1 claim
 # ---------------------------------------------------------------------------
 
-def test_mode_c_breeding_is_inventory_trend_only_never_q_eng_breakeven():
-    """Full-life Mode C with L4 breeding on never crosses Q_eng = 1; L4 moves fuel only.
 
-    HelionTwoModeSpec.md §3.2 L4 bound + §8 gate 3 extension: cumulative ³He/T breeding
-    over device life is a fuel-inventory diagnostic ([H-14]), not a per-pulse Q_eng gain.
-    """
-    template = derive_burn_template(SinglePulseParams(n_points=100), f_rep=1.0, n_points=100)
-    life_years = float(cfg.HELION_LIFETIME_YEARS_DEFAULT)
-    bred_on = run_lifetime(
-        life_years, 1.0, burn_template=template, n_points=120, breeding_enabled=True,
-    )
-    bred_off = run_lifetime(
-        life_years, 1.0, burn_template=template, n_points=120, breeding_enabled=False,
-    )
 
-    # L4 on accumulates bred fuel; off does not.
-    assert bred_on.N_He3_bred_cum[-1] > bred_off.N_He3_bred_cum[-1]
-    assert bred_on.N_T_prod_cum[-1] > bred_off.N_T_prod_cum[-1]
-    ro = lc.l4_fuel_inventory_readout(bred_on)
-    assert ro.delta_N_He3_bulk > 0.0
-    assert ro.N_He3_bred_cum > 0.0
+def test_live_helion_page_is_conditional_and_never_claims_net_gain() -> None:
+    """Rendered production page at the most favourable T_i/T_e: conditional framing, no gain claim."""
+    from streamlit.testing.v1 import AppTest
 
-    # L4 does not move cumulative neutron accounting or per-pulse Q_eng scaling path.
-    assert bred_on.N_n_cum[-1] == pytest.approx(bred_off.N_n_cum[-1], rel=1e-12)
+    def _script() -> None:
+        import ui.helion_panel as hp
 
-    # Mode C has no Q_eng headline — confirm the Mode A reference stays strictly < 1.
-    ref_q = cycle_budget_for(
-        run_mode_a(SinglePulseParams(n_points=100), profile=POLARIS)
-    ).Q_eng
-    assert ref_q < _TARGET_Q_ENG
+        hp.render_helion_panel(include_sidebar=True)
 
-    # L4 card is wired as inventory readout, not Q_eng contribution.
-    l4_card = next(c for c in lc.LEVER_CARDS if c.lever_id == "L4")
-    assert l4_card.moves_per_pulse_qeng is False
-    assert "fuel-inventory" in l4_card.couples.lower() or "inventory" in l4_card.opposing_view.lower()
+    at = AppTest.from_function(_script)
+    at.run(timeout=300)
+    assert not at.exception, [str(e) for e in at.exception]
+    ratio = next(s for s in at.sidebar.slider if "T_i/T_e" in str(s.label))
+    ratio.set_value(float(ratio.max))
+    at.run(timeout=300)
+    assert not at.exception, [str(e) for e in at.exception]
+    chunks = []
+    for getter in ("markdown", "caption", "info", "warning", "success", "error", "header", "subheader"):
+        chunks += [str(getattr(el, "value", "")) for el in getattr(at, getter, [])]
+    text = "\n".join(chunks).lower()
+    assert "what would have to be true" in text  # conditional framing is on the page
+    for phrase in ("net gain achieved", "achieves net gain", "reaches net gain",
+                   "net-power machine", "proves the device", "q_eng ≥ 1 reached"):
+        assert phrase not in text, f"live Helion page overclaims: {phrase!r}"
+    # No Q_eng metric on the page may read >= 1 at the lever ceiling (HelionTwoModeSpec §8 gate 3).
+    for m in at.metric:
+        if str(m.label).startswith("Q eng"):
+            assert float(str(m.value)) < 1.0, (m.label, m.value)

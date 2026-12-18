@@ -30,7 +30,7 @@ Two-layer fusion power (Step 10 calibration):
     dN_T_cum/dt    =  ½·n_D²·⟨σv⟩_DDp · V                           [s⁻¹] (gross production)
     dN_He3_bred/dt =  ½·n_D²·⟨σv⟩_DDn · V                           [s⁻¹] (from DDn; diagnostic)
     dE_fus_cum/dt  =  P_total · V                                     [J/s = W total]
-    (T→³He decay on 12-yr timescale: ignored on pulse timescale; active in Mode C only.)
+    (T→³He decay on 12-yr timescale: ignored on pulse timescale; the lifetime run that activated it was deleted in Phase F.)
 
 State vector indices populated here:
     idx 2:  n_T            → += dn_T_dt        [m⁻³/s]
@@ -181,7 +181,7 @@ def product_rates(
     dn_T_dt tracks NET tritium density (production − burnup) and drives state idx 2.
     dN_T_cum_dt tracks GROSS tritium production (never negative) for state idx 10.
     dN_He3_bred_dt is a diagnostic (³He from DDn channel); T→³He decay is negligible
-    on pulse timescale (12-yr half-life) and only activates in Mode C (§3.8 note).
+    on pulse timescale (12-yr half-life) and is not simulated (the Mode C lifetime run was deleted in Phase F; §3.8 note).
 
     Args:
         n_D:     deuterium number density [m⁻³]

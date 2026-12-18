@@ -15,16 +15,11 @@ import streamlit as st
 _LOG = logging.getLogger(__name__)
 from config import (
     ACTIVE_FUEL_HEIGHT_M,
-    ALPHA_DOPPLER,
-    ALPHA_MOD,  # retained for fallback imports elsewhere
     B_BOC,
     CP_COOLANT,
-    DNBR_LIMIT,
-    FUEL_ASSEMBLIES,
     FUEL_CENTERLINE_TEMP_LIMIT_C,
     FUEL_MELT_TEMP_C,
     G_RATED_KG_M2S,
-    IDX_N,
     IDX_TCOOL,
     IDX_TFUEL,
     IDX_XE,
@@ -34,12 +29,9 @@ from config import (
     P_RATED_TH,
     P_RATED_ELEC,
     PRIMARY_PRESSURE_PSIA,
-    K_EFF_TRIP,
-    ROD_WORTH_TOTAL_PCM,
     SAT_LIQUID_ENTHALPY_KJ_KG,
     SAT_TEMP_PRIMARY_C,
     T_INLET,
-    TRANSIENT_PLOT_WINDOW_S,
     XENON_PEAK_POISON_PCM,
 )
 from models.pwr.efficiency import carnot_efficiency, plant_electrical_mwe, primary_pressure_mpa
@@ -57,9 +49,7 @@ from physics.thermal_hydraulics import clad_outer_surface_temp, dnbr
 from solvers.short_scale import (
     RHO_EXCESS_HFP_BOC_PCM,
     build_steady_state,
-    find_critical_boron_ppm,
     find_critical_power_fraction,
-    find_critical_rod_fraction_ode,
     floored_fission_power_fraction,
     ode_steady_snapshot,
     reactivity_components,
@@ -91,12 +81,6 @@ _G_RATED_KG_M2S: float = G_RATED_KG_M2S   # rated mass flux [kg/(m²·s)] (~3884
 # Average rated linear heat rate [kW/m]: q' = P_rated / (N_rods × L_active)
 _Q_LINEAR_RATED_KW_M: float = (P_RATED_TH / 1e3) / (N_FUEL_RODS * ACTIVE_FUEL_HEIGHT_M)
 
-# ── Safety status thresholds — single documented source for the Transient tab
-# Source: NRC RG 1.124 (DNBR); NRC SRP 4.2 (fuel centerline temp)
-# T_cladding > T_sat alone is NOT an alarm — subcooled nucleate boiling is normal in a PWR.
-_DNBR_SAFDL: float = float(DNBR_LIMIT)            # 1.30 — W-3 SAFDL (TRIP-preclusion limit)
-_DNBR_PHYSICAL_LIMIT: float = 1.0                  # < 1.0 → physical DNB occurring
-_T_FUEL_WARN_FRAC: float = 0.90                    # 90 % of centerline limit → WARNING
 
 
 def invalid_domain_banner_markdown(domain) -> str:
@@ -933,39 +917,6 @@ def _store_slider_transient(
     _set_active_scenario(None)
 
 
-def _operating_status(
-    k_eff: float,
-    dnbr_val: float | None,
-    T_centerline: float | None,
-) -> str:
-    """
-    PWR operating status — single source of truth for Transient tab Status badge.
-
-    Thresholds (all from module constants above):
-      TRIP:    k_eff > 1.005 | DNBR < 1.0 | T_fuel_center ≥ fuel centerline limit
-      WARNING: DNBR < SAFDL (1.30) | T_fuel_center ≥ 90 % of centerline limit
-      NORMAL:  all margins satisfied
-
-    Note: T_cladding > T_sat is intentionally excluded — subcooled nucleate boiling
-    at the cladding surface is normal in a PWR and does not alone constitute an alarm.
-    """
-    if k_eff > 1.005:
-        return "TRIP"
-    if dnbr_val is not None and dnbr_val < _DNBR_PHYSICAL_LIMIT:
-        return "TRIP"
-    t_limit = float(FUEL_CENTERLINE_TEMP_LIMIT_C)
-    if T_centerline is not None and T_centerline >= t_limit:
-        return "TRIP"
-    if dnbr_val is not None and dnbr_val < _DNBR_SAFDL:
-        return "WARNING"
-    if T_centerline is not None and T_centerline >= _T_FUEL_WARN_FRAC * t_limit:
-        return "WARNING"
-    return "NORMAL"
-
-
-_PWR_CRIT_SEARCH_MAX: float = 3.0
-
-
 def _net_rho_pcm_at_power(
     power_frac: float,
     *,
@@ -984,41 +935,12 @@ def _net_rho_pcm_at_power(
     return snap.rho_net_pcm
 
 
-def _find_critical_power_fraction(
-    *,
-    boron_ppm: float,
-    flow_frac: float,
-    rod_frac: float,
-) -> tuple[float, bool]:
-    """
-    Thermal power fraction where ODE net reactivity = 0 (k = 1).
-
-    Thin UI wrapper around ``solvers.short_scale.find_critical_power_fraction``.
-    """
-    return find_critical_power_fraction(
-        B_ppm=float(boron_ppm),
-        flow_frac=float(flow_frac),
-        rod_fraction=float(rod_frac),
-        p_max=_PWR_CRIT_SEARCH_MAX,
-    )
-
-
 def _k_eff_from_rho_pcm(rho_pcm: float) -> float:
     """Effective k from net reactivity [pcm]. Eq I.1.1c."""
     net: float = float(rho_pcm) / 1e5
     if net >= 1.0:
         return 1e6
     return 1.0 / (1.0 - net)
-
-
-def _supercritical_trip_pcm() -> float:
-    """Supercritical trip threshold [pcm], aligned with config K_EFF_TRIP."""
-    return (K_EFF_TRIP - 1.0) / K_EFF_TRIP * 1e5
-
-
-def _supercritical_warning_pcm() -> float:
-    """Supercritical warning threshold [pcm] (~+200 pcm / 1.002 Δk)."""
-    return 200.0
 
 
 def _criticality_status_from_rho(rho_pcm: float) -> StatusLevel:
@@ -1254,14 +1176,9 @@ def _electrical_snapshot_meta(
     )
 
 
-def invert_rod_s_curve(rod_worth_pcm_val: float) -> float:
-    """Invert S-curve rod worth → insertion fraction. Eq I.1.1c (models.pwr.rods)."""
-    return invert_rod_worth_pcm(rod_worth_pcm_val)
-
-
 def render_transient_tab(inputs: dict[str, Any]) -> None:
     """
-    Render the Transient tab — live snapshot KPIs plus auto-run 300 s kinetics charts.
+    Render the Transient view — live snapshot KPIs plus auto-run 300 s kinetics charts.
 
     Snapshot KPIs come from the ODE twin only (``ode_steady_snapshot`` / end-of-transient
     ``reactivity_components``). The 300 s short-scale ODE re-runs when ODE-relevant
@@ -1822,7 +1739,7 @@ def render_transient_tab(inputs: dict[str, Any]) -> None:
 
     # ─────────────────────────────────────────────────────────────────────────
     # SECTION 4 — Transient charts (auto-run on slider change, MSR-style)
-    # Scenarios are loaded at the top of this tab (before KPIs). Here: re-solve
+    # Scenarios are loaded at the top of this view (before KPIs). Here: re-solve
     # the 300 s ODE when slider inputs change and no scenario is active.
     # ─────────────────────────────────────────────────────────────────────────
     _suppress_ode = should_suppress_slider_ode(_domain, boron_validity=_boron_flag)

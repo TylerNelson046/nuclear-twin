@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from config import ETA_THERMAL_MSR, P_RATED_MSR_TH
+from config import ETA_THERMAL_MSR
 
 
 def net_electric_power(P_thermal_W: float, eta_thermal: float = ETA_THERMAL_MSR) -> float:
@@ -23,6 +23,3 @@ def net_electric_power(P_thermal_W: float, eta_thermal: float = ETA_THERMAL_MSR)
     return eta_thermal * P_thermal_W
 
 
-def rated_electric_power(eta_thermal: float = ETA_THERMAL_MSR) -> float:
-    """Rated net electric power [W] at the reference thermal power. [M-15]"""
-    return net_electric_power(P_RATED_MSR_TH, eta_thermal)

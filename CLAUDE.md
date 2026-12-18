@@ -14,6 +14,8 @@ This is a **Streamlit multi-reactor digital twin / teaching simulator** with fou
 - **Tokamak** — Magnetic-confinement fusion (`TokamakSpec.md`, `[T-n]`) — `physics/tokamak/`
 - **Helion FRC** — D–He3 field-reversed configuration (`FaithfulHelionSpec.md` `[H-n]`; UI/fidelity in `HelionTwoModeSpec.md`) — canonical physics in `physics/helion/`
 
+Repair campaign: **`RRepair.md`** (Phases A–F; Phase F gate record in `docs/gates/phase-f.md`; per-card inventory `docs/CARD_INVENTORY.md`; calibrations register `DERIVATIONS.md`, machine-checked).
+
 Active product campaign: **`NewAdditions.md`** (R-series post-refinement repair). Completed excision/repair: **`Refinement.md`** (Phases 0–7 tagged). Where process/scope conflict, `NewAdditions.md` wins for the active campaign; the physics invariants below remain binding unless a phase explicitly directs otherwise.
 
 > **Helion:** Canonical core is **`physics/helion/`** per **`FaithfulHelionSpec.md`**. UI fidelity (Faithful vs Exploration, levers) is **`HelionTwoModeSpec.md`**. Legacy **`helion/`** was excised in Phase 1. Cite `[H-n]` in every `physics/helion/` docstring.
@@ -63,19 +65,19 @@ NUCLEARTWIN/   # = repo root
 ├── SPEC.md, MSRSpec.md, TokamakSpec.md, FaithfulHelionSpec.md, HelionTwoModeSpec.md
 │
 ├── physics/
-│   ├── constants.py, reactivity.py, thermal_hydraulics.py, transient.py
+│   ├── constants.py, pwr_domain.py, thermal_hydraulics.py   # (no physics/reactivity.py or physics/transient.py — excised)
 │   ├── helion/            # Canonical Helion [H-n] core
 │   ├── msr/               # MSR [M-n] core
 │   └── tokamak/           # Tokamak [T-n] core
 │   # NOTE: there is NO physics/pwr/ — PWR ODE modules live under models/pwr/
 │
 ├── models/pwr/            # kinetics, thermal, xenon, samarium, rods, efficiency
-├── solvers/               # short_scale, zoom, msr_short, tokamak_short, helion_zoom
+├── solvers/               # short_scale, pwr_live, msr_short, tokamak_short, helion_modes
 │                          # (PWR/MSR/Tokamak long-scale solvers excised Phases 3 & 6.4)
-├── cache/                 # scenarios (PWR 60-yr baseline excised Phase 3)
+├── cache/                 # scenarios (PWR 60-yr baseline excised Phase 3; no baseline_pwr)
 ├── scenarios/             # Transient scenario library
 ├── ui/                    # Active Streamlit dashboards (all families)
-├── ui/helion_modes.py                                      # Faithful/Exploration profiles (R4)
+├── solvers/helion_modes.py                                      # Faithful/Exploration profiles (R4)
 ├── physics/helion/params.py / presets.py                   # pulse params + presets (R4)
 └── tests/   # legacy helion/ and _archive/ excised in Phase 1
 ```
@@ -116,8 +118,8 @@ y = [n, C1, C2, C3, C4, C5, C6, T_fuel, T_cool, I, Xe, Pm, Sm]
 
 ### 5.4 ODE State Vector — Helion (`physics/helion/` per FaithfulHelionSpec.md)
 The new Helion state vector is defined in `FaithfulHelionSpec.md` §2a. Do not add/remove
-elements without updating all consumers in `physics/helion/`. The legacy 8-state vector in
-`helion/core/pulse_solver.py` is **not** the reference for new work.
+elements without updating all consumers in `physics/helion/`. The legacy 8-state `helion/` package was
+excised in Phase 1 (no such module exists); do not recreate it.
 
 ```python
 # Pulse (short scale) — Length 11  (FaithfulHelionSpec.md §2a)
@@ -264,8 +266,10 @@ def test_xenon_equilibrium():
 - All Streamlit widgets live in `ui/` modules
 - Physics is never called directly from `app.py` — always through `ui/` → `solvers/` → `models/`
 - Use `st.session_state` to persist simulation state between widget interactions
-- The baseline 60-year long-scale run is pre-computed once at startup and stored in `st.session_state['baseline_pwr']`
-- Short-scale simulations run on demand when user zooms in
+- **(Historical — excised Phase 3.)** The 60-year long-scale baseline no longer exists; there is no `baseline_pwr`. Do not recreate it.
+- A full-session reset (`ui/app_sections.reset_full_session`, buttons `nav_reset_session` / `home_reset_session`) clears every session key; PWR Live Plant *Restore* only resets the Live Plant.
+- Every slider is built through `ui/slider_help.ranged_slider` so its tooltip states range, unit and step.
+- Short-scale simulations run on demand (Live Plant stepping, Snapshot & Scenarios buttons, per-family transient runs) — there is no timescale-zoom widget
 - All plots use Plotly — no matplotlib
 
 ### 9.1 KPI card contract (R3 — binding)
@@ -279,23 +283,19 @@ Every KPI card (`ui/kpi_card.py`) must satisfy:
    - `min` / `min safe` — a floor (higher is safer)
    - `design target` / `ref` / `breakeven` — performance reference
    - `gauge max` — bar scale only (never printed as “limit”)
-3. **Status is a stated function of value vs thresholds.** `direction` is either `lower_is_safer` or `higher_is_safer` and must match the physics. Where both over- and under-shoot matter (net ρ, k_eff), status is **two-sided**: supercritical TRIP/WARNING above stated pcm/k thresholds; deep subcritical is NORMAL (shutdown), never judged against a one-sided +trip as if it were a ±band.
+3. **Status is a stated function of value vs thresholds.** `direction` is either `lower_is_safer` or `higher_is_safer` and must match the physics. Where both over- and under-shoot matter (net ρ, k_eff), status is **two-sided**: supercritical TRIP/WARNING above stated pcm/k thresholds; deep subcritical is a non-alarm SHUTDOWN/SUBCRITICAL badge (never WARNING/TRIP), never judged against a one-sided +trip as if it were a ±band.
 4. **No fake zeros.** Informational cards must not print `limit 0.00`. Use a real target or omit the limit readout.
 5. **`value_override`** is for non-numeric states (`N/A`, `—`) only — never replace a computable number with the word `"Trip"` (trip belongs in the status badge).
 6. **APPROXIMATION labels** stay on the card description when the value is a radial-profile or other non-ODE extension (e.g. fuel centerline).
 
-### Timescale zoom widget behavior:
-```
-Year slider always visible (0–60 yr PWR, 0–1 yr Helion)
-Month slider appears when year is selected
-Day slider appears when month is selected
-Hour/Minute sliders appear when day is selected
-Pulse selector appears for Helion when hour is selected
-```
+### Timescale zoom widget — **removed**
+The Year/Month/Day/Hour/Pulse zoom widgets belonged to the excised lifetime surfaces (Phases 3 & 6.4). Do not reintroduce them; PWR now has Live Plant + Snapshot & Scenarios views.
 
 ---
 
 ## 10. Event Injection System Rules
+
+> **Historical (Phase 3):** the event scheduler / LOAD_FOLLOW machinery (`events/`) was excised and MSR `load_follow` was deleted in Phase F. These rules apply only if an event system is ever reintroduced; the PWR Live Plant (Phase 8) has its own actuator model in `solvers/pwr_live.py`.
 
 - User events modify **input parameters only** — they never modify ODE function definitions
 - The scheduler returns the current value of any parameter at time `t`:
@@ -303,8 +303,8 @@ Pulse selector appears for Helion when hour is selected
   mdot = scheduler.get_param('mdot', t_years, default=MDOT_RATED)
   ```
 - Event effects are applied before each ODE evaluation, not inside the ODE
-- LOAD_FOLLOW uses the PI controller defined in the spec (Load Following Model section)
-- Power ascension rate during LOAD_FOLLOW is also limited to RAMP_RATE for large changes
+- (Historical — LOAD_FOLLOW machinery excised in Phase 3.)
+- The PWR Live Plant has its own actuator limits (`LIVE_*` in `config.py`, registered in `DERIVATIONS.md`).
 
 ---
 
@@ -357,7 +357,7 @@ Before marking a Phase complete, verify:
 | η_SG degradation | I.4.2a-b |
 | Cladding oxidation | I.4.3a-b |
 | Capacity factor | I.5.1–I.5.2 |
-| Load following PI controller | Load Following Model section (`SPEC.md`) |
+| Load following PI controller | *(excised Phase 3 — historical SPEC section only)* |
 
 **Helion (`FaithfulHelionSpec.md` — implement only in `physics/helion/`):**
 
@@ -385,7 +385,7 @@ Before marking a Phase complete, verify:
 | What you're implementing | Where in spec |
 |--------------------------|---------------|
 | Faithful Mode (0D floor, regression baseline) | §2 |
-| Exploration Mode + levers L1–L4 | §3 |
+| Exploration Mode + levers (live on the page: exactly three levers — L1 η_recover, L3 T_i/T_e, η_circuit; L2 f_rep is declared only and not on the page; L4 deleted Phase F) | §3 |
 | Q_eng approach curve, dispute plot, lever cards | §5 |
 | Single-engine gate, honest-framing tests | §6, §8 |
 | Source citations S1–S9 | §7 |

@@ -38,30 +38,105 @@ EquationGroup = tuple[str, tuple[EquationDoc, ...]]
 # Visible calibration chips (R6.2) — keyed by EquationDoc.label. Text must match
 # DERIVATIONS.md; tests pin K_XE / K_SM disclosure.
 CALIBRATION_CHIPS: dict[str, tuple[str, ...]] = {
+    "I.1.1c": (
+        "CALIBRATED · RHO_EXCESS_BOC_PCM (+16,497 pcm fuel excess) closes ρ = 0 at the rated HFP point",
+    ),
+    "I.1.2": (
+        "ANCHORED · ALPHA_DOPPLER (generic PWR band; HFP-scaled)",
+        "APPROXIMATION · α_D ∝ 1/√T with a 400 K floor and a +12 %/cycle Pu-239 burnup factor (SPEC A5 override)",
+    ),
+    "I.1.3": (
+        "ANCHORED · ALPHA_MOD (HFP-scaled MTC ≈ −20 pcm/°C)",
+        "APPROXIMATION · boron-linear MTC from −40 pcm/°C at 0 ppm, −0.02 pcm/°C² density term, clamped to [−50, +5] pcm/°C",
+    ),
+    "I.2.5a-c": (
+        "EMPIRICAL · η_SG flow correction (ṁ/ṁ_rated)^0.3 in the live MWe (Eq I.2.5c)",
+    ),
+    "I.1.4a-b": (
+        "CALIBRATED · M_FUEL, M_COOLANT lumped masses (τ_fuel ≈ 3.5 s, τ_cool ≈ 5.4 s)",
+    ),
     "I.1.5a-c": (
         "CALIBRATED · K_XE → −2500 pcm at rated flux",
+        "CALIBRATED · RHO_XE_EQ_TARGET (−2500 pcm) at RATED_FLUX",
     ),
     "I.1.6a-c": (
         "CALIBRATED · K_SM → −700 pcm at equilibrium",
+        "CALIBRATED · RHO_SM_EQ_TARGET (−700 pcm)",
+    ),
+    "I.1.7": (
+        "CALIBRATED · PWR_DEFAULT_BORON_PPM (1200 ppm critical boron at BOC/HFP)",
+    ),
+    "[M-4]": (
+        "CALIBRATED · TAU_CORE_MSR (MSRE benchmark residence time)",
+    ),
+    "[M-5]": (
+        "CALIBRATED · ALPHA_FUEL_MSR [CAL] (prompt fuel-salt coefficient)",
+    ),
+    "[M-6]": (
+        "CALIBRATED · ALPHA_GRAPH_MSR [CAL] (delayed graphite coefficient)",
+    ),
+    "[M-7]": (
+        "CALIBRATED · calibrated criticality plug (rho_bias solved so the reference state is critical)",
+    ),
+    "[M-8a-c]": (
+        "CALIBRATED · M_SALT_CORE_MSR, M_SALT_HX_MSR, M_GRAPH_MSR, MDOT_SALT_MSR, R_FG_MSR lumped values; P_RATED_MSR_TH anchored",
     ),
     "[M-9a-c]": (
-        "CALIBRATED · K_XE (shared with PWR) → −2500 pcm; τ_strip [CAL]",
+        "CALIBRATED · K_XE (shared with PWR) → −2500 pcm; TAU_STRIP_MSR τ_strip [CAL]",
     ),
-    "[T-2]": (
-        "CALIBRATED · f_prof peaking (ITER 1.25 / SPARC 2.0)",
+    "[T-1]": (
+        "CALIBRATED · TOK_MACHINES A_wall first-wall area (ITER 680 m² / SPARC 60 m²) — stored machine datum; no live computation uses it (wall loading is not implemented)",
+    ),
+    "[T-4]": (
+        "EMPIRICAL · BETA_N_LIMIT_TOK boundary (diagnostic, imposed)",
+    ),
+    "[T-5]": (
+        "EMPIRICAL · Q95_MIN_TOK boundary (diagnostic, imposed)",
     ),
     "[T-7]": (
-        "CALIBRATED · PROFILE_PEAKING_TOK / machine f_prof",
+        "CALIBRATED · PROFILE_PEAKING_TOK fallback / TOK_MACHINES (f_prof peaking: ITER 1.25 / SPARC 2.0)",
+    ),
+    "[T-9]": (
+        "CALIBRATED · RHO_STAR_HE_TOK (τ_He/τ_E ash retention)",
+    ),
+    "[T-16]": (
+        "CALIBRATED · ETA_AUX_TOK (heating wall-plug efficiency)",
+        "ILLUSTRATIVE · TOK_UPTIME_FRACTION and CF_TARGET_TOK (0.75 duty / capacity-factor seed)",
     ),
     "[H-2] [H-3] [H-4]": (
         "CALIBRATED · HELION_PROFILE_DENSITY (peak vs volume average)",
     ),
+    "[H-9]": (
+        "CALIBRATED · HELION_F_MERGE_NOMINAL merge efficiency; ANCHORED · HELION_T_PREHEAT electron seed",
+    ),
+    "[H-10]": (
+        "ANCHORED · HELION_Z_EFF_0 (Z_eff = 1.67 for the 50/50 D–He³ mix)",
+    ),
     "[H-11]": (
-        "CALIBRATED · C_τ from Trenta τ_E anchor",
+        "CALIBRATED · HELION_C_TAU from Trenta τ_E anchor",
     ),
     "[H-13]": (
-        "CALIBRATED · HELION_PROFILE_FUSION power multiplier",
+        "CALIBRATED · HELION_PROFILE_FUSION power multiplier; EMPIRICAL · HELION_PROFILE_LENGTH",
     ),
+    "[H-15]": (
+        "ANCHORED · HELION_E_CAP, HELION_ETA_DEC (proprietary, not modeled); ETA_CIRCUIT_MAX 0.95 demonstrated ceiling / ETA_CIRCUIT_SLIDER_MAX 0.975 Exploration bound, ETA_CIRCUIT_DEFAULT = ETA_CIRCUIT_FLOOR = 0 (Faithful lock); EMPIRICAL · CHARGED_FUSION_RECOVERY_COUPLING",
+    ),
+    "[H-16]": (
+        "EMPIRICAL · HELION_STABILITY_S_STAR_OVER_E_MAX, HELION_STABILITY_ELONGATION_MIN tilt proxies",
+    ),
+}
+
+# Equations that are documented in MSRSpec.md but have NO live implementation or readout:
+# the MSR load-following machinery (physics/msr/load_follow.py and its view) was deleted in
+# Phase F as function-dead. Rendered as a chip so the guide never implies a live readout.
+# Keyed by EquationDoc.label.
+NOT_EXPOSED_NOTES: dict[str, str] = {
+    "[M-22a-b]": "documented model — not exposed in UI",
+    "[M-22c-e]": "documented model — not exposed in UI",
+    "[M-22f]": "documented model — not exposed in UI",
+    "[M-22g-h]": "documented model — not exposed in UI",
+    "[M-22i]": "documented model — not exposed in UI",
+    "[M-22j]": "documented model — not exposed in UI",
 }
 
 
@@ -81,7 +156,7 @@ PWR_EQUATIONS: tuple[EquationGroup, ...] = (
                 "Tracks the neutron population plus six families of delayed neutrons, which "
                 "arrive seconds to minutes after the fission that created them instead of "
                 "instantly.",
-                "Every power reading on the Transient tab, and how quickly the reactor answers "
+                "Every power reading on the dashboard, and how quickly the reactor answers "
                 "a control-rod movement.",
                 "Those delayed neutrons are under 1% of the total, yet they are the entire "
                 "reason a reactor can be steered by a human. Without them power would change "
@@ -133,7 +208,7 @@ PWR_EQUATIONS: tuple[EquationGroup, ...] = (
                 "Every part-per-million of boron in the water subtracts a fixed amount of push. More boron, less reaction — in a straight line.",
                 "Boron dissolved in the coolant absorbs neutrons everywhere at once, in "
                 "proportion to how much is dissolved.",
-                "The boron slider and the boron readout on both tabs.",
+                "The boron slider and the boron readout on the dashboard.",
                 "Rods are strong but local; they bend the power shape wherever they sit. Boron "
                 "is weak but perfectly even, which makes it the right tool for the slow, "
                 "core-wide trim that fuel burn-up demands over months.",
@@ -187,8 +262,7 @@ PWR_EQUATIONS: tuple[EquationGroup, ...] = (
                 "Tracks iodine-135 decaying into xenon-135, the single most neutron-hungry "
                 "substance in the core, and the two ways xenon leaves: decaying, or being burned "
                 "up by the neutrons it absorbs.",
-                "The xenon reactivity trace, the post-shutdown xenon peak, and the load-following "
-                "see-saw.",
+                "The xenon reactivity trace and the post-shutdown xenon peak.",
                 "Xenon is why a tripped reactor can be impossible to restart for a day: with the "
                 "flux gone, nothing burns the xenon away but iodine keeps decaying into more of "
                 "it. Misjudging this contributed to Chernobyl. It has to be modelled properly.",
@@ -253,7 +327,7 @@ MSR_EQUATIONS: tuple[EquationGroup, ...] = (
                 "Identical to the PWR's version but for one detail that changes everything: the sum counts only the delayed-neutron parents still inside the core. Whatever has flowed down the pipe does not count.",
                 "Tracks the neutron population, but counts delayed neutrons only from fuel "
                 "currently inside the core.",
-                "Every power reading on the MSR Transient tab.",
+                "Every power reading on the MSR dashboard.",
                 "In a solid-fuel reactor every delayed neutron is born where its parent fissioned. "
                 "Here the parent has flowed down the pipe. This equation is where that difference "
                 "enters.",
@@ -294,7 +368,7 @@ MSR_EQUATIONS: tuple[EquationGroup, ...] = (
                 "The same shape as a PWR's fuel feedback, but roughly three times stronger — because here the fuel expanding IS the fuel leaving the core.",
                 "As the salt heats it expands, pushing uranium out of the core, so the reaction "
                 "slows immediately.",
-                "The self-limiting behaviour on the Transient tab, and load following.",
+                "The self-limiting behaviour on the MSR dashboard.",
                 "This is the MSR's defining safety feature and it is stronger and faster than a "
                 "PWR's, because the fuel expanding IS the fuel leaving. It is why the reactor can "
                 "follow demand with the control rods parked.",
@@ -367,8 +441,8 @@ MSR_EQUATIONS: tuple[EquationGroup, ...] = (
                 "\n"
                 "\\text{ENRICHED\\_U}\\Rightarrow(\\beta_i,\\lambda_i,\\Lambda)\\leftarrow{}^{235}\\text{U}\\;\\;(\\beta=0.006502)",
                 "Not a new equation at all — just a different set of numbers dropped into the same ones. Uranium-233 gives only about 40% as many delayed neutrons, so the reactor becomes twitchier.",
-                "Swaps the delayed-neutron data between uranium-235 and uranium-233 and switches "
-                "the breeding chain on.",
+                "Swaps the delayed-neutron data between uranium-235 and uranium-233 "
+                "(kinetics only — no breeding chain is modelled).",
                 "The fuel-cycle selector, and every kinetics number downstream of it.",
                 "Uranium-233 gives only about 40% as many delayed neutrons, so a thorium machine "
                 "is inherently twitchier. Same equations, different constants.",
@@ -546,7 +620,7 @@ TOKAMAK_EQUATIONS: tuple[EquationGroup, ...] = (
                 "Stored energy rises with helium self-heating and whatever heating you inject, and falls through radiation and leakage. Meanwhile helium ash accumulates from fusion and is pumped away.",
                 "The central bookkeeping: heating in, radiation and transport out, ash building "
                 "up.",
-                "Every Transient-tab trace.",
+                "Every discharge trace — stored energy, temperature, fusion power, and helium ash.",
                 "This is the tokamak's equivalent of point kinetics — the one equation the rest "
                 "feeds into.",
             ),
@@ -872,15 +946,6 @@ def equation_count(reactor: str) -> int:
     return sum(len(entries) for _, entries in REACTOR_EQUATIONS[reactor])
 
 
-def all_labels(reactor: str) -> list[str]:
-    """Every spec label catalogued for a reactor, in display order."""
-    return [
-        doc.label
-        for _, entries in REACTOR_EQUATIONS[reactor]
-        for doc in entries
-    ]
-
-
 _EQ_CSS = """
 <style>
 .eq-group-title {
@@ -981,17 +1046,26 @@ def _head_html(doc: EquationDoc) -> str:
 
 def _calibration_chips_html(doc: EquationDoc) -> str:
     chips = CALIBRATION_CHIPS.get(doc.label, ())
-    if not chips:
-        return ""
     inner = "".join(f'<span class="eq-cal-chip">{c}</span>' for c in chips)
+    if doc.label in NOT_EXPOSED_NOTES:
+        inner += f'<span class="eq-cal-chip">{NOT_EXPOSED_NOTES[doc.label]}</span>'
+    if not inner:
+        return ""
     return f'<div class="eq-cal-row">{inner}</div>'
 
 
+_NOT_EXPOSED_AFFECTS = (
+    "Nothing in the live app — the load-following view was removed; the equation stays "
+    "documented here for the spec."
+)
+
+
 def _body_html(doc: EquationDoc) -> str:
+    affects = _NOT_EXPOSED_AFFECTS if doc.label in NOT_EXPOSED_NOTES else doc.affects
     return (
         f'<p class="eq-reads"><span class="eq-tag">Reads as</span>{doc.reads}</p>'
         f'<p class="eq-row"><span class="eq-tag">What it does</span>{doc.does}</p>'
-        f'<p class="eq-row"><span class="eq-tag">What it affects</span>{doc.affects}</p>'
+        f'<p class="eq-row"><span class="eq-tag">What it affects</span>{affects}</p>'
         f'<p class="eq-row"><span class="eq-tag">Why it&#39;s used</span>{doc.why}</p>'
     )
 

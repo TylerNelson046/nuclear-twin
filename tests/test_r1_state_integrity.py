@@ -161,11 +161,22 @@ def test_scenario_does_not_mutate_operating_sliders() -> None:
 
 
 def test_sbo_end_state_power_fraction_non_negative() -> None:
-    """R1.4: SBO fission power fraction must not go negative (Radau undershoot)."""
+    """R1.4: the PRODUCTION floor (`floored_fission_power_fraction`) keeps SBO n(t) >= 0.
+
+    The test does not clamp anything itself: it feeds the real SBO ODE solution and a solution
+    with a genuine Radau-style negative undershoot through the production function.
+    """
+    from types import SimpleNamespace
+
+    from solvers.short_scale import floored_fission_power_fraction
+
     entry = _run_scenario_ode("sbo")
-    n_end = float(entry.sol.y[0, -1])
-    # Reproduce the historical undershoot class, then prove the display clamp.
-    assert n_end < 1e-10  # deep SCRAM → near zero (may be slightly negative)
-    clamped = max(0.0, n_end)
-    assert clamped >= 0.0
-    assert np.all(np.maximum(entry.sol.y[0], 0.0) >= 0.0)
+    n_raw = np.asarray(entry.sol.y[0], dtype=float)
+    n_floor = floored_fission_power_fraction(entry.sol)
+    assert n_raw[-1] < 1e-10  # deep SCRAM → near zero
+    assert float(np.min(n_floor)) >= 0.0
+    assert np.array_equal(n_floor[n_raw > 0.0], n_raw[n_raw > 0.0])  # positive samples untouched
+
+    undershoot = SimpleNamespace(y=np.array([[1.0, 1e-9, -3e-15, -1e-12]]))
+    out = floored_fission_power_fraction(undershoot)
+    assert out.tolist() == [1.0, 1e-9, 0.0, 0.0]

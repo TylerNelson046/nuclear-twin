@@ -16,15 +16,8 @@ import math
 import numpy as np
 
 import config as cfg
-from ui.helion_modes import (
-    CONSTANT_KEYS,
-    EXPERIMENTAL,
-    POLARIS,
-    EnvelopeViolation,
-    effective_constants,
-    get_profile,
-    validate_against_profile,
-)
+from solvers.helion_modes import CONSTANT_KEYS, EXPERIMENTAL, POLARIS, EnvelopeViolation, effective_constants, validate_against_profile
+from tests.support import get_profile
 from physics.helion.params import SinglePulseParams
 from physics.helion.gain import compute_cycle_energy_budget
 from physics.helion.single_pulse import initial_state, run_single_pulse

@@ -25,7 +25,6 @@ from __future__ import annotations
 import html
 import math
 from dataclasses import dataclass
-from typing import Any
 
 import plotly.graph_objects as go
 import streamlit as st
@@ -407,19 +406,6 @@ def _fmt_pct(x: float | None) -> str:
     return "—" if x is None else f"{x * 100:.1f} %"
 
 
-def _fmt_energy(twh: float, *, delivers: bool) -> str:
-    """Lifetime energy [TWh]. Kept to one decimal below 100 so the table and the generated
-    note underneath it quote the same figure — 14.88 must not print as 15 in one place and
-    14.9 in the other."""
-    if not delivers:
-        return "none"
-    if twh >= 100.0:
-        return f"{twh:,.0f} TWh"
-    if twh >= 1.0:
-        return f"{twh:,.1f} TWh"
-    return f"{twh:,.2f} TWh"
-
-
 def _fmt_gain(p: ReactorProfile) -> str:
     if p.gain_value >= 0.01:
         return f"{p.gain_metric} = {p.gain_value:.3g}"
@@ -560,7 +546,6 @@ def cascade_rows(profiles: tuple[ReactorProfile, ...]) -> list[tuple[str, list[s
 
 def _by_key(profiles: tuple[ReactorProfile, ...], key: str) -> ReactorProfile:
     return next(p for p in profiles if p.key == key)
-
 
 
 def recirculating_note(profiles: tuple[ReactorProfile, ...]) -> str:

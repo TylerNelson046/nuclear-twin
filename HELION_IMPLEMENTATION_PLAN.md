@@ -1,3 +1,5 @@
+> **Phase F status:** this is the original build plan (historical). The live exhibit is single-pulse with three levers (L1, L3, η_circuit); Mode B/C, N-pulse, lifetime, f_rep and L4 breeding were deleted or are not on the page — see `HelionTwoModeSpec.md` header and `docs/PROJECT_STATE.md`.
+
 # Helion FRC Module — Implementation Plan & Agent Prompts
 
 *Companion to `FaithfulHelionSpec.md` (physics `[H-n]`) and **`HelionTwoModeSpec.md`** (Faithful/Exploration UI architecture). Follows the physics spec's Step 0–10 roadmap (§9), broken into smaller, individually-gated phases. Each phase has: (1) what you're building, (2) a ready-to-paste agent prompt, and (3) a validation prompt to run before moving on.*

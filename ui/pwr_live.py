@@ -12,6 +12,8 @@ from typing import Any
 import plotly.graph_objects as go
 import streamlit as st
 
+from ui.slider_help import ranged_slider
+
 from config import (
     BETA_TOTAL,
     FUEL_MELT_TEMP_C,
@@ -327,6 +329,19 @@ def _add_live_event_markers(fig: go.Figure, state: LivePlantState, *, max_marker
     for ev in shown:
         col = _COL_RED if ev.severity == "alarm" else _COL_ORANGE
         add_event_marker(fig, ev.t_s, ev.label, color=col)
+    hidden = len(marker_events) - len(shown)
+    if hidden > 0:  # disclose the cap — never silently drop older markers (full list: Event & Alarm Log)
+        fig.add_annotation(
+            xref="paper", yref="paper", x=0.01, y=0.02, xanchor="left", yanchor="bottom",
+            showarrow=False, font=dict(size=9, color=COLORS["text"]),
+            text=f"Latest {len(shown)} of {len(marker_events)} event markers shown — see Event log",
+        )
+
+
+def _hero_y_hi(max_y_pct: float) -> float:
+    """Hero chart y ceiling [%]: fixed 0–100 frame, extended (×1.12) only when data exceed it."""
+    frame = float(LIVE_HERO_POWER_YMAX_PCT)
+    return frame if max_y_pct <= frame else float(max_y_pct) * 1.12
 
 
 def _render_hero_power_chart(state: LivePlantState) -> None:
@@ -339,11 +354,7 @@ def _render_hero_power_chart(state: LivePlantState) -> None:
     load_arr = [p.load_actual_pct for p in hist]
 
     max_y = max(max(tot_arr, default=100.0), max(load_arr, default=100.0))
-    y_hi = (
-        float(LIVE_HERO_POWER_YMAX_PCT)
-        if max_y <= float(LIVE_HERO_POWER_YMAX_PCT)
-        else max_y * 1.12
-    )
+    y_hi = _hero_y_hi(max_y)
     x_hi = max(t_arr[-1] if t_arr else 0.0, 10.0)
 
     fig = go.Figure()
@@ -582,6 +593,13 @@ def _render_event_log(state: LivePlantState) -> None:
         badge = ev.severity.upper()
         rows.append(f"- `{format_sim_time(ev.t_s)}` **[{badge}] {ev.label}** — {ev.detail}")
     st.markdown("\n".join(rows) if rows else "_No events logged yet._")
+    if len(state.events) > 30:
+        st.caption(f"Showing the latest 30 of {len(state.events)} events.")
+    st.caption(
+        "Timestamps are simulated time. Alarm crossings are checked once per solver sample, so "
+        "an alarm is stamped at the first sample where the condition was seen — not interpolated "
+        "to the exact threshold crossing."
+    )
 
 
 # ── Main Live Plant fragment body ────────────────────────────────────────────
@@ -711,7 +729,7 @@ def _render_live_plant_body(*, auto_tick: bool) -> None:
 
     with ctrl_load:
         st.markdown("**Load Demand & Control Rods**")
-        st.slider(
+        ranged_slider(
             "Commanded load demand [%]",
             min_value=float(LIVE_LOAD_MIN_PCT),
             max_value=float(LIVE_LOAD_MAX_PCT),
@@ -746,7 +764,7 @@ def _render_live_plant_body(*, auto_tick: bool) -> None:
                 auto_txt = "MANUAL"
             st.markdown(f"Mode: {auto_txt}")
 
-        st.slider(
+        ranged_slider(
             "Commanded rod insertion [%]",
             min_value=0.0,
             max_value=100.0,
@@ -845,7 +863,7 @@ def _render_live_plant_paused() -> None:
 
 
 def render_pwr_live_plant() -> None:
-    """Entry point for the PWR Live Plant sandbox tab."""
+    """Entry point for the PWR Live Plant sandbox view."""
     state = ensure_live_state()
     if state.running and (not state.solver_failed):
         _render_live_plant_running()

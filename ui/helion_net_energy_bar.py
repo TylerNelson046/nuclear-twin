@@ -134,6 +134,13 @@ def build_net_energy_bar_data(
     )
 
 
+_BAR_HEIGHT_PX = 230
+_BAR_MARGIN_T_PX = 44
+_BAR_MARGIN_B_PX = 96
+_AXIS_BLOCK_PX = 52   # tick labels + axis title under the plot
+_LEGEND_ROW_PX = 28   # one horizontal legend row
+
+
 def _build_main_bar_figure(data: NetEnergyBarData) -> go.Figure:
     """Headline stacked bar — recovered (green) vs deficit to Q_eng = 1 (red)."""
     fig = go.Figure()
@@ -169,15 +176,26 @@ def _build_main_bar_figure(data: NetEnergyBarData) -> go.Figure:
         x=100.0,
         line=dict(color=COLORS["orange"], width=2, dash="dash"),
         annotation_text="Net energy (Q eng = 1)",
-        annotation_position="top right",
+        annotation_position="top left",
     )
-    fig.update_layout(barmode="stack", showlegend=True)
+    # Legend goes BELOW the axis title (horizontal) so it never collides with the Q_eng = 1
+    # annotation. Explicit geometry (px): the plot area is height − t − b; tick labels + axis title
+    # need ~_AXIS_BLOCK_PX under it, then the legend row (~_LEGEND_ROW_PX) must still fit inside the
+    # bottom margin — a legend placed past the canvas (the earlier y = −0.9 in a 190 px figure) is clipped.
+    plot_h = _BAR_HEIGHT_PX - _BAR_MARGIN_T_PX - _BAR_MARGIN_B_PX
+    fig.update_layout(
+        barmode="stack",
+        showlegend=True,
+        legend=dict(orientation="h", x=0.0, xanchor="left", y=-_AXIS_BLOCK_PX / plot_h, yanchor="top"),
+    )
     fig.update_xaxes(
         title_text="% of capacitor input",
         range=[0, max(105.0, data.pct_recovered + data.pct_deficit + 5.0)],
     )
     fig.update_yaxes(showticklabels=False)
-    return apply_plotly_theme(fig, height=120)
+    apply_plotly_theme(fig, height=_BAR_HEIGHT_PX)
+    fig.update_layout(margin=dict(t=_BAR_MARGIN_T_PX, b=_BAR_MARGIN_B_PX))
+    return fig
 
 
 def _build_breakdown_figure(

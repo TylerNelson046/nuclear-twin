@@ -73,11 +73,6 @@ PWR_ASSUMPTIONS: tuple[tuple[str, str], ...] = (
         "individual steam-generator tubes and turbine stages are not simulated.",
     ),
     (
-        "Refueling outage",
-        "Fuel replacement follows a multi-week outage sequence with shutdown, reload, and "
-        "controlled restart — not an instant reset.",
-    ),
-    (
         "Samarium buildup",
         "Samarium-149 continues to increase after shutdown and typically peaks on the order "
         "of weeks.",
@@ -90,11 +85,6 @@ PWR_ASSUMPTIONS: tuple[tuple[str, str], ...] = (
     (
         "Aging frozen in transients",
         "Burnup, boron, and material aging stay fixed during a short transient run.",
-    ),
-    (
-        "Scheduled events",
-        "User-scheduled events adjust inputs such as power, flow, and boron without changing "
-        "the underlying physics equations.",
     ),
 )
 
@@ -132,14 +122,14 @@ HELION_ASSUMPTIONS: tuple[tuple[str, str], ...] = (
         "principles.",
     ),
     (
-        "Lifetime scale",
-        "Year-long runs track bulk fuel inventories and component wear using simplified "
-        "rate equations between pulses.",
+        "Single pulse only",
+        "One pulse is simulated at a time — multi-pulse trains, fuel breeding, and wall or "
+        "magnet wear are not modelled.",
     ),
     (
-        "Short vs long scales",
-        "Pulse integrations use full plasma dynamics; lifetime mode uses quasi-static "
-        "inventory updates.",
+        "Exploration levers are conditional",
+        "Faithful values are the locked baseline; Exploration levers show what would have "
+        "to be true, never a prediction.",
     ),
 )
 
@@ -171,27 +161,6 @@ MSR_ASSUMPTIONS: tuple[tuple[str, str], ...] = (
         "Xenon stripping",
         "Helium bubbling removes dissolved xenon at a single lumped rate. The real off-gas system "
         "is a plant of its own; here it is one efficiency and one time constant.",
-    ),
-    (
-        "Load following",
-        "Power follows the heat the plant removes, and temperature feedback does the work. This is "
-        "solved as a steady balance at each moment, which is fair over hours but does not resolve "
-        "the seconds-long response to a sudden demand change.",
-    ),
-    (
-        "Corrosion is empirical",
-        "Metal loss from the vessel is a fitted rate driven by salt temperature, not a chemistry "
-        "model. It captures the trend, not the mechanism.",
-    ),
-    (
-        "Graphite replacement",
-        "Graphite is swapped once radiation damage reaches a set limit, and the swap is treated as "
-        "a fixed-length planned outage.",
-    ),
-    (
-        "Thorium is optional",
-        "Breeding thorium into uranium-233 is a separate mode. With it off, none of that chemistry "
-        "runs and results are identical to a build without it.",
     ),
     (
         "Efficiency is your assumption",
@@ -241,11 +210,6 @@ TOKAMAK_ASSUMPTIONS: tuple[tuple[str, str], ...] = (
         "Per-machine calibration",
         "A single shaping factor is tuned per machine so the model reproduces that machine's "
         "published performance. It is fitted, and it is flagged as such.",
-    ),
-    (
-        "Wall damage is empirical",
-        "Neutron damage, tritium breeding, and magnet dose are fitted rate laws over long "
-        "timescales, not detailed neutron transport through the blanket.",
     ),
     (
         "Not modelled",
@@ -315,14 +279,3 @@ def render_assumptions_inline(reactor: str) -> None:
     )
 
 
-def render_homepage_assumptions(reactor: str, *, key_suffix: str) -> None:
-    """Collapsible assumptions list (standalone use outside the science dropdowns)."""
-    inject_dark_theme()
-    st.markdown(_ASSUMPTIONS_CSS, unsafe_allow_html=True)
-    items = assumptions_for(reactor)
-    with st.expander(
-        f"Model assumptions & limitations ({len(items)})",
-        expanded=False,
-        key=f"home_assump_{key_suffix}",
-    ):
-        st.markdown(_assumptions_html(items), unsafe_allow_html=True)

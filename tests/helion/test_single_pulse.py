@@ -252,7 +252,7 @@ def test_h4_closes_along_full_pulse() -> None:
 
 @pytest.mark.xfail(
     reason="Adiabatic compression overshoots static §8 T_i anchor; burn-hold gate is authoritative",
-    strict=False,
+    strict=True,
 )
 def test_pulse_reaches_trenta_plateau_after_compression() -> None:
     """Full pulse: burn plateau near Trenta anchor after compressing to 8 T.

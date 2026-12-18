@@ -21,7 +21,7 @@ import config as cfg
 import ui.helion_lever_cards as lc
 from physics.helion.params import SinglePulseParams
 from sim_runner import nominal_single_pulse_params, run_mode_a
-from ui.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
+from solvers.helion_modes import EXPERIMENTAL, POLARIS, effective_constants
 from ui.helion_sections import compute_polaris_snapshot
 
 
@@ -87,25 +87,29 @@ def test_e4_lever_contributions_isolate_eta_circuit() -> None:
     )
 
 
-def test_e4_sensitivity_l1_dominates_plasma_levers() -> None:
-    """Among L1–L4, L1 remains the dominant plasma-side mover (§3.3)."""
+def test_e4_l1_dominates_plasma_levers_in_live_contributions() -> None:
+    """Among L1–L3 (live lever set), L1 remains the dominant plasma-side mover (§3.3).
+
+    Uses the live ``lever_contributions`` helper (the dead ``lever_sensitivities`` table was
+    deleted in Phase F): L1 > L3, L2 (f_rep) never enters per-pulse Q_eng, η_circuit is separate.
+    """
     base = SinglePulseParams(n_points=60)
     baseline = effective_constants(POLARIS)
 
     def traj(ratio: float):
         return run_mode_a(
-            base,
-            profile=EXPERIMENTAL,
-            constant_overrides=baseline,
+            base, profile=EXPERIMENTAL, constant_overrides=baseline,
             lever_overrides={"ti_te_ratio": ratio},
         )
 
-    sens = lc.lever_sensitivities(
+    contribs = lc.lever_contributions(
         traj(lc.TI_TE_RATIO_FLOOR), traj(lc.TI_TE_RATIO_CEILING), baseline,
+        eta_recover=0.95, eta_circuit=0.90,
     )
-    plasma = [s for s in sens if s.lever_id in {"L1", "L2", "L3", "L4"}]
-    assert plasma[0].lever_id == "L1"
-    assert any(s.lever_id == lc.ETA_CIRCUIT_LEVER_ID for s in sens)
+    by_id = {c.lever_id: abs(c.delta_q_eng) for c in contribs}
+    assert by_id["L1"] > by_id["L3"] > 0.0
+    assert by_id["L2"] == 0.0
+    assert lc.ETA_CIRCUIT_LEVER_ID in by_id
 
 
 # ---------------------------------------------------------------------------

@@ -24,23 +24,6 @@ def plasma_volume(machine: Machine) -> float:
     return 2.0 * math.pi**2 * machine.R0 * machine.a**2 * machine.kappa
 
 
-def first_wall_area(machine: Machine) -> float:
-    """
-    Geometric first-wall (plasma surface) area of the revolved elliptical torus. Spec [T-1].
-
-    A = 4*pi^2 * R0 * a * sqrt((1 + kappa^2)/2)
-
-    Neutron-loading [T-17] uses the machine's calibrated `A_wall` (published value); this
-    formula is the geometric diagnostic it is trimmed to.
-
-    Args:
-        machine: reference-design parameter set
-    Returns:
-        A: plasma surface area [m^2]
-    """
-    return 4.0 * math.pi**2 * machine.R0 * machine.a * math.sqrt((1.0 + machine.kappa**2) / 2.0)
-
-
 def temperature_from_W(W: float, n_e: float, n_i: float, volume: float) -> float:
     """
     Volume-averaged temperature from thermal energy. Spec [T-2] (inverse of W definition).

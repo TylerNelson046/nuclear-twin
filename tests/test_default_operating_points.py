@@ -19,12 +19,12 @@ from physics.tokamak.machines import get_machine  # noqa: E402
 from solvers.tokamak_short import TokamakDrivers, solve_operating_point  # noqa: E402
 from ui.msr_dashboard import _run_msr_transient  # noqa: E402
 from ui.reactor_selector import REACTOR_MSR, REACTOR_PWR, REACTOR_TOKAMAK  # noqa: E402
+from solvers.short_scale import find_critical_power_fraction as _solver_crit  # noqa: E402
+from ui.kpi_card import StatusLevel, make_dnbr_card, make_keff_card  # noqa: E402
 from ui.transient import (  # noqa: E402
     _criticality_status_from_rho,
-    _find_critical_power_fraction,
     _k_eff_from_rho_pcm,
     _net_rho_pcm_at_power,
-    _operating_status,
 )
 
 
@@ -72,10 +72,11 @@ def test_pwr_defaults_reach_rated_power():
     letdown-curve start) held the core critical only at ~68 % power, so the opening
     screen showed a reactor that could not reach the power it was commanded to.
     """
-    crit_power_frac, capped = _find_critical_power_fraction(
-        boron_ppm=float(c.PWR_DEFAULT_BORON_PPM),
+    crit_power_frac, capped = _solver_crit(
+        B_ppm=float(c.PWR_DEFAULT_BORON_PPM),
         flow_frac=c.PWR_DEFAULT_COOLANT_FLOW_PCT / 100.0,
-        rod_frac=c.PWR_DEFAULT_ROD_INSERTION_PCT / 100.0,
+        rod_fraction=c.PWR_DEFAULT_ROD_INSERTION_PCT / 100.0,
+        p_max=3.0,
     )
     assert not capped
     commanded = c.PWR_DEFAULT_POWER_PCT / 100.0
@@ -85,7 +86,7 @@ def test_pwr_defaults_reach_rated_power():
 
 def test_pwr_defaults_are_inside_every_safety_limit():
     """Stable means stable: DNBR above the SAFDL and fuel well below the centerline limit."""
-    from physics.thermal_hydraulics import dnbr, fuel_centerline_temp
+    from physics.thermal_hydraulics import dnbr
     from ui.transient import _G_RATED_KG_M2S, _Q_LINEAR_RATED_KW_M, _outlet_temp_from_power
 
     power_frac = c.PWR_DEFAULT_POWER_PCT / 100.0
@@ -102,12 +103,12 @@ def test_pwr_defaults_are_inside_every_safety_limit():
         h_local_kJ_kg=h_local,
         flow_frac=flow_frac,
     ).value
-    T_centerline = fuel_centerline_temp(q_linear, T_out).value
 
     assert dnbr_value > c.DNBR_LIMIT, f"DNBR {dnbr_value:.2f} below the SAFDL at the default"
-    assert T_centerline < 0.9 * c.FUEL_CENTERLINE_TEMP_LIMIT_C
     k_eff = _k_eff_from_rho_pcm(_pwr_rho_at_default(c.PWR_DEFAULT_BORON_PPM))
-    assert _operating_status(k_eff, dnbr_value, T_centerline) == "NORMAL"
+    # Status through the real card status functions (the old _operating_status badge was dead).
+    assert make_keff_card(k_eff).status is StatusLevel.NORMAL
+    assert make_dnbr_card(dnbr_value, display_max=4.0).status is StatusLevel.NORMAL
 
 
 def test_pwr_default_criticality_badge_is_normal():

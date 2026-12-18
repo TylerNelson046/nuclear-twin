@@ -20,9 +20,9 @@ def test_state_length_and_roundtrip():
     from physics.tokamak import state
     y = state.pack(3.5e8, 4.2e18)
     assert len(y) == c.TOK_STATE_LEN == 2
-    s = state.unpack(y)
-    assert s.W == pytest.approx(3.5e8)
-    assert s.n_He == pytest.approx(4.2e18)
+    assert y[c.TOK_IDX_W] == pytest.approx(3.5e8)
+    assert y[c.TOK_IDX_NHE] == pytest.approx(4.2e18)
+    assert (c.TOK_IDX_W, c.TOK_IDX_NHE) == (0, 1)
 
 
 def test_machine_registry():

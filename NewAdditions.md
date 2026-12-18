@@ -5,7 +5,7 @@
 **Sources:** the Dec 8, 2026 full diagnostic and plan of attack (held by Tyler/Muse — this brief is self-contained; everything you need is below).
 
 This brief executes the post-refinement repair campaign: Step 0 → R1 → R2 → R3 → R4 → R5 → R6.
-**Phase 8 (Live Plant + fault injector) is NOT in this brief.** It remains gated on Tyler's separate, explicit go after R1–R5 land.
+**Phase 8 (Live Plant + fault injector) is NOT in this brief** *(status update: implemented later, see `RRepair.md` / `docs/PROJECT_STATE.md`)*.
 
 ---
 
@@ -30,7 +30,7 @@ This brief executes the post-refinement repair campaign: Step 0 → R1 → R2 �
 4. **FRC "Repeat horizon [yr]" slider: CUT.** Consistent with the Dec 8 ruling that lifetime is removed from every family.
 5. **Centerline: WIRE IT** during R3, as a card under the new card contract, labelled as the radial-profile **APPROXIMATION** it is. The current state (code computes it, zero callers, UI says "not modelled") is the worst of the three and must not survive R3.
 6. **Derivations disclosure: BOTH** — a literal `DERIVATIONS.md` scoped to calibrations and back-fits only (the constants register — not a second physics textbook), AND the calibration disclosures surfaced in the equations guide where readers actually are (visible chips, including the K_XE / K_SM disclosure currently trapped in a code comment).
-7. **Phase 8 stays last and stays gated.** R1–R5 (plus R6 disclosure) execute under this brief; Phase 8 does not start under any circumstance without Tyler's separate go.
+7. **Phase 8 stays last and stays gated** *(historical ruling for this brief — Phase 8, the PWR Live Plant, was later authorised and implemented at `9b32a0f` after R6 and the `RRepair.md` Phases A–E; Phase 9 remains gated)*. R1–R5 (plus R6 disclosure) executed under this brief.
 
 ---
 
@@ -161,3 +161,9 @@ Batched cosmetics and small honesty fixes. **Do:**
 - If any step's premise turns out false against the live tree (a file already gone, a caller you didn't expect, a number that doesn't reproduce), STOP that step and report — do not improvise around it. Every prior phase's best moments came from exactly that honesty (Phase 1's deferral flag, Phase 6's β_eff correction).
 - LOC deltas and suite counts are reported, never rounded into a narrative.
 - The deliverable of this campaign is a teaching simulator whose every visible number can be trusted. When a shortcut conflicts with that, the shortcut loses.
+
+---
+
+## Status note (Phase F corrective pass)
+
+This brief is complete and historical. Subsequent chain: Dec 8 full diagnostic and plan of attack → `NewAdditions.md` R-series (R0–R6, tags `phase-r0` … `phase-r6`) → independent audit of `phase-r6` (Step 0/R1/R2/R4/R5/R6 Partial; R3 Fail — see the `RRepair.md` header) → `RRepair.md` repair Phases A–E (gates in `docs/gates/repair-a.md` … `repair-e.md`; tag `repair-a`) → Phase 8 PWR Live Plant (`9b32a0f`) → Phase F final cleanup (`docs/gates/phase-f.md`). Phase F was independently audited once (physics and deletions confirmed exact; six blockers found) and repaired on the same branch; **the repair is verified by the suite and the gate record but has not yet received a second independent audit — it is not yet a clean pass.**

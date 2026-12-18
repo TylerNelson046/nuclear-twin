@@ -5,18 +5,6 @@ from __future__ import annotations
 
 BLURBS: dict[str, str] = {
     # ── App / sidebar ───────────────────────────────────────────────────────
-    "sidebar_title": "Nuclear Digital Twin Platform",
-    "how_to_use_intro": (
-        "Set an operating point with the sliders, then explore results in the main panel."
-    ),
-    "app_title": (
-        "Digital twin of a generic PWR. Use sliders to set an operating point, "
-        "then explore short transients or long plant life."
-    ),
-    "app_title_helion": (
-        "Digital twin of a pulsed D–He³ FRC. Set pulse inputs or scrub core age "
-        "along a precomputed 1-year baseline."
-    ),
     "reactor_select": "Choose reactor type. PWR is a generic pressurized water reactor; Helion is a pulsed D–He³ fusion FRC. Compare all puts the four side by side at their default settings.",
 
     # ── Cross-reactor comparison ─────────────────────────────────────────────
@@ -113,34 +101,9 @@ BLURBS: dict[str, str] = {
         "against pressure-driven disruptions and is SPARC's whole strategy. It helps "
         "confinement a little, but the big win is stability room."
     ),
-    "tok_plant_year": (
-        "How far into the plant's life you are looking. Moves the damage, tritium, "
-        "and magnet KPIs along the multi-decade baseline."
-    ),
-    "tok_tbr": (
-        "How much tritium the blanket breeds for every tritium the plasma burns. "
-        "You need a little more than 1.0 (about 1.05) so the plant can top up "
-        "losses and stay self-fueled."
-    ),
-    "tok_cf": (
-        "Share of the year the plant actually delivers rated power. On the tokamak "
-        "this is a DERIVED result, not a knob: capacity factor = availability × the "
-        "flat-top duty [T-16], the same way the PWR and MSR tabs derive it."
-    ),
-    "tok_availability_chart": (
-        "Two different questions. Availability is what the plant COULD run "
-        "(100% minus first-wall replacement outages). Capacity is what it DID run = "
-        "availability × flat-top duty × load factor (fusion power vs rated design). "
-        "The gap is the pulsed duty cycle plus any below-rated flat-top, intrinsic to "
-        "a tokamak — the same reading as the MSR chart."
-    ),
     "tok_kpi_strip": (
         "Where this operating point sits right now: fusion power, gain, and how "
         "close you are to the disruption limits."
-    ),
-    "tok_chart_mode": (
-        "Three ways to read the plant's life: what the neutrons destroy, whether the "
-        "fuel cycle closes, and what comes out of the generator."
     ),
     "tok_popcon_section": (
         "A map of density versus temperature showing where the machine can run and "
@@ -167,44 +130,6 @@ BLURBS: dict[str, str] = {
     "tok_limits_chart": (
         "How close each hard limit is to being breached. Bars near 1.0 mean you "
         "are at the edge of a disruption; stay well below that."
-    ),
-    "tok_damage_chart": (
-        "How much neutron battering the first wall has taken over plant life. "
-        "When it hits the limit, the wall modules have to be replaced."
-    ),
-    "tok_tritium_chart": (
-        "Net tritium the blanket has banked over time. A rising curve means the "
-        "plant is breeding enough to stay fueled; a falling one means it is "
-        "slowly running out."
-    ),
-    "tok_magnet_dose_chart": (
-        "Neutron dose soaking into the superconducting coils over plant life. The "
-        "blanket shields them, so a machine built with a thick blanket lasts orders "
-        "of magnitude longer than a bare experiment — note the log scale."
-    ),
-    "tok_component_life_chart": (
-        "How long each component survives at this discharge, against the plant's "
-        "design life. Whichever bar falls short of the dashed line is the thing that "
-        "actually ends the plant."
-    ),
-    "tok_tbr_sensitivity_chart": (
-        "The same inventory curve at several breeding ratios. Below 1.0 every curve "
-        "drains no matter how good the machine is; above it, the plant banks a "
-        "startup supply for the next one. There is no margin either side."
-    ),
-    "tok_energy_chart": (
-        "Electricity delivered over plant life, assuming a power cycle nobody has "
-        "built yet. ITER and SPARC produce no electricity at all — this is a "
-        "hypothetical overlay at the efficiency you chose."
-    ),
-    "tok_power_flow_chart": (
-        "Where the fusion power ends up. Fusion plus injected heating becomes "
-        "recoverable heat, the cycle turns a share of it into electricity, and the "
-        "heating system takes some straight back. What's left is net to the grid."
-    ),
-    "tok_replacement_window": (
-        "You are parked on the year a component reaches its neutron-damage limit — "
-        "the fusion equivalent of a PWR's vessel embrittlement deadline."
     ),
     # Tokamak KPI hover tips
     "tok_kpi_q": (
@@ -249,71 +174,7 @@ BLURBS: dict[str, str] = {
         "Hypothetical net electricity using your power-cycle efficiency. Neither "
         "ITER nor SPARC is a power plant — this is a what-if number."
     ),
-    "tok_kpi_wall_load": (
-        "Neutron power hitting each square metre of the first wall. Higher load "
-        "ages the wall faster."
-    ),
-    "tok_kpi_dpa": (
-        "How many times wall atoms have been knocked out of place by neutrons. "
-        "When this hits the limit, the wall modules must be replaced."
-    ),
-    "tok_kpi_wall_life": (
-        "How many more years until the first wall hits its damage limit at the "
-        "current operating pace."
-    ),
-    "tok_kpi_magnet_life": (
-        "How many more years until the magnets hit their neutron-dose limit at "
-        "the current operating pace."
-    ),
-    "tok_kpi_tbr": (
-        "Tritium made in the blanket for every tritium the plasma burns. You need "
-        "a little more than 1 (about 1.05) so the plant stays self-fueled."
-    ),
-    "tok_kpi_tritium_inv": (
-        "Net tritium banked so far. Rising is healthy; falling means the blanket "
-        "is not breeding enough and the plant is slowly running out of fuel."
-    ),
-    "tok_kpi_magnet_dose": (
-        "Cumulative neutron dose absorbed by the toroidal-field coils. Magnets "
-        "have a lifetime budget; this tracks how much of it is used."
-    ),
-    "tok_kpi_cum_elec": (
-        "Hypothetical electricity generated so far at your chosen efficiency and "
-        "capacity factor. A running total, not a plant trip condition."
-    ),
-    # Tokamak lifetime KPI hover tips
-    "tok_life_remaining": (
-        "Years left in the plant's design life. Hypothetical: a fusion power station "
-        "has never been licensed, so there is no real operating licence behind this."
-    ),
-    "tok_tritium_burned": (
-        "Tritium the plasma has consumed so far. Compare it with the world's civil "
-        "stockpile of roughly 20 kg and you see why the blanket has to breed its own."
-    ),
-    "tok_co2": (
-        "Carbon dioxide not emitted, versus generating the same electricity by burning "
-        "coal. Same yardstick used on the PWR and MSR pages."
-    ),
-    "view_pulse": (
-        "Single-pulse view: one integrated D–He³ pulse from your sidebar inputs."
-    ),
-    "helion_eta_direct": (
-        "Direct electrical conversion efficiency — user-supplied only; "
-        "Helion's real value is not modeled."
-    ),
-    "helion_burn_t": "Post-compression burn temperature target for the pulse [keV].",
-    "helion_rep_rate": "Pulse repetition rate used to estimate average electrical power [Hz].",
-    "helion_train_pulse_count": "Number of identical pulses fired in this train.",
-    "helion_train_duration": "Wall-clock time to fire every pulse at the selected repetition rate.",
-    "helion_train_cap_cycles": "Capacitor charge/discharge cycles consumed by the train.",
-    "helion_train_cap_life": "Fraction of rated capacitor lifetime used by this run.",
-    "helion_pulse_kpi_strip": "Per-pulse KPIs from the short-scale integration.",
-    "helion_peak_t": "Peak ion temperature reached during the pulse [keV].",
-    "helion_q_eng": "Engineering Q = fusion energy out / heating energy in (legacy metric).",
-    "helion_q_wp": "Wall-plug Q = net electrical out / gross heating in (HELIONREDESIGN Stage 2 headline KPI).",
-    "helion_kpi_table": (
-        "All metrics are taken at the instant of peak fusion power during the burn phase."
-    ),
+    # Helion exhibit section hover tips
     "helion_section_energy_balance": (
         "Power flows at burn peak — fusion heating vs radiative, transport, and equipartition losses."
     ),
@@ -325,9 +186,6 @@ BLURBS: dict[str, str] = {
     ),
     "helion_section_stability": (
         "Shape and stability indicators for the FRC at burn peak."
-    ),
-    "helion_chart_trajectory": (
-        "Compression field, plasma temperatures, and fusion heating through the pulse."
     ),
     "helion_kpi_t_i": (
         "Average ion temperature when fusion power peaks. Hotter ions drive more D–He³ reactions."
@@ -422,13 +280,6 @@ BLURBS: dict[str, str] = {
         "assumptions are then dialed as bounded *what-ifs* on the **same** engine. "
         "**Nothing here proves or disproves net power on a real device.**"
     ),
-    "helion_beat_tech": (
-        "Helion runs a **field-reversed configuration (FRC)**: two plasmoids merge "
-        "supersonically and pulsed coils adiabatically compress the plasma. The fuel is "
-        "**D–³He**, mostly aneutronic. Energy is recovered **directly** from the magnetic "
-        "fields on expansion — Helion claims high field recovery. The ledger below is one "
-        "real modeled pulse from the twin's engine."
-    ),
     "helion_beat_critique": (
         "Helion's gain case (Kirtley & Milroy 2023) rests on a large ion/electron "
         "temperature ratio, **T_i/T_e ≈ 10**, seeded at merge and *preserved* through "
@@ -439,21 +290,6 @@ BLURBS: dict[str, str] = {
         "T_i = 100 keV and more than 100× at 40 keV**, so the ratio collapses toward ~2.7 "
         "and the gain case weakens. The plots reproduce this from the twin's own engine."
     ),
-    "helion_beat_0d_demo": (
-        "Run faithfully, the model produces **genuine reactions and neutrons** — but the "
-        "fusion energy released is **several orders of magnitude below** the magnetic "
-        "compression work invested. Scientific gain **Q_sci ≪ 1**, so fusion is a "
-        "*rounding term* on the wall-plug budget. Engineering gain **Q_eng < 1** is "
-        "dominated by magnetic compression-recovery, not fusion."
-    ),
-    "helion_beat_rebuttals": (
-        "Three contested **IF** levers are shown as isolated marginals: "
-        "**η_recover**, **T_i/T_e**, and **η_circuit**. η_circuit dominates the "
-        "modeled ΔQ; T_i/T_e's effect in this 0D closure is tiny. **f_rep** / breeding "
-        "are omitted here — they do not change per-pulse Q_eng. Every value is a "
-        "conditional input on the same engine, never a model prediction, and never a "
-        "claim that net electrical gain has been achieved."
-    ),
     "helion_beat_why_0d": (
         "**What public data cannot settle.** Sustaining T_i/T_e against equipartition "
         "requires kinetic and profile effects a 0D volume-average does not contain; "
@@ -463,105 +299,6 @@ BLURBS: dict[str, str] = {
         "at compressed density, a calibrated round-trip η_circuit on the vacuum/coil "
         "leg, and an end-to-end per-pulse wall-plug ledger. **Neither the Faithful floor "
         "nor the Helion-favorable column is a verdict on the device.**"
-    ),
-    "helion_phase_formation": (
-        "Formation: two field-reversed plasmoids are prepared at the machine ends and loaded "
-        "with the seeded conditions the pulse starts from."
-    ),
-    "helion_phase_compression": (
-        "Compression: pulsed coils raise magnetic pressure and adiabatically squeeze the merged "
-        "plasma, increasing density and ion/electron temperature."
-    ),
-    "helion_phase_burn": (
-        "Burn: the compressed plasma sits in the short fusion window where fusion, "
-        "bremsstrahlung, transport, and ion-electron heat exchange compete directly."
-    ),
-    "helion_phase_expansion": (
-        "Expansion: the field relaxes, the plasma decompresses, and stored field/plasma energy "
-        "returns through the same recovery path used in the [H-15] ledger."
-    ),
-    "helion_phase_recovery": (
-        "Recovery: after the pulse, the accounting question is how much capacitor energy can be "
-        "re-used before the next shot versus how much must be bought back from the wall plug."
-    ),
-    "helion_pei_pfus_chart": (
-        "Equipartition drain vs. fusion gain: P_ei [H-9] (ion→electron heat exchange) "
-        "against P_fus [H-13] (fusion heating). When P_ei rivals or exceeds P_fus, "
-        "classical e-i coupling drains the ion channel faster than fusion refills it — "
-        "the crux of the R7a/R7c dispute (FaithfulHelionSpec.md §7)."
-    ),
-    "helion_ti_te_ratio_chart": (
-        "Live T_i/T_e(t) from the §2a state. The 8–10:1 ratio is load-bearing for gain "
-        "and contested (R7a Lackner / R7c Slough) — shown as a transient, never assumed "
-        "constant or equal (FaithfulHelionSpec.md §7)."
-    ),
-    "helion_lackner_dispute": (
-        "The Lackner (2026, S5) critique rendered from our own engine: P_ei [H-9] and "
-        "P_fus [H-13] vs T_i, evaluated AT the assumed gain ratio T_i/T_e ≈ 10 (Kirtley & "
-        "Milroy, S6) that Lackner contests. Even granting that ratio, equipartition drain "
-        "exceeds fusion power across the reactor band (~10× at 100 keV, ~100× at 40 keV, "
-        "S5) — the structural reason the high ratio is disputed. Diamonds mark Lackner's "
-        "published figures. A 0D-closure reproduction of a published dispute, not a device "
-        "verdict (HelionTwoModeSpec.md §5.3)."
-    ),
-    "helion_model_boundary": (
-        "Structural limit of the volume-averaged 0D closure: equipartition [H-9] erodes "
-        "T_i/T_e on the time τ_ei = 1/ν_ε^ie, which collapses to ~µs at burn density. The "
-        "0D framework therefore cannot sustain T_i/T_e ≈ 10 — the limit identified by "
-        "Lackner et al. (R7a). This is a faithful model result, not a device claim."
-    ),
-    "helion_ecap_partition": (
-        "[H-15] How the capacitor energy E_cap is spent: plasma-coupled compression work "
-        "(W_in), vacuum/coil magnetic-field storage at peak B_w (R7b, Nicolas et al.), and "
-        "circuit dissipation. Q_eng = E_recovered / E_cap — the denominator is unchanged; "
-        "this split makes the wall-plug accounting transparent."
-    ),
-    "helion_ecap_plasma_fraction": (
-        "Fraction of E_cap that reaches the plasma as compression work (W_in). R7b argues "
-        "most magnetic energy stays in the vacuum field — a small fraction here is expected."
-    ),
-    "helion_cadence_sweep": (
-        "Experimental sensitivity analysis: sweep burn-hold t_hold and plot time-integrated "
-        "fusion yield and Q_eng against τ_pulse/τ_ei. The vertical line at ratio = 1 marks "
-        "the R7c (Helion cadence defense) ⟷ R7a (Lackner equipartition erosion) crossover. "
-        "Per-pulse physics matches the Polaris engine; this does not prove net power."
-    ),
-    "helion_eta_dec_sweep": (
-        "Experimental sensitivity: Q_eng vs η_DEC at fixed plasma trajectory. η_DEC is the "
-        "[H-15] direct-conversion recovery lever — the only knob that scales recovered "
-        "electrical energy without changing the ODE. Breakeven (Q_eng = 1) and the required "
-        "η_DEC are shown for transparency, not asserted as achieved."
-    ),
-    "helion_recovery_approach": (
-        "Exploration hero visual: Q_eng vs recovery fraction η_recover (L1), swept 0 → 0.95 "
-        "at a fixed plasma trajectory. Q_eng is computed by [H-15] and explained by the "
-        "Wurzel-Hsu identity Q_eng = (Q_sci+1)·η_out·η_in (S2). The curve climbs with recovery "
-        "but never crosses the Q_eng = 1 target — net gain needs physics outside this 0D "
-        "model. Every value is conditional: it holds IF recovery = the swept η_recover."
-    ),
-    "helion_system_power": (
-        "Experimental system-level estimate: net electrical power vs pulse repetition rate "
-        "f_rep. Per-pulse Q_eng is fixed from [H-15]; gross pulse power scales as "
-        "E_recovered·f_rep. Fixed overheads are user-adjustable engineering estimates "
-        "(magnet recharge, controls, grid interface), not modeled physics."
-    ),
-    "helion_sys_overhead_magnet": (
-        "Engineering estimate — magnet/coil recharge and pulsed field supply parasitic "
-        "load [MW]. Not modeled in the 0D physics; subtracted as fixed plant overhead."
-    ),
-    "helion_sys_overhead_controls": (
-        "Engineering estimate — controls, diagnostics, and pulsed-system housekeeping "
-        "load [MW]. Not modeled in the 0D physics."
-    ),
-    "helion_sys_overhead_grid": (
-        "Engineering estimate — grid interface and power-conditioning parasitic load [MW]. "
-        "Not modeled in the 0D physics."
-    ),
-    "helion_p_elec": "Electrical power — per-pulse average (Pulse tab) or baseline (Lifetime tab) [MW].",
-    "helion_he3_remaining": "He³ inventory as % of initial year-start value.",
-    "helion_wall_dpa": "First-wall displacement-per-atom accumulated to this core age.",
-    "view_transient": (
-        "Short-term view: steady KPIs from your sliders, plus an optional 300 s kinetics run."
     ),
     "power_pct": (
         "Reactor thermal power as % of rated. Higher power raises temperatures, "
@@ -577,82 +314,14 @@ BLURBS: dict[str, str] = {
     "coolant_flow_pct": (
         "Primary coolant flow as % of rated. Lower flow warms the outlet and can lower DNBR."
     ),
-    "plant_year": (
-        "Plant age in years. Moves the lifetime charts and KPIs along the 60-year baseline."
-    ),
     "reset_default_sliders": (
         "Put every slider in this section back to its starting value — a stable reactor "
-        "at the most power that operating point can hold. Leaves your Transient/Lifetime "
-        "view and reactor variant alone."
+        "at the most power that operating point can hold. Leaves your reactor "
+        "variant and scenario selection alone."
     ),
 
-    # ── Lifetime tab — load following ───────────────────────────────────────
-    "pwr_load_following": (
-        "Simulate the plant following daily grid demand instead of flat baseload. The unit "
-        "runs the reference 12-3-6-3 cycle (12 h high, 3 h down, 6 h low, 3 h up) between the "
-        "daytime peak and a night-time low. Lifetime energy, burnup, fluence and capacity "
-        "factor all age at the weekly-average power; the Load-following day view shows the "
-        "within-day xenon transient the lifetime view averages away."
-    ),
-    "pwr_lf_low_pct": (
-        "Night-time low power the unit ramps down to each manoeuvre day. French PWRs routinely "
-        "load-follow between 100 % and ~50 %; deeper reductions swing xenon harder."
-    ),
-    "pwr_lf_schedule": (
-        "How often the unit manoeuvres for the grid. Weekdays (5/7) runs baseload on weekends; "
-        "Every day (7/7) manoeuvres continuously. Fewer manoeuvre days → higher weekly average."
-    ),
-    "lf_day_view": (
-        "The settled 24-hour load-following day on a real clock — peak 08:00-20:00, ramp down "
-        "20:00-23:00, low 23:00-05:00, ramp up 05:00-08:00. Power is dispatched to the grid "
-        "demand while the Xe-135 transient is integrated from the full Bateman equations over "
-        "several repeating days, so the shown day is the periodic daily oscillation. Resolves "
-        "the overnight xenon build-up, the reactivity operators trim, and the thermal cycling "
-        "that the daily-averaged lifetime charts cannot show."
-    ),
-    "lf_daily_avg": (
-        "Energy-average power over one manoeuvre day: (5·peak + 3·low)/8 for the 12-3-6-3 cycle."
-    ),
-    "lf_energy_vs_baseload": (
-        "The day's generation as a share of flat full-power (baseload) output. The shortfall is "
-        "energy deliberately not produced to follow grid demand."
-    ),
-    "lf_foregone": (
-        "Electricity not generated on a manoeuvre day versus running baseload — the direct "
-        "output cost of load following."
-    ),
-    "lf_min_power": (
-        "Lowest power actually reached on the night plateau. Xenon build-up can pull the reactor "
-        "slightly below the commanded low before the operators trim it back."
-    ),
-    "lf_xe_swing": (
-        "Peak-to-trough Xe-135 reactivity over the day (Eq I.1.5c). Xenon builds as power drops "
-        "and burns out as it returns — the classic load-follow poison see-saw."
-    ),
-    "lf_rho_ext_range": (
-        "Range of external reactivity operators insert via control rods and soluble boron to "
-        "hold the manoeuvre (Eq LF.1). Larger swings need more boron/rod juggling."
-    ),
-    "lf_power": (
-        "The daily power the unit dispatches to the grid — the reference 12-3-6-3 clock cycle "
-        "(peak 08:00-20:00, low 23:00-05:00). Operators hold the reactor on this profile with "
-        "control rods and soluble boron; the reactivity that takes is shown in the next chart."
-    ),
-    "lf_xenon": (
-        "Xe-135 reactivity through the manoeuvre. Reducing power lets iodine keep decaying to "
-        "xenon while burn-out falls, so xenon builds; returning to full power burns it out."
-    ),
-    "lf_reactivity": (
-        "External reactivity operators must add or remove (control rods + soluble boron) to keep "
-        "the reactor critical while following the manoeuvre. Per SPEC Eq LF.1, swings > 10 % "
-        "rated use boron + rods; smaller trims use rods only."
-    ),
-    "lf_temps": (
-        "Fuel and coolant temperatures cycle with power every manoeuvre day. This repeated "
-        "thermal cycling is an operational wear cost that baseload running avoids."
-    ),
 
-    # ── Transient tab — KPI strip ───────────────────────────────────────────
+    # ── PWR Transient view — KPI strip ───────────────────────────────────────────
     "k_effective": (
         "Effective multiplication factor at the commanded power setpoint. About 1.000 means "
         "critical at that power; below 1 is subcritical; above 1 is supercritical."
@@ -681,30 +350,13 @@ BLURBS: dict[str, str] = {
         "Xe-135 reactivity taken from the ODE reactivity ledger (Eq I.1.5c). More negative "
         "means more poison absorbing neutrons."
     ),
-    "operating_status": (
-        "Overall safety label from k-effective, DNBR, and peak fuel temperature."
-    ),
     "kpi_strip": (
         "Operating snapshot from the ODE twin: value, governing limit, and status chip "
         "on every tile (Phase 5 KPI grammar)."
     ),
 
-    # ── Transient tab — criticality row ─────────────────────────────────────
-    "boron_for_critical": (
-        "Boron concentration needed for k = 1 at this rod position and temperature."
-    ),
-    "reactivity_imbalance": (
-        "How far the current snapshot is from critical. Near zero means a sustainable steady state."
-    ),
-    "steady_state_validity": (
-        "Whether this slider combination is a real steady operating point, or just a snapshot."
-    ),
 
-    # ── Transient tab — temperatures & reactivity chart ─────────────────────
-    "temperature_stack": (
-        "Fuel and coolant temperatures at the current power and flow. "
-        "Based on a simple two-node heat balance."
-    ),
+    # ── PWR Transient view — temperatures & reactivity chart ─────────────────────
     "t_fuel_centerline": (
         "APPROXIMATION — hottest point from a radial-profile extension of the "
         "pellet-average ODE node (Eq I.1.4a). Design limit ≈ 1800 °C."
@@ -712,26 +364,15 @@ BLURBS: dict[str, str] = {
     "t_fuel_average": (
         "Average fuel temperature used in the thermal model. UO₂ melt is about 2840 °C."
     ),
-    "t_cladding": (
-        "Cladding outer surface at core exit. Some margin to saturation is normal in a PWR."
-    ),
     "t_coolant_outlet": (
         "Coolant temperature leaving the core. Rises with power and falls with more flow."
-    ),
-    "core_delta_t": (
-        "Temperature rise across the core (outlet minus inlet). Higher ΔT means more heat "
-        "extracted per unit of flow."
-    ),
-    "steady_state_margin": (
-        "How far the current slider settings are from a self-sustaining critical balance. "
-        "Near zero means a true steady operating point."
     ),
     "reactivity_chart": (
         "Where reactivity comes from: temperature feedback, boron, rods, poisons, and fuel excess. "
         "Bars should sum to the net reactivity KPI."
     ),
 
-    # ── Transient tab — coefficients ────────────────────────────────────────
+    # ── PWR Transient view — coefficients ────────────────────────────────────────
     "alpha_doppler": (
         "How much reactivity changes per °C of fuel temperature. Negative = stabilizing."
     ),
@@ -746,11 +387,7 @@ BLURBS: dict[str, str] = {
         "Live feedback numbers at the current operating point."
     ),
 
-    # ── Transient tab — run & charts ────────────────────────────────────────
-    "run_transient": (
-        "Charts auto-update: 6-group kinetics are integrated for 300 seconds from the "
-        "current slider state whenever power, rods, boron, or flow change."
-    ),
+    # ── PWR Transient view — run & charts ────────────────────────────────────────
     "axial_flux": (
         "Neutron flux shape from bottom to top of the core. Horizontal axis is relative "
         "flux; vertical axis is axial position (Bot → Top). Partial rod insertion "
@@ -760,12 +397,6 @@ BLURBS: dict[str, str] = {
         "AO = +0.000 in rod-ejection scenarios: this is a fixed-shape point-kinetics "
         "approximation (no spatial modes). Real rod ejection drives local axial and "
         "radial/azimuthal flux peaking near the ejected rod that this view does not resolve."
-    ),
-    "s_curve": (
-        "How much reactivity the control rods remove as they move in. Worth is near "
-        "zero fully out and about −10 000 pcm fully in, following an integral "
-        "S-curve (highest worth per % near mid-stroke). The green dot marks your "
-        "current rod slider position."
     ),
     "rod_worth_curve": (
         "Total control-rod reactivity vs insertion depth. Worth ramps fastest near "
@@ -800,64 +431,17 @@ BLURBS: dict[str, str] = {
         "Qualitative outcome the scenario is designed to demonstrate — compare against the charts."
     ),
 
-    # ── Lifetime tab — KPIs ─────────────────────────────────────────────────
-    "cycle_kpi": "Which fuel cycle the plant is in at the selected year.",
-    "boron_kpi": "Boron concentration at this plant age (letdown as burnup increases).",
-    "cycle_cf": (
-        "Capacity factor for the current cycle only — average power since this cycle started."
-    ),
-    "eta_sg": (
-        "Steam-generator lumped factor η_SG in Eq I.2.5 — one component of overall cycle "
-        "efficiency, not the full plant η. Starts ~82 % and slowly degrades with age."
-    ),
-    "cycle_efficiency": (
-        "Overall Rankine η_actual = η_Carnot × η_turbine × η_generator × η_SG × flow correction. "
-        "Bar axis spans to the Carnot ceiling (~45 %), not the η_SG component alone."
-    ),
 
-    # ── Lifetime tab — charts (one blurb key per individual chart) ───────────
-    "chart_mode": (
-        "Pick a plant-life story to explore: fuel & boron, one cycle, availability, "
-        "or long-term aging."
-    ),
-    "cycle_select": "Which fuel cycle to inspect in detail.",
-    "refueling_sequence": (
-        "30-day refueling outage in four phases — shutdown, refueling, tests, then power ramp."
-    ),
-    "criticality_analysis": (
-        "Whether your slider settings form a sustainable steady state, or just a snapshot."
-    ),
+    # ── PWR safety scenarios ──
     "safety_scenarios": (
         "One-click transients from hot full-power initial conditions — loads a pre-computed ODE run."
     ),
-    "transient_plot_window_zoom": (
-        "Default view zooms to the first seconds where rod insertion, flow coastdown, "
-        "and power excursions occur. Enable to see the full simulation window."
-    ),
-    "vessel_fluence_kpi": (
-        "Cumulative reactor-vessel fast-neutron exposure as a percent of the "
-        "license renewal screening limit."
-    ),
-    "dbtt_margin_kpi": (
-        "Margin to the RG 1.99 embrittlement concern threshold (40 °C ΔDBTT)."
-    ),
 
     # ── MSR — app & sidebar ─────────────────────────────────────────────────
-    "msr_app_title": (
-        "MSRE-anchored molten-salt reactor twin — circulating fuel, graphite moderator, "
-        "and online refueling. Governing spec: MSRSpec.md."
-    ),
-    "msr_view_transient": (
-        "Short-timescale view: how salt flow changes delayed-neutron control, plus a "
-        "self-limiting power transient."
-    ),
     "msr_fuel_cycle": (
-        "Enriched uranium is the MSRE-anchored default. The thorium cycle breeds fissile "
-        "uranium-233 and unlocks the breeding-ratio KPI. Compare both (Transient only) "
-        "overlays both curves."
-    ),
-    "msr_compare_banner": (
-        "Same sidebar inputs applied to both fuel cycles. Enriched uranium = cyan; Thorium = green."
+        "Enriched uranium is the MSRE-anchored default. The thorium option swaps in the "
+        "uranium-233 delayed-neutron data (about 40 % as many delayed neutrons) — kinetics only; "
+        "no breeding chain is modelled. Compare both (Transient only) overlays both curves."
     ),
     "msr_eta_thermal": (
         "Hypothetical commercial power-cycle efficiency — the MSRE had no turbine. "
@@ -881,7 +465,6 @@ BLURBS: dict[str, str] = {
         "Helium sparging removes dissolved xenon from the salt. Turn off to see PWR-like "
         "xenon poison return."
     ),
-    "msr_plant_year": "Plant age in years — moves lifetime KPIs and chart markers along the 30-yr baseline.",
 
     # ── MSR — transient dashboard ───────────────────────────────────────────
     "msr_transient_kpi_strip": (
@@ -926,202 +509,15 @@ BLURBS: dict[str, str] = {
         "offset and inserts it as positive reactivity."
     ),
 
-    # ── MSR — lifetime dashboard ──────────────────────────────────────────────
-    "msr_graphite_chart": (
-        "Graphite neutron exposure over plant life. At the exposure limit the moderator is "
-        "replaced — the MSR's only planned outage; fuel is never discharged."
-    ),
-    "msr_vessel_chart": (
-        "Vessel neutron exposure over plant life — softer spectrum and lower flux than a "
-        "typical light-water reactor pressure vessel."
-    ),
-    "msr_breeding_chart": (
-        "Thorium breeding inventories: thorium → protactinium-233 → uranium-233. The model "
-        "assumes online Pa-233 removal to a shielded decay tank so parasitic capture is "
-        "avoided and a thermal thorium MSR can approach breeding ratio ≈ 1.0–1.06. "
-        "Pa-233's 27-day half-life still builds a reserve for weeks after shutdown."
-    ),
-    "msr_enriched_u_hint": (
-        "Enriched-uranium cycle (MSRE-anchored). Switch fuel cycle to Thorium in the sidebar "
-        "to breed uranium-233 and unlock the breeding-ratio KPI and inventory chart."
-    ),
-    "msr_chart_mode": (
-        "Story views of the 30-year run. Each re-reads the same long-scale baseline solved at "
-        "your sustained power — no view is a separate model."
-    ),
 
-    # ── MSR — lifetime sliders ────────────────────────────────────────────────
 
-    # ── MSR — load following [M-22] ───────────────────────────────────────────
-    "msr_load_following": (
-        "Follow a 12-3-6-3 grid-demand day instead of flat baseload. An MSR load-follows the "
-        "opposite way from a PWR: the load is the driver (secondary heat removal sets demand) "
-        "and the reactor follows it through prompt negative fuel-salt feedback. The plant is "
-        "aged at the weekly-average power — same grid duty the PWR tab uses."
-    ),
-    "msr_lf_low_pct": (
-        "Night-time low demand on the 12-3-6-3 cycle. Sets the daily/weekly average that ages the "
-        "plant and the depth of the manoeuvre shown in the day view."
-    ),
-    "msr_lf_schedule": (
-        "How often the unit manoeuvres. Weekdays-only runs baseload at weekends (5 manoeuvre "
-        "days/week); Every day manoeuvres all 7."
-    ),
-    "msr_control_mode": (
-        "Self-regulating parks the rods and lets criticality hold the core temperature — the "
-        "reactor accepts whatever power the load asks for. Hold-outlet-temperature is the MSRE "
-        "scheme: rods trim a small worth to keep the outlet leg fixed. Both return the same "
-        "rated operating point."
-    ),
 
-    # ── MSR — lifetime KPIs ───────────────────────────────────────────────────
-    "msr_availability_factor": (
-        "Could the plant run? Near-100% because an MSR has no refuelling outage — fuel is "
-        "made up online and never discharged. The only planned downtime is the graphite "
-        "replacement window. Contrast a PWR, whose availability is dominated by a ~30-day "
-        "outage every ~18 months."
-    ),
-    "msr_capacity_factor": (
-        "Did the plant run at rated power? At baseload this matches availability (near-100%, "
-        "no refuelling outage). Under load following the shortfall is deliberate grid "
-        "curtailment — the unit stays available. Open Plant availability for the AF vs CF chart."
-    ),
-    "msr_graphite_life": (
-        "Remaining graphite life before the next replacement. Neutron exposure accumulates in "
-        "proportion to power, so sustained load following lengthens moderator life and can "
-        "remove replacement outages entirely over 30 years."
-    ),
-    "msr_vessel_dbtt": (
-        "Vessel steel toughness shift from neutron damage. Same idea as light-water reactor "
-        "vessel embrittlement, with a smaller coefficient — the MSR vessel sees a softer, "
-        "lower flux."
-    ),
-    "msr_corrosion": (
-        "Cumulative chromium leaching from the Hastelloy vessel alloy. Redox is held at its "
-        "setpoint, so the rate is set by salt temperature — which self-regulation keeps nearly "
-        "constant. It therefore accrues on the calendar: unlike neutron exposure, load "
-        "following does not slow it."
-    ),
-    "msr_burnup": (
-        "Energy extracted per tonne of heavy metal. Informational, not a limit: liquid fuel "
-        "is continuously cleaned and never discharged, so there is no cladding or fission-gas "
-        "constraint to alarm against. Sailing past a PWR's discharge burnup is the design intent."
-    ),
-    "msr_life_remaining": "Years left in the 30-year design life at the selected plant year.",
-    "msr_cum_cf": (
-        "Average capacity factor since startup. Under load following this is grid-curtailed "
-        "by choice, not lost availability."
-    ),
-    "msr_co2": "Coal displacement through the selected plant year, at 0.82 Mt CO₂ per TWh.",
 
-    # ── MSR — lifetime charts ─────────────────────────────────────────────────
-    "msr_burnup_chart": (
-        "Cumulative burnup. The story is what is absent: no beginning/end-of-cycle sawtooth "
-        "and no boron letdown curve, because online makeup holds excess reactivity flat and "
-        "the fuel is never discharged. Compare the PWR's fuel-cycle chart, which resets every "
-        "~18 months."
-    ),
-    "msr_corrosion_chart": (
-        "Hastelloy vessel corrosion depth — the one life-limiter load following cannot slow, "
-        "because it is driven by salt temperature rather than by neutron exposure. Shaded "
-        "bands are graphite-replacement windows."
-    ),
-    "msr_dbtt_chart": (
-        "Vessel steel embrittlement (toughness shift) over plant life from neutron exposure."
-    ),
-    "msr_availability_chart": (
-        "Availability vs capacity — two different questions. Green is what the plant could "
-        "deliver; cyan is what it did. At baseload they coincide; under load following the "
-        "gap is your own dispatch choice."
-    ),
-    "msr_graphite_sequence": (
-        "The MSR's only planned outage. The moderator is swapped when neutron exposure hits "
-        "its limit; the fuel salt is drained, held and returned — never discharged."
-    ),
 
-    # ── MSR — load-following day view [M-22] ──────────────────────────────────
-    "msr_lf_day_view": (
-        "The within-day manoeuvre the 30-year view averages away. Off-gas xenon is integrated "
-        "over several repeating days so this is the settled periodic day."
-    ),
-    "msr_lf_xenon": (
-        "Xenon poison over the manoeuvre. The dashed trace is the same day with off-gas off — "
-        "the PWR-like chain — so the stripping system's contribution is shown, not asserted."
-    ),
-    "msr_lf_reactivity": (
-        "Operator reactivity trim required. In self-regulating mode this is flat zero — "
-        "temperature feedback pays for the entire manoeuvre. A PWR needs soluble boron plus "
-        "rods for the same day."
-    ),
-    "msr_lf_temps": (
-        "Core temperatures over the manoeuvre. Criticality holds the core average nearly "
-        "flat, so the outlet and inlet legs fan out around it as power rises — and the cold "
-        "leg stays far above the 450 °C salt freeze point."
-    ),
-    "msr_lf_daily_avg": "Energy-average power over the 12-3-6-3 day.",
-    "msr_lf_foregone": "Electricity not produced by manoeuvring, versus flat baseload.",
-    "msr_lf_rod_trim": (
-        "Peak external reactivity the operator must insert. Zero in self-regulating mode. "
-        "Under the MSRE's hold-outlet scheme it stays a very limited correction (< 150 pcm) — "
-        "the contrast with a PWR's boron-and-rods juggling."
-    ),
-    "msr_lf_xe_swing": (
-        "Xenon poison reactivity span over the day. Off-gas stripping holds this roughly 10× "
-        "below the unstripped chain."
-    ),
-    "msr_lf_temp_swing": (
-        "How far the core-average salt drifts over the manoeuvre. Small because criticality "
-        "holds it — this is what self-regulating means quantitatively."
-    ),
-    "msr_lf_freeze_margin": (
-        "Coldest primary salt above the 450 °C freeze point. An MSR-specific constraint a PWR "
-        "has no analogue for. Tightest at high power and low flow, where the core heat rise "
-        "is widest."
-    ),
 
-    # ── Side panels ─────────────────────────────────────────────────────────
-    "theoretical_limits": "Design-basis safety and performance bounds from the physics spec.",
-    "assumptions_panel": "Simplifying rules active for this reactor and view.",
 
-    # ── Dashboard — timescale modes ─────────────────────────────────────────
-    "mode_strategic": (
-        "Plant-life view: aging, capacity factor, and when the next refuel is due."
-    ),
-    "mode_operational": (
-        "Fuel-cycle view: boron, poisons, and day-to-day cycle management."
-    ),
-    "mode_transient": (
-        "Real-time view: kinetics, safety margins, and short transients."
-    ),
-    "operational_kpis": (
-        "Fuel-cycle snapshot: time since refuel, poisons, burnup, and days until the next outage."
-    ),
-    "transient_kpis": (
-        "Live safety numbers from the last short-scale run — or placeholders until you simulate."
-    ),
-    "plant_age": "How old the plant is — shared anchor when switching between modes.",
-    "run_simulation": "Run the simulation mode selected in the Control Center.",
-    "control_center": "Inputs for the active simulation. Physics runs in the background.",
 
-    # ── Dashboard — plant state ─────────────────────────────────────────────
-    "temp_stack_panel": "Live temperature breakdown and DNBR at the timeline anchor.",
-    "reactivity_coeff_panel": "Feedback coefficients at the current anchor operating point.",
-    "alarm_panel": "Automatic checks against safety limits. Acknowledge to clear warnings.",
-    "schematic_pwr": (
-        "Illustrative core view derived from the 0D model — not a detailed engineering drawing."
-    ),
 
-    # ── Dashboard — charts (operational / strategic) ────────────────────────
-    "xenon_chart": (
-        "How xenon-135 reactivity changes after a power step — the classic load-follow challenge."
-    ),
-    "reactivity_waterfall": (
-        "Stacked reactivity terms over time during a short-scale run."
-    ),
-    "decay_heat_chart": (
-        "Heat still produced by radioactive decay after a reactor trip (shutdown)."
-    ),
-    "data_panel": "Browse tabular results from the last simulation run.",
 }
 
 HOW_TO_USE_STEPS: list[str] = [
@@ -1129,7 +525,7 @@ HOW_TO_USE_STEPS: list[str] = [
     "**FRC** twin. Switch anytime from the top of the sidebar, or open **Compare** for all four.",
     "**Set the operating point.** Sidebar sliders drive every readout and chart. PWR: rods and "
     "boron. MSR: salt flow, rod step, off-gas. Tokamak: heating, density, H98, Z_eff. Helion: "
-    "rebuttal levers (η_recover, T_i/T_e, f_rep) plus circuit recovery.",
+    "rebuttal levers (η_recover, T_i/T_e) plus circuit recovery (η_circuit).",
     "**Read the live twin.** KPIs and plots update as you move inputs. PWR safety scenarios run "
     "as labelled transient overlays without rewriting your sliders. MSR **Demonstrate "
     "self-regulation** applies a +100 pcm step you can watch settle.",
@@ -1197,11 +593,11 @@ _CHART_INFO_CSS = """
     top: -1px;
 }
 .nt-chart-title-row:has(.nt-info-btn:hover),
-.nt-chart-title-row:has(.nt-info-btn:focus) {
+.nt-chart-title-row:has(.nt-info-btn:focus-visible) {
     position: relative;
     z-index: 80;
 }
-.nt-info-btn:focus .nt-hover-tip,
+.nt-info-btn:focus-visible .nt-hover-tip,
 .nt-info-btn:hover .nt-hover-tip {
     visibility: visible;
     opacity: 1;
@@ -1234,7 +630,7 @@ _CHART_INFO_CSS = """
     transition: opacity 0.12s ease;
 }
 /* Dismiss tip when the pointer leaves the "?" — never leave a sticky overlay. */
-.nt-info-btn:not(:hover):not(:focus) .nt-hover-tip {
+.nt-info-btn:not(:hover):not(:focus-visible) .nt-hover-tip {
     visibility: hidden !important;
     opacity: 0 !important;
 }

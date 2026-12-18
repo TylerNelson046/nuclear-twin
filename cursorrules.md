@@ -53,24 +53,24 @@ NUCLEARTWIN/
 ├── Refinement.md          # Completed Phases 0–7 brief
 ├── SPEC.md, MSRSpec.md, TokamakSpec.md, FaithfulHelionSpec.md, HelionTwoModeSpec.md
 ├── physics/
-│   ├── constants.py, reactivity.py, thermal_hydraulics.py, transient.py
+│   ├── constants.py, pwr_domain.py, thermal_hydraulics.py   # (no physics/reactivity.py or physics/transient.py — excised)
 │   ├── helion/            # Canonical Helion [H-n]
 │   ├── msr/               # MSR [M-n]
 │   └── tokamak/           # Tokamak [T-n]
 │   # NO physics/pwr/ — PWR ODE modules are under models/pwr/
 ├── models/pwr/            # kinetics, thermal, xenon, samarium, rods, efficiency
-├── solvers/               # short_scale, zoom, msr_*, tokamak_*, helion_zoom
-├── cache/                 # scenarios (PWR 60-yr baseline excised Phase 3)
+├── solvers/               # short_scale, pwr_live, msr_*, tokamak_*, helion_modes
+├── cache/                 # scenarios (PWR 60-yr baseline excised Phase 3; no baseline_pwr)
 ├── scenarios/             # Transient scenario library
 ├── ui/                    # Active dashboards (all families)
-├── ui/helion_modes.py · physics/helion/{params,presets}.py
+├── solvers/helion_modes.py · physics/helion/{params,presets}.py
 └── tests/   # legacy helion/ and _archive/ excised in Phase 1
 ```
 
 ### Helion Path Rules
 - **Helion physics:** `physics/helion/` only — cite `[H-n]` from `FaithfulHelionSpec.md`
 - **Helion fidelity / UI modes:** `HelionTwoModeSpec.md`
-- **Live Helion orch UI helpers:** `ui/helion_*.py` (sweeps/levers/gap/ghost); modes/params/presets at repo root until Phase 7
+- **Live Helion orch UI helpers:** `ui/helion_*.py` (gap table, lever cards, net-energy bar, η_recover sweep, sections/panel); modes in `solvers/helion_modes.py`, params/presets in `physics/helion/`. No ghost/cadence/sweep UI and no root-level mode modules exist.
 - **No magic numbers** in `physics/helion/` — constants from `config.py`
 
 ---
@@ -210,11 +210,11 @@ def function_name(arg1: type, arg2: type) -> type:
 ### No Physics in UI Files
 ```python
 # CORRECT — ui calls solver which calls model
-# ui/pwr_dashboard.py
+# ui/transient.py (live PWR page)
 from solvers.short_scale import run_pwr_short
 
 # WRONG — physics in UI
-# ui/pwr_dashboard.py
+# ui/transient.py (live PWR page)
 n_new = n + (rho - beta) / Lambda * n * dt  # never
 ```
 
@@ -236,6 +236,9 @@ if not sol.success:
 ## Validation Tests — Required Per Phase
 
 Each Phase has a specific numerical validation in the spec. Implement as pytest tests:
+
+> **Historical table** — Phases 2–5 (burnup, refueling, lifetime, events/LOAD_FOLLOW) were excised in
+> Refinement Phase 3 / Phase F; their validation rows are retained only as the original spec record.
 
 | Phase | Key Validation |
 |-------|---------------|
@@ -264,8 +267,8 @@ else:
     render_helion()
 ```
 
-- Baseline 60-yr PWR run: pre-computed at startup, stored in `st.session_state['baseline_pwr']`
-- Short-scale runs: computed on demand when user zooms in
+- (Historical — excised Phase 3.) There is no 60-year baseline and no `baseline_pwr`; do not recreate it.
+- Short-scale runs: computed on demand (Live Plant stepping / scenario buttons / transient runs); no timescale-zoom widget
 - All state between widget interactions: `st.session_state`
 - All plots: Plotly figures with labeled axes including units
 

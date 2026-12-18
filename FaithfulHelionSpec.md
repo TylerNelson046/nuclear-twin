@@ -1,5 +1,7 @@
 # Helion FRC Module — Engineering Specification (Phase 2)
 
+> **STATUS (Phase F, 2026-12-16):** the **0D physics build steps 0–7 and 10 are live** in `physics/helion/` and drive the single-pulse Faithful ledger. **Step 8 (UI reconciliation) is live** as the five-beat panel + three Exploration levers (L1 η_recover, L3 T_i/T_e, η_circuit; `HelionTwoModeSpec.md`). **Step 9 (Modes B multi-pulse & C lifetime/breeding) was deleted in Phase F** — its equations are specified here but not implemented or reachable. Some Step 1–10 gate reference implementations (`compression.py` — a **non-live** reference never cross-checked against the live pulse — `calibration.py`, …) are retained for their tests only; see `tests/test_phase_f_cleanup.py::_GATES`. The legacy `helion/` package named below was excised in Phase 1.
+
 *Reduced-order (0D, single-node, volume-averaged) D-He³ field-reversed-configuration model. Physically faithful within the 0D adiabatic-compression framework; not a full-MHD simulation. Every equation is labeled `[H-n]`; every docstring in `physics/helion/` cites the label it implements. No magic numbers outside `config.py`.*
 
 **Code path:** The canonical location for all new Helion physics modules is **`physics/helion/`**, consistent with the PWR module at **`physics/pwr/`**. Do not place new code in `helion/physics/` or anywhere inside the legacy `helion/` package.
