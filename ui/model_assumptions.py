@@ -1,4 +1,4 @@
-# ui/model_assumptions.py — User-facing model assumptions for the homepage.
+# ui/model_assumptions.py — User-facing model assumptions for the Models & Validation view.
 
 from __future__ import annotations
 
@@ -263,8 +263,8 @@ def render_assumptions_inline(reactor: str) -> None:
     """
     Assumptions list with no expander of its own.
 
-    Used inside the homepage science dropdowns — those are already collapsed, so a second
-    nested dropdown would just add a click for no benefit.
+    Used inside the Models & Validation "Assumptions" dropdown — that is already collapsed,
+    so a second nested dropdown would just add a click for no benefit.
 
     Args:
         reactor: 'PWR', 'MSR', 'Tokamak', or 'Helion'
@@ -273,7 +273,7 @@ def render_assumptions_inline(reactor: str) -> None:
     st.markdown(_ASSUMPTIONS_CSS, unsafe_allow_html=True)
     items = assumptions_for(reactor)
     st.markdown(
-        f'<p class="home-assump-heading">Model assumptions &amp; limitations '
+        f'<p class="home-assump-heading">Model assumptions '
         f'({len(items)})</p>{_assumptions_html(items)}',
         unsafe_allow_html=True,
     )

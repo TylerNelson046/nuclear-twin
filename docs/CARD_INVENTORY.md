@@ -269,14 +269,14 @@ Scenario surfaces list only the cards rendered *after* the scenario button click
 | Cumulative recovered | informational | 0 J | 0% of ref | kpi_card.make_informational_card | higher is safer | not a status input (informational/performance badge only) | — | — | — | ref 5000000 J | bar ticks only (non-status): warn tick 5000000 J; limit tick 5000000 J | Running recovered energy [H-15] at the playhead. |
 | Q_eng | performance | 0.0321 — | 3% of target | helion_pulse_lab._mode1_kpi_cards | higher is safer | not a status input (informational/performance badge only) | — | — | — | breakeven 1.000 | bar ticks only (non-status): warn tick 0.5 —; limit tick 1 — | End-of-pulse wall-plug gain (not a running value). |
 
-## Homepage — reactor cards (static descriptive cards, not KPICards)
+## Homepage — reactor cards (whole card is one navigation button, not KPICards)
 
-| Card | Type | Power line | Value/status/threshold |
+| Card | One line | Click target | Value/status/threshold |
 |---|---|---|---|
-| Generic PWR | Pressurized Water Reactor | 1060 MWe nameplate / 3400 MWth (twin operating MWe follows η — not a second nameplate) | none — static facts; no status, no limit |
-| Molten Salt | MSRE-anchored circulating-fuel core | 8.0 MWth · ~3.52 MWe at η=0.44 (hypothetical — not “4”) | none — static facts; no status, no limit |
-| Tokamak | Magnetic-Confinement Fusion | ITER 500 MW / SPARC 140 MW (D–T) | none — static facts; no status, no limit |
-| Helion FRC | Field-Reversed Configuration | D–He³ pulsed fusion | none — static facts; no status, no limit |
+| Pressurized Water Reactor | Run a 3,400 MWth pressurized-water reactor live — rods, boron, pumps, SCRAM, even a leak. | `home_open_PWR` (whole card) | none — static text; no status, no limit |
+| Molten Salt Reactor | Liquid-fuel reactor where the fuel itself circulates — xenon off-gassing, online refueling, thorium option. | `home_open_MSR` (whole card) | none — static text; no status, no limit |
+| Tokamak (Magnetic Fusion) | ITER and SPARC side by side — 0D power balance, confinement scaling, POPCON. | `home_open_Tokamak` (whole card) | none — static text; no status, no limit |
+| Field-Reversed Configuration | Fire one Helion-class fusion pulse — then see what it would take to break even. | `home_open_Helion` (whole card) | none — static text; no status, no limit |
 
 ## Helion — Mode 1 KPICards + record `st.metric` + Mode 2 readout metrics
 

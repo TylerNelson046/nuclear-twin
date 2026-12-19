@@ -18,6 +18,7 @@ from typing import NamedTuple
 import streamlit as st
 
 from ui.theme import inject_dark_theme
+from ui.variables_guide import VAR_CSS, equation_symbols_html
 
 
 class EquationDoc(NamedTuple):
@@ -1060,10 +1061,13 @@ _NOT_EXPOSED_AFFECTS = (
 )
 
 
-def _body_html(doc: EquationDoc) -> str:
+def _body_html(reactor: str, doc: EquationDoc) -> str:
     affects = _NOT_EXPOSED_AFFECTS if doc.label in NOT_EXPOSED_NOTES else doc.affects
+    where = equation_symbols_html(reactor, doc.label)
+    where_html = f'<p class="eq-row"><span class="eq-tag">Where</span></p>{where}' if where else ""
     return (
         f'<p class="eq-reads"><span class="eq-tag">Reads as</span>{doc.reads}</p>'
+        f"{where_html}"
         f'<p class="eq-row"><span class="eq-tag">What it does</span>{doc.does}</p>'
         f'<p class="eq-row"><span class="eq-tag">What it affects</span>{affects}</p>'
         f'<p class="eq-row"><span class="eq-tag">Why it&#39;s used</span>{doc.why}</p>'
@@ -1075,7 +1079,7 @@ def render_equations_for(reactor: str) -> None:
     Render the plain-English equation catalog for one reactor.
 
     Each entry is a bordered card: label + name, the real typeset equation, a plain-words
-    reading of that equation, then what it does / affects / why. The formula is rendered
+    reading of that equation, the symbols it uses, then what it does / affects / why. The formula is rendered
     with st.latex rather than embedded in the HTML because LaTeX inside a raw HTML block
     is not passed to the math renderer. Calibration chips (R6) appear under the head when
     the quantity is fitted rather than first-principles derived — see DERIVATIONS.md.
@@ -1085,6 +1089,7 @@ def render_equations_for(reactor: str) -> None:
     """
     inject_dark_theme()
     st.markdown(_EQ_CSS, unsafe_allow_html=True)
+    st.markdown(VAR_CSS, unsafe_allow_html=True)
     for group_title, entries in REACTOR_EQUATIONS[reactor]:
         st.markdown(f'<p class="eq-group-title">{group_title}</p>', unsafe_allow_html=True)
         for doc in entries:
@@ -1095,9 +1100,8 @@ def render_equations_for(reactor: str) -> None:
                     st.markdown(chip_html, unsafe_allow_html=True)
                 for line in doc.formula.split("\n"):
                     st.latex(line)
-                st.markdown(_body_html(doc), unsafe_allow_html=True)
+                st.markdown(_body_html(reactor, doc), unsafe_allow_html=True)
     st.caption(
-        f"Symbols are defined in **Variables & constants** at the foot of this page. "
         f"Fitted constants are labelled CALIBRATED in-card and listed in **DERIVATIONS.md**. "
         f"Source of truth: {SPEC_SOURCES[reactor]}"
     )

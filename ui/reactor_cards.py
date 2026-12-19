@@ -1,4 +1,4 @@
-# ui/reactor_cards.py — Reactor type info cards (PWR / Helion only).
+# ui/reactor_cards.py — Homepage reactor cards: family name + one line each.
 
 from __future__ import annotations
 
@@ -7,33 +7,25 @@ from physics import constants as PC
 
 REACTORS = {
     "PWR": {
-        "name": "Generic PWR",
-        "type": "Pressurized Water Reactor",
-        "power": (
-            f"{PC.rated_electrical_power_MWe:.0f} MWe nameplate / "
-            f"{PC.rated_thermal_power_MWth:.0f} MWth "
-            f"(twin operating MWe follows η — not a second nameplate)"
+        "name": "Pressurized Water Reactor",
+        "line": (
+            f"Run a {PC.rated_thermal_power_MWth:,.0f} MWth pressurized-water reactor live — "
+            "rods, boron, pumps, SCRAM, even a leak."
         ),
-        "desc": "ODE transient twin — kinetics, Xe/Sm poisons, and thermal feedback.",
     },
     "MSR": {
-        "name": "Molten Salt",
-        "type": "MSRE-anchored circulating-fuel core",
-        "power": "8.0 MWth · ~3.52 MWe at η=0.44 (hypothetical — not “4”)",
-        "desc": "Circulating-fuel kinetics, off-gas Xe, online refueling, thorium option.",
+        "name": "Molten Salt Reactor",
+        "line": (
+            "Liquid-fuel reactor where the fuel itself circulates — xenon off-gassing, "
+            "online refueling, thorium option."
+        ),
     },
     "Tokamak": {
-        "name": "Tokamak",
-        "type": "Magnetic-Confinement Fusion",
-        "power": "ITER 500 MW / SPARC 140 MW (D–T)",
-        "desc": "0D power balance, IPB98(y,2) confinement, POPCON.",
+        "name": "Tokamak (Magnetic Fusion)",
+        "line": "ITER and SPARC side by side — 0D power balance, confinement scaling, POPCON.",
     },
     "Helion": {
-        "name": "Helion FRC",
-        "type": "Field-Reversed Configuration",
-        "power": "D–He³ pulsed fusion",
-        "desc": "Bosch–Hale reactivity and pulsed fuel-inventory ODEs (Faithful / Exploration).",
+        "name": "Field-Reversed Configuration",
+        "line": "Fire one Helion-class fusion pulse — then see what it would take to break even.",
     },
 }
-
-

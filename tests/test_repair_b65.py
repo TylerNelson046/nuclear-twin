@@ -63,8 +63,8 @@ def test_b65_inventory_surfaces_exportable() -> None:
     """Homepage / Helion metrics / Theoretical Limits rows are enumerable for the gate."""
     assert set(REACTORS) >= {"PWR", "MSR", "Tokamak", "Helion"}
     for key in ("PWR", "MSR", "Tokamak", "Helion"):
-        assert REACTORS[key].get("power")
-        assert REACTORS[key].get("desc")
+        assert REACTORS[key].get("name")
+        assert REACTORS[key].get("line")
 
     assert "P_fus" in HELION_KPI_DISPLAY_BY_KEY and "Q_eng" in HELION_KPI_DISPLAY_BY_KEY
     assert len(HELION_KPI_DISPLAY_BY_KEY) >= 20

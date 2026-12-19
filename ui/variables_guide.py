@@ -1,8 +1,8 @@
-# ui/variables_guide.py — Reader-facing glossary of every symbol in the equations.
+# ui/variables_guide.py — Per-equation symbol definitions and per-family key constants.
 #
 # Companion to ui/equations_guide.py: that file explains what each equation DOES, this one
-# says what the letters in it MEAN. Aimed at someone who has never read an equation like
-# this before, so it opens with a notation primer (what d/dt and Σ are actually saying).
+# says what the letters in it MEAN. Definitions are attached to the equation that uses them
+# (EQUATION_SYMBOLS) on the Models & Validation view; there is no standalone glossary.
 #
 # Content only — no physics is computed here. Every numeric value is READ LIVE FROM
 # config.py rather than retyped, so the page cannot drift from the model it documents.
@@ -31,14 +31,6 @@ class SymbolDoc(NamedTuple):
     value: str | Callable[[], str]  # live value from config, or how it is set
 
 
-class NotationDoc(NamedTuple):
-    """One notation-primer entry — how to read the maths itself."""
-
-    symbol: str
-    name: str
-    meaning: str
-
-
 SymbolGroup = tuple[str, tuple[SymbolDoc, ...]]
 
 
@@ -55,65 +47,6 @@ def _fmt(x: float, unit: str = "", sig: int = 3) -> str:
     else:
         body = f"{x:.{sig}g}"
     return f"{body} {unit}".strip()
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# How to read the maths at all — the primer a non-specialist actually needs
-# ─────────────────────────────────────────────────────────────────────────────
-
-NOTATION: tuple[NotationDoc, ...] = (
-    NotationDoc(
-        "dx/dt",
-        "Rate of change",
-        "“How fast x is changing right now.” Not a fraction — read it as one symbol. If x "
-        "is water in a bath, this is how fast the level is rising or falling. Every "
-        "equation with this in it is a rule for how something evolves moment to moment, "
-        "and the simulation solves it by taking tiny steps forward in time.",
-    ),
-    NotationDoc(
-        "Σᵢ",
-        "Add up all of them",
-        "“Add together one term for every i.” The delayed neutrons come in six families, "
-        "so this says: work it out for family 1, family 2, … family 6, and total them.",
-    ),
-    NotationDoc(
-        "∫ … dt",
-        "Accumulate over time",
-        "The opposite of a rate: “add up everything that happened from the start until "
-        "now.” Total radiation damage is the accumulation of the damage rate.",
-    ),
-    NotationDoc(
-        "x_sub",
-        "Subscripts label things",
-        "A subscript is just a name tag, never a multiplication. T_fuel is “temperature of "
-        "the fuel”; T_cool is “temperature of the coolant”. Same quantity, different place.",
-    ),
-    NotationDoc(
-        "∝",
-        "Scales with",
-        "“Goes up and down in step with, ignoring the constants.” Saying fusion power ∝ n² "
-        "means doubling the density quadruples the power.",
-    ),
-    NotationDoc(
-        "⟨x⟩,  x̄",
-        "Average value",
-        "Angle brackets or a bar mean an average over the whole volume. This model has no "
-        "spatial detail, so nearly everything in it is really an average like this.",
-    ),
-    NotationDoc(
-        "Δx",
-        "A change in x",
-        "“The difference in x” — between now and a reference, or before and after. ΔT is a "
-        "temperature difference, not a temperature.",
-    ),
-    NotationDoc(
-        "pcm",
-        "A unit for reactivity",
-        "One pcm is one hundred-thousandth of a change in the reaction rate. Deliberately "
-        "tiny, because reactors are steered with extremely small nudges — the whole usable "
-        "range of a PWR is only a few hundred pcm.",
-    ),
-)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -260,13 +193,206 @@ REACTOR_SYMBOLS: dict[str, SymbolGroup] = {
 }
 
 
-def symbol_count() -> int:
-    """Total glossary entries across the notation primer and every reactor."""
-    return (
-        len(NOTATION)
-        + len(UNIVERSAL_SYMBOLS)
-        + sum(len(syms) for _, syms in REACTOR_SYMBOLS.values())
-    )
+# ─────────────────────────────────────────────────────────────────────────────
+# Supplementary symbols — letters that appear in an equation but have no entry above
+# ─────────────────────────────────────────────────────────────────────────────
+
+_PWR_EXTRA: tuple[SymbolDoc, ...] = (
+    SymbolDoc("ρ_ext", "Rod reactivity", "The push from the control rods, set from outside the core.", "dk/k (shown in pcm)"),
+    SymbolDoc("ρ_D", "Doppler reactivity", "The push from the fuel's own temperature.", "dk/k (shown in pcm)"),
+    SymbolDoc("ρ_mod", "Moderator reactivity", "The push from the water's temperature.", "dk/k (shown in pcm)"),
+    SymbolDoc("ρ_Xe,  ρ_Sm", "Poison reactivity", "What the xenon and samarium currently in the fuel cost the chain reaction.", "dk/k (shown in pcm)"),
+    SymbolDoc("ρ_boron", "Boron reactivity", "What the dissolved boron costs the chain reaction.", "dk/k (shown in pcm)"),
+    SymbolDoc("T_fuel,  T_fuel,ref", "Fuel temperature and reference", "The lumped fuel temperature now, and the temperature at which the Doppler term is zero.", "°C"),
+    SymbolDoc("T_mod,  T_mod,ref", "Water temperature and reference", "The lumped moderator temperature now, and the temperature at which the moderator term is zero.", "°C"),
+    SymbolDoc("T_f,  T_c", "Fuel / coolant temperature", "The two lumped temperatures the thermal model tracks.", "°C (state variables)"),
+    SymbolDoc("m_f,  m_c", "Fuel / coolant mass", "Lumped masses that set how quickly each temperature can change.", lambda: f"{cfg.M_FUEL:,.0f} kg / {cfg.M_COOLANT:,.0f} kg"),
+    SymbolDoc("C_p,f,  C_p,c", "Specific heat", "Energy needed to warm one kilogram by one degree, for the fuel and for the water.", "J/(kg·°C)"),
+    SymbolDoc("T_in", "Core inlet temperature", "The temperature of the water entering the core.", "°C"),
+    SymbolDoc("η_Carnot,0,  η_turbine,  η_gen", "Cycle, turbine and generator efficiencies", "The ideal heat-engine limit at the design temperatures, then the real losses in the turbine and the generator.", "fractions, 0 to 1"),
+    SymbolDoc("P_elec,  P_th", "Electric / thermal power", "Electricity sent out versus heat made in the core.", "W (shown in MW)"),
+    SymbolDoc("ṁ_rated", "Rated coolant flow", "The full-flow reference used by the flow correction.", lambda: _fmt(cfg.MDOT_RATED, "kg/s")),
+    SymbolDoc("I,  Xe", "Iodine-135 / xenon-135", "How much of each nuclide is in the fuel. Iodine decays into xenon.", "atoms/cm³ (state variables)"),
+    SymbolDoc("λ_I", "Iodine decay constant", "How fast iodine-135 decays into xenon-135.", lambda: _fmt(cfg.LAMBDA_I, "s⁻¹")),
+    SymbolDoc("Pm,  Sm", "Promethium-149 / samarium-149", "How much of each nuclide is in the fuel. Promethium decays into samarium, which never decays.", "atoms/cm³ (state variables)"),
+    SymbolDoc("γ_Pm", "Promethium yield", "The share of fissions that end up as promethium-149.", lambda: f"{cfg.GAMMA_PM:.4g}"),
+    SymbolDoc("Xe_eq", "Equilibrium xenon", "The xenon level where production and removal balance at a steady flux.", "atoms/cm³"),
+    SymbolDoc("Sm_eq", "Equilibrium samarium", "The samarium level where production and burn-off balance. The flux cancels out, so it is the same at any steady power.", "atoms/cm³"),
+)
+
+_MSR_EXTRA: tuple[SymbolDoc, ...] = (
+    SymbolDoc("ρ_fuel", "Fuel-salt reactivity", "The push from the salt's temperature.", "dk/k (shown in pcm)"),
+    SymbolDoc("ρ_graph", "Graphite reactivity", "The push from the graphite's temperature.", "dk/k (shown in pcm)"),
+    SymbolDoc("ρ_ext,  ρ_xe,  ρ_sm,  ρ_control", "Other reactivity terms", "Externally added reactivity, the two poisons, and the control-rod step you set.", "dk/k (shown in pcm)"),
+    SymbolDoc("T_fuel,  T_fuel,ref", "Salt temperature and reference", "The lumped fuel-salt temperature now, and the temperature at which its feedback is zero.", "°C"),
+    SymbolDoc("T_graph,  T_graph,ref", "Graphite temperature and reference", "The lumped graphite temperature now, and the temperature at which its feedback is zero.", "°C"),
+    SymbolDoc("T_fuel,  T_graph,  T_hx", "Node temperatures", "The three lumped temperatures: salt in the core, graphite, and salt in the heat exchanger.", "°C (state variables)"),
+    SymbolDoc("m_f,  m_g,  m_h", "Node masses", "Lumped masses of core salt, graphite and heat-exchanger salt.", lambda: f"{cfg.M_SALT_CORE_MSR:,.0f} / {cfg.M_GRAPH_MSR:,.0f} / {cfg.M_SALT_HX_MSR:,.0f} kg"),
+    SymbolDoc("C_p,f,  C_p,g,  C_p,h", "Specific heats", "Energy needed to warm one kilogram of each material by one degree.", "J/(kg·°C)"),
+    SymbolDoc("Q_secondary", "Heat removed", "Heat carried away by the secondary loop through the heat exchanger.", "W"),
+    SymbolDoc("I,  Xe", "Iodine-135 / xenon-135", "How much of each nuclide is in the salt. Iodine decays into xenon.", "atoms/cm³ (state variables)"),
+    SymbolDoc("λ_I", "Iodine decay constant", "How fast iodine-135 decays into xenon-135.", lambda: _fmt(cfg.LAMBDA_I, "s⁻¹")),
+    SymbolDoc("THORIUM,  ENRICHED_U", "Fuel-cycle setting", "Which delayed-neutron data the kinetics uses: uranium-233 bred from thorium, or uranium-235.", "selector"),
+    SymbolDoc("P_electric,  P_thermal", "Electric / thermal power", "Electricity out versus heat made in the core.", "W (shown in MW)"),
+    SymbolDoc("η_thermal", "Power-cycle efficiency", "The conversion efficiency you choose. The real MSRE had no turbine.", "slider"),
+    SymbolDoc("α_f,  α_g", "Salt / graphite coefficients", "Short names for α_fuel and α_graph.", lambda: f"{cfg.ALPHA_FUEL_MSR * 1e5:.1f} / {cfg.ALPHA_GRAPH_MSR * 1e5:.1f} pcm/°C"),
+    SymbolDoc("ΔT_fg", "Graphite-over-salt temperature", "How much hotter the graphite runs than the salt.", "°C"),
+    SymbolDoc("δρ_Xe", "Xenon worth change", "How far the xenon worth has moved from its rated value.", "dk/k"),
+    SymbolDoc("ρ_ext", "External reactivity", "Rod or control reactivity added from outside.", "dk/k"),
+    SymbolDoc("T_in,  T_out", "Inlet / outlet salt temperature", "The salt temperature entering and leaving the core.", "°C"),
+    SymbolDoc("T_fuel,rated,  T_rated", "Rated temperatures", "The salt temperatures at the rated operating point.", "°C"),
+    SymbolDoc("M_freeze", "Freeze margin", "How far the coldest salt sits above its freezing point.", "°C"),
+    SymbolDoc("Ṗ_MSR,  Ṗ_PWR", "Ramp rates", "How fast each kind of plant can change its power.", "%/min, %/hr"),
+    SymbolDoc("D_high,  D_low,  d", "Demand levels", "High and low demand in a daily cycle, and the number of weekdays.", "fractions; days"),
+    SymbolDoc("n_daily,  n_weekly", "Average power", "Average power fraction over a day or over a week.", "0 to 1"),
+)
+
+_TOKAMAK_EXTRA: tuple[SymbolDoc, ...] = (
+    SymbolDoc("A_wall", "First-wall area", "Stored machine datum; no live computation uses it.", lambda: " / ".join(f"{cfg.TOK_MACHINES[k]['A_wall']:.0f} m² ({k})" for k in (cfg.TOK_MACHINE_ITER, cfg.TOK_MACHINE_SPARC))),
+    SymbolDoc("W", "Stored energy", "The heat held in the plasma.", "J"),
+    SymbolDoc("n_DT,  n_He,  n_imp", "Fuel, ash and impurity densities", "How many fuel ions, helium-ash ions and impurity ions there are per cubic metre.", "m⁻³"),
+    SymbolDoc("Z_imp", "Impurity charge", "The charge of the impurity ion assumed in the plasma.", lambda: f"{cfg.Z_IMP_TOK:.0f}"),
+    SymbolDoc("⟨σv⟩", "Fusion reactivity", "How often a pair of nuclei fuses at temperature T, averaged over their speeds (Bosch–Hale fit).", "m³/s"),
+    SymbolDoc("P_fus", "Fusion power", "Total power released by fusion.", "W (shown in MW)"),
+    SymbolDoc("P_α,  P_n", "Alpha / neutron power", "The part of fusion power carried by helium (stays in the plasma) and by neutrons (leaves).", "W"),
+    SymbolDoc("P_aux", "Auxiliary heating", "External heating power — a slider.", "MW"),
+    SymbolDoc("P_brem", "Bremsstrahlung", "X-ray radiation lost from the plasma.", "W"),
+    SymbolDoc("P_trans", "Transport loss", "Heat leaking out across the magnetic field.", "W"),
+    SymbolDoc("P_heat", "Heating power", "The total heating that the confinement law is evaluated at.", "MW"),
+    SymbolDoc("n_19", "Density in fitted units", "Line-average electron density in units of 10¹⁹ m⁻³, as the fitted law expects.", "10¹⁹ m⁻³"),
+    SymbolDoc("M_i", "Ion mass", "Average fuel-ion mass in atomic mass units.", "amu"),
+    SymbolDoc("f_ign,  P_loss", "Ignition fraction / loss power", "Alpha heating divided by everything leaking out. At 1 or above the plasma heats itself.", "—"),
+    SymbolDoc("Φ_Lawson,  n_i", "Triple product / ion density", "Density times temperature times confinement time — the scorecard for any fusion plasma.", "m⁻³·keV·s"),
+    SymbolDoc("β_max,  f_β", "Pressure ceiling / fraction", "The highest plasma pressure the field can hold, and how close you are to it.", "f_β < 1 required"),
+    SymbolDoc("P_elec,  P_thermal,  P_recirc", "Electric, thermal and recirculating power", "Electricity out, heat captured, and the electricity the plant feeds back to itself.", "W"),
+    SymbolDoc("η_elec", "Power-cycle efficiency", "How much captured heat becomes electricity.", lambda: f"{cfg.ETA_ELECTRIC_TOK}"),
+)
+
+_HELION_EXTRA: tuple[SymbolDoc, ...] = (
+    SymbolDoc("n_i,  n_e", "Ion / electron density", "How many ions and electrons there are per cubic metre.", "m⁻³"),
+    SymbolDoc("n̄_i,  n̄_e", "Average densities", "Ion and electron densities averaged over the plasma volume.", "m⁻³"),
+    SymbolDoc("r_0", "Field-null radius", "The radius inside the plasma where its own field passes through zero.", "m"),
+    SymbolDoc("⟨p⟩", "Average pressure", "Plasma pressure averaged over the volume.", "Pa"),
+    SymbolDoc("μ_0", "Magnetic constant", "The universal constant linking magnetic field to magnetic pressure.", lambda: _fmt(cfg.MU0, "H/m")),
+    SymbolDoc("l_s", "Separatrix length", "How long the plasma is along its axis.", "m"),
+    SymbolDoc("N,  p", "Particle count / pressure", "The total number of particles (held fixed while squeezing) and the plasma pressure.", "count; Pa"),
+    SymbolDoc("P_comp", "Compression heating", "Heating from the magnetic squeeze, split between ions and electrons.", "W/m³"),
+    SymbolDoc("P_ei", "Ion–electron transfer", "Heat flowing from the hotter ions to the cooler electrons by collisions.", "W/m³"),
+    SymbolDoc("P_trans", "Transport loss", "Heat leaking out of the plasma, for ions and for electrons.", "W/m³"),
+    SymbolDoc("P_fus,i,  P_fus,e", "Fusion heating shares", "Fusion-product heating delivered to the ions and to the electrons.", "W/m³"),
+    SymbolDoc("P_brem", "Bremsstrahlung", "X-ray radiation lost by the electrons.", "W/m³"),
+    SymbolDoc("C_brem", "Radiation constant", "The constant in the X-ray loss formula.", lambda: _fmt(cfg.HELION_C_BREM)),
+    SymbolDoc("Z_eff", "Effective charge", "How strongly the plasma radiates compared with pure hydrogen. Helium-3's double charge raises it.", lambda: f"{cfg.HELION_Z_EFF_0} at start"),
+    SymbolDoc("m_i,  q", "Ion mass / charge", "The mass and electric charge of the ion whose orbit sets the gyroradius.", "kg; C"),
+    SymbolDoc("⟨σv⟩", "Fusion reactivity", "How often a pair of nuclei fuses at temperature T, averaged over their speeds, for each reaction branch.", "cm³/s (× 10⁻⁶ for m³/s)"),
+    SymbolDoc("C_1,  θ,  ξ,  m_r c²", "Bosch–Hale fit terms", "Published fit coefficient and helper variables for each reaction.", "tabulated per reaction"),
+    SymbolDoc("P_fus", "Fusion power density", "Fusion power released per cubic metre.", "W/m³"),
+    SymbolDoc("E_DD", "Energy per D–D reaction", "Energy released by a deuterium–deuterium fusion, per branch.", "MeV"),
+    SymbolDoc("N_n,  N_T", "Neutrons / tritium made", "Running counts of neutrons and tritium produced by the side reactions.", "count (state variables)"),
+    SymbolDoc("Φ_Lawson", "Triple product", "Density times temperature times confinement time — the scorecard for any fusion plasma.", "m⁻³·keV·s"),
+    SymbolDoc("E_rec,  E_fus", "Recovered / fusion energy", "Electrical energy returned to the capacitors, and fusion energy released, per pulse.", "J"),
+    SymbolDoc("η_circuit", "Circuit recovery efficiency", "The share of leftover coil energy the circuit hands back. Locked at 0 in Faithful mode.", lambda: f"0 (Faithful); up to {cfg.ETA_CIRCUIT_SLIDER_MAX} in Exploration"),
+    SymbolDoc("E_vac", "Vacuum field energy", "Magnetic energy stored in the field outside the plasma.", "J"),
+)
+
+EXTRA_SYMBOLS: dict[str, tuple[SymbolDoc, ...]] = {
+    "PWR": _PWR_EXTRA,
+    "MSR": _MSR_EXTRA,
+    "Tokamak": _TOKAMAK_EXTRA,
+    "Helion": _HELION_EXTRA,
+}
+
+# Which symbols each equation uses, keyed by EquationDoc.label. Every string must resolve
+# through _lookup_chain(reactor); tests/test_homepage.py enforces that.
+EQUATION_SYMBOLS: dict[str, tuple[str, ...]] = {
+    # PWR
+    "I.1.1a-b": ("n", "t", "ρ", "β", "βᵢ", "Λ", "λᵢ", "Cᵢ"),
+    "I.1.1c": ("ρ", "ρ_ext", "ρ_D", "ρ_mod", "ρ_Xe,  ρ_Sm", "ρ_boron"),
+    "I.1.2": ("ρ_D", "α_D", "T_fuel,  T_fuel,ref"),
+    "I.1.3": ("ρ_mod", "α_mod", "T_mod,  T_mod,ref"),
+    "I.1.7": ("ρ_boron", "w_B", "B"),
+    "I.1.4a-b": ("T_f,  T_c", "m_f,  m_c", "C_p,f,  C_p,c", "P", "R_fc", "ṁ", "T_in"),
+    "I.2.5a-c": ("η_Carnot,0,  η_turbine,  η_gen", "η_SG", "P_elec,  P_th", "ṁ", "ṁ_rated"),
+    "I.1.5a-c": ("I,  Xe", "γ_I,  γ_Xe", "Σ_f", "φ", "λ_I", "λ_Xe", "σ_Xe", "K_Xe,  K_Sm", "ρ_Xe,  ρ_Sm"),
+    "I.1.6a-c": ("Pm,  Sm", "γ_Pm", "Σ_f", "φ", "λ_Pm", "σ_Sm", "K_Xe,  K_Sm", "ρ_Xe,  ρ_Sm"),
+    "I.2.2": ("Xe_eq", "γ_I,  γ_Xe", "Σ_f", "φ", "λ_Xe", "σ_Xe"),
+    "I.2.3": ("Sm_eq", "γ_Pm", "Σ_f", "σ_Sm"),
+    # MSR
+    "[M-1]": ("n", "t", "ρ", "β", "Λ", "λᵢ", "Cᵢ_core,  Cᵢ_loop"),
+    "[M-2] [M-3]": ("Cᵢ_core,  Cᵢ_loop", "βᵢ", "Λ", "λᵢ", "n", "τ_core", "τ_loop"),
+    "[M-4]": ("β_eff", "βᵢ", "λᵢ", "τ_core", "τ_loop", "Δβ_circ", "β"),
+    "[M-5]": ("ρ_fuel", "α_fuel", "T_fuel,  T_fuel,ref"),
+    "[M-6]": ("ρ_graph", "α_graph", "T_graph,  T_graph,ref"),
+    "[M-7]": ("ρ", "ρ_fuel", "ρ_graph", "ρ_ext,  ρ_xe,  ρ_sm,  ρ_control"),
+    "[M-8a-c]": ("T_fuel,  T_graph,  T_hx", "m_f,  m_g,  m_h", "C_p,f,  C_p,g,  C_p,h", "P", "R_fg", "ṁ_f", "γ_g", "Q_secondary"),
+    "[M-9a-c]": ("I,  Xe", "γ_I,  γ_Xe", "Σ_f", "φ", "λ_I", "λ_Xe", "σ_Xe", "ε_strip", "τ_strip", "K_Xe,  K_Sm"),
+    "[M-18]": ("THORIUM,  ENRICHED_U", "βᵢ", "λᵢ", "Λ", "β"),
+    "[M-15]": ("P_electric,  P_thermal", "η_thermal"),
+    "[M-22a-b]": ("Q_secondary", "P_0", "D(t)", "n"),
+    "[M-22c-e]": ("α_f,  α_g", "T_fuel,rated,  T_rated", "ΔT_fg", "δρ_Xe", "ρ_ext", "ΔT_core", "ṁ_f", "P_0", "T_in,  T_out"),
+    "[M-22f]": ("M_freeze", "T_in,  T_out", "T_liquidus"),
+    "[M-22g-h]": ("ρ_ext", "α_f,  α_g", "ΔT_fg", "δρ_Xe", "T_fuel,rated,  T_rated", "T_in,  T_out"),
+    "[M-22i]": ("Ṗ_MSR,  Ṗ_PWR",),
+    "[M-22j]": ("n_daily,  n_weekly", "D_high,  D_low,  d", "D(t)"),
+    # Tokamak
+    "[T-1]": ("V", "R_0", "a", "κ", "A_wall"),
+    "[T-2]": ("W", "n_e", "k_B", "T", "V"),
+    "[T-9]": ("n_e", "n_DT,  n_He,  n_imp", "Z_imp", "Z_eff"),
+    "[T-6]": ("⟨σv⟩", "T"),
+    "[T-7]": ("P_fus", "n_DT,  n_He,  n_imp", "⟨σv⟩", "E_DT", "V", "P_α,  P_n", "f_α"),
+    "[T-15]": ("W", "P_α,  P_n", "P_aux", "P_brem", "P_trans", "n_DT,  n_He,  n_imp", "τ_He", "P_fus", "E_DT", "V"),
+    "[T-8]": ("τ_E", "H_98", "C_98", "I_p", "B_0", "P_heat", "n_19", "R_0", "M_i", "κ", "ε"),
+    "[T-10]": ("P_brem", "C_brem", "Z_eff", "n_e", "T", "V"),
+    "[T-11]": ("P_trans", "W", "τ_E"),
+    "[T-12]": ("Q", "P_fus", "P_aux"),
+    "[T-13]": ("f_ign,  P_loss", "P_α,  P_n", "P_brem"),
+    "[T-14]": ("Φ_Lawson,  n_i", "T", "τ_E"),
+    "[T-3]": ("n_G,  f_G", "I_p", "a", "n_e"),
+    "[T-4]": ("β_max,  f_β", "β,  β_N", "I_p", "a", "B_0"),
+    "[T-5]": ("q95", "a", "B_0", "R_0", "I_p", "κ", "δ"),
+    "[T-16]": ("P_elec,  P_thermal,  P_recirc", "η_elec", "Q_eng"),
+    # Helion FRC
+    "[H-1]": ("n_i,  n_e", "n_D,  n_He3,  n_T"),
+    "[H-2] [H-3] [H-4]": ("⟨β⟩", "x_s", "r_s", "r_w", "r_0", "⟨p⟩", "B_w", "μ_0", "n̄_i,  n̄_e", "k_B", "T_i,  T_e"),
+    "[H-16]": ("s*", "r_s", "ρ_i", "E", "l_s"),
+    "[H-5] [H-6]": ("N,  p", "ψ_p", "V", "γ", "T", "B_w"),
+    "[H-7] [H-8]": ("n_i,  n_e", "k_B", "T_i,  T_e", "P_comp", "P_ei", "P_trans", "P_fus,i,  P_fus,e", "P_brem"),
+    "[H-9]": ("P_ei", "n_i,  n_e", "k_B", "T_i,  T_e", "ν_ie"),
+    "[H-10]": ("P_brem", "C_brem", "Z_eff", "n_i,  n_e", "T_i,  T_e", "V"),
+    "[H-11]": ("τ_N,  τ_E", "C_τ", "r_s", "ρ_i", "m_i,  q", "k_B", "T_i,  T_e", "B_w"),
+    "[H-12]": ("⟨σv⟩", "C_1,  θ,  ξ,  m_r c²", "T"),
+    "[H-13]": ("P_fus", "n_D,  n_He3,  n_T", "⟨σv⟩", "E_DHe3", "E_DD"),
+    "[H-14]": ("N_n,  N_T", "n_D,  n_He3,  n_T", "⟨σv⟩", "V"),
+    "[H-17]": ("Φ_Lawson", "n_i,  n_e", "T_i,  T_e", "τ_N,  τ_E"),
+    "[H-15]": ("E_rec,  E_fus", "η_DEC", "W_in,  W_exp", "η_circuit", "E_vac", "Q_sci,  Q_eng", "E_cap"),
+}
+
+
+def _lookup_chain(reactor: str) -> tuple[tuple[SymbolDoc, ...], ...]:
+    """Where an equation's symbols are looked up, most specific first."""
+    own = REACTOR_SYMBOLS[reactor][1]
+    shared = (PWR_SYMBOLS,) if reactor == "MSR" else ()  # MSR reuses the PWR kinetics/poison letters
+    return (EXTRA_SYMBOLS[reactor], own, *shared, UNIVERSAL_SYMBOLS)
+
+
+def find_symbol(reactor: str, symbol: str) -> SymbolDoc | None:
+    """Resolve one symbol string for a reactor, or None if nothing defines it."""
+    for group in _lookup_chain(reactor):
+        for doc in group:
+            if doc.symbol == symbol:
+                return doc
+    return None
+
+
+def symbols_for_equation(reactor: str, label: str) -> tuple[SymbolDoc, ...]:
+    """The definitions shown under one equation, in the order listed in EQUATION_SYMBOLS."""
+    docs = (find_symbol(reactor, s) for s in EQUATION_SYMBOLS.get(label, ()))
+    return tuple(d for d in docs if d is not None)
+
+
+def key_constants_for(reactor: str) -> tuple[SymbolDoc, ...]:
+    """A family's config-backed constants: the entries whose value is read live from config."""
+    return tuple(d for d in REACTOR_SYMBOLS[reactor][1] if callable(d.value))
 
 
 def resolve_value(doc: SymbolDoc) -> str:
@@ -274,25 +400,8 @@ def resolve_value(doc: SymbolDoc) -> str:
     return doc.value() if callable(doc.value) else doc.value
 
 
-_VAR_CSS = """
+VAR_CSS = """
 <style>
-.var-intro {
-    color: #a8bccf;
-    font-size: 0.85rem;
-    line-height: 1.55;
-    margin: 0 0 0.9rem 0;
-}
-.var-group {
-    font-family: 'Rajdhani', sans-serif;
-    font-size: 0.8rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: #7a8fa6;
-    margin: 1.6rem 0 0.6rem 0;
-    padding-bottom: 0.35rem;
-    border-bottom: 1px solid #1e2a38;
-}
 .var-table {
     width: 100%;
     border-collapse: collapse;
@@ -333,9 +442,17 @@ _VAR_CSS = """
     white-space: nowrap;
     font-size: 0.78rem;
 }
-/* The glossary is the one place a table is the right answer — but it must never
-   push the page sideways on a narrow screen. */
+/* Constants tables must never push the page sideways on a narrow screen. */
 .var-scroll { overflow-x: auto; }
+.var-eq-list {
+    margin: 0.2rem 0 0.3rem 1.1rem;
+    padding: 0;
+    color: #c8d8e8;
+    font-size: 0.82rem;
+    line-height: 1.5;
+}
+.var-eq-list li { margin: 0.15rem 0; }
+.var-eq-list .var-name, .var-eq-list .var-val { white-space: normal; }
 </style>
 """
 
@@ -357,50 +474,22 @@ def _symbol_rows(items: tuple[SymbolDoc, ...]) -> str:
     )
 
 
-def _notation_rows() -> str:
-    rows = "".join(
-        f"<tr>"
-        f'<td class="var-sym">{doc.symbol}</td>'
-        f'<td class="var-name">{doc.name}</td>'
-        f"<td>{doc.meaning}</td>"
-        f"</tr>"
-        for doc in NOTATION
+def equation_symbols_html(reactor: str, label: str) -> str:
+    """'Where' block for one equation card: each symbol, its name, meaning and value."""
+    docs = symbols_for_equation(reactor, label)
+    if not docs:
+        return ""
+    items = "".join(
+        f'<li><span class="var-sym">{d.symbol}</span> '
+        f'<span class="var-name">{d.name}</span> — {d.meaning} '
+        f'<span class="var-val">[{resolve_value(d)}]</span></li>'
+        for d in docs
     )
-    return (
-        '<div class="var-scroll"><table class="var-table">'
-        "<tr><th>Notation</th><th>Name</th><th>How to read it</th></tr>"
-        f"{rows}</table></div>"
-    )
+    return f'<ul class="var-eq-list">{items}</ul>'
 
 
-def render_variables_reference() -> None:
-    """
-    Render the full symbol glossary: notation primer, shared symbols, then per reactor.
-
-    Each group is a nested expander so the outer homepage dropdown does not dump the
-    entire glossary at once. Values are read live from config.py at render time.
-    """
+def render_key_constants(reactor: str) -> None:
+    """Table of a family's config-backed constants, each value read from config at render time."""
     inject_dark_theme()
-    st.markdown(_VAR_CSS, unsafe_allow_html=True)
-    st.markdown(
-        '<p class="var-intro">Every letter used in the equations above, what it means, and '
-        "the value this simulation actually uses. Open a section below — start with the "
-        "notation primer if the maths itself is unfamiliar.</p>",
-        unsafe_allow_html=True,
-    )
-
-    with st.expander(f"Reading the maths ({len(NOTATION)})", expanded=False):
-        st.markdown(_notation_rows(), unsafe_allow_html=True)
-
-    with st.expander(f"Used everywhere ({len(UNIVERSAL_SYMBOLS)})", expanded=False):
-        st.markdown(_symbol_rows(UNIVERSAL_SYMBOLS), unsafe_allow_html=True)
-
-    for _, (title, items) in REACTOR_SYMBOLS.items():
-        with st.expander(f"{title} ({len(items)})", expanded=False):
-            st.markdown(_symbol_rows(items), unsafe_allow_html=True)
-
-    st.caption(
-        "Values are read live from `config.py`, the model's single source of truth — so "
-        "they cannot drift out of step with the physics. Some are deliberately calibrated "
-        "and differ from the textbook figures quoted in the specs."
-    )
+    st.markdown(VAR_CSS, unsafe_allow_html=True)
+    st.markdown(_symbol_rows(key_constants_for(reactor)), unsafe_allow_html=True)

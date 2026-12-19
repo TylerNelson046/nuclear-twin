@@ -29,13 +29,16 @@ def test_time_xaxis_includes_right_endpoint_tick() -> None:
     assert abs(3600.0 % dtick) < 1e-9 or abs((3600.0 / dtick) - round(3600.0 / dtick)) < 1e-9
 
 
-def test_homepage_has_how_to_drive() -> None:
+def test_homepage_how_to_drive_replaced_by_models_link() -> None:
+    """Phase H: the 'How to drive this' paragraph is gone; one link line to Models & Validation remains."""
     at = make_app_test(default_timeout=300)
     at.session_state["app_view"] = "home"
     at.run()
     assert not at.exception
     body = " ".join(getattr(m, "value", "") or "" for m in at.markdown)
-    assert "How to drive this" in body
+    assert "How to drive this" not in body
+    links = [b for b in at.button if b.label == "How these models work — and how they've been checked →"]
+    assert len(links) == 1
 
 
 def test_pwr_pressurizer_card_label() -> None:
