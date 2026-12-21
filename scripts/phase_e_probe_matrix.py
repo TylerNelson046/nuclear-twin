@@ -300,12 +300,12 @@ def main() -> int:
     at.run()
     exc = _exc(at)
     body = _text(at)
-    escaped_leak = "&lt;p class=&quot;home-reactor-meta&quot;&gt;" in body or (
-        "home-reactor-meta" in body and "<div class=\"home-reactor-card\">" not in body
+    escaped_leak = "&lt;p class=&quot;home-reactor-desc&quot;&gt;" in body or (
+        "home-reactor-desc" in body and "<div class=\"home-reactor-card\">" not in body
     )
     probes.append(Probe(
         "Homepage",
-        exc is None and not escaped_leak and "Nuclear Reactor Digital Twin" in body,
+        exc is None and not escaped_leak and "Nuclear Reactor Simulators" in body,
         f"escaped_leak={escaped_leak}",
         exc,
     ))

@@ -40,9 +40,10 @@ from config import (
     TOK_MACHINES,
 )
 from ui.helion_panel import render_helion_panel
-from ui.homepage import VIEW_HOME, render_homepage
+from ui.homepage import VIEW_HOME, VIEW_MODELS, open_models_view, render_homepage
 from ui.info_blurbs import blurb
 from ui.layout import render_side_reference_panels
+from ui.models_validation import render_models_validation
 from ui.msr_dashboard import render_msr_transient
 from ui.pwr_live import pause_live_plant_if_present, render_pwr_live_plant
 from ui.reactor_comparison import render_reactor_comparison
@@ -293,6 +294,11 @@ def _go_home() -> None:
     st.session_state["app_view"] = VIEW_HOME
 
 
+def _open_models_from_sidebar() -> None:
+    pause_live_plant_if_present()
+    open_models_view()
+
+
 def reset_full_session() -> None:
     """Clear EVERY session key (all reactor families, Live Plant, scenarios, levers) to first load.
 
@@ -323,6 +329,10 @@ def render_sidebar_nav() -> str:
         _go_home()
         st.rerun()
     render_session_reset(key="nav_reset_session")
+    st.button(
+        "Models & Validation", key="nav_models", use_container_width=True,
+        on_click=_open_models_from_sidebar,
+    )
     st.divider()
     active_reactor = render_reactor_selector()
     if st.session_state.get("app_view") != active_reactor:
@@ -616,13 +626,16 @@ def ensure_session_defaults() -> None:
 
 def render_home_or_stop() -> bool:
     """
-    If on the homepage, render it and return True (caller should stop).
-    Otherwise return False.
+    If on the homepage or the Models & Validation view, render it and return True
+    (caller should stop). Otherwise return False.
     """
     if st.session_state["app_view"] == VIEW_HOME:
         render_homepage()
         _, mid, _ = st.columns([2, 1, 2])
         with mid:
             render_session_reset(key="home_reset_session")
+        return True
+    if st.session_state["app_view"] == VIEW_MODELS:
+        render_models_validation()
         return True
     return False

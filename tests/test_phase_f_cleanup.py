@@ -88,7 +88,7 @@ _GATES: list[tuple[str, int | None, str, list[str], list[str], str]] = [
      ["compute_cold_recovery_baseline", "compute_cold_recovery_diagnostic"], ["ColdRecoveryBaseline"],
      "[H-15] cold-recovery guardrail"),
     ("physics.helion.reactivity", 4, "tests/helion/test_reactivity.py",
-     ["sigma_v_dd_total", "sigma_v_dd_total_si"], [], "[H-12] DD total reactivity validation table"),
+     ["sigma_v_dd_total_si"], [], "[H-12] DD total reactivity validation table"),
     ("physics.helion.single_pulse", 10, "tests/helion/test_single_pulse.py",
      ["trenta_reference_state"], [], "Trenta reference state vs §8 anchors"),
     ("physics.helion.transport", 5, "tests/helion/test_calibration.py",
@@ -145,7 +145,8 @@ def test_retained_gate_references_are_justified_with_the_right_step_and_test_fil
             assert n in reach, f"{mod}.{n}: not reachable from a test-named public reference"
     q = "physics.thermal_hydraulics._k_fuel_phonon_term"
     assert q in _RETAINED_SPEC_GATE_REFERENCES and "def test_k_fuel_phonon_guard_raises" in Path(__file__).read_text()
-    assert len(_RETAINED_SPEC_GATE_REFERENCES) == 30
+    # Phase H: sigma_v_dd_total is now app-reached (Models & Validation reference table), 30 → 29.
+    assert len(_RETAINED_SPEC_GATE_REFERENCES) == 29
 
 
 def test_compression_module_is_a_labelled_non_live_reference_never_crosschecked_with_the_live_pulse() -> None:

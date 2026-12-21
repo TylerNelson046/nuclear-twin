@@ -137,13 +137,14 @@ def test_homepage_pwr_and_frc_cards_have_no_blank_line_inside_html():
             f"{name} card HTML has blank line(s) at {blank_idxs}; "
             f"this breaks markdown HTML and can render raw tags:\n{html!r}"
         )
-        assert "<p class=\"home-reactor-meta\">" in html
-        assert "home-reactor-name" in html
-        assert "home-reactor-desc" in html
+        # Phase H: a card is exactly the family name + one line — no meta lines.
+        assert "home-reactor-meta" not in html
+        assert html.count('class="home-reactor-name"') == 1
+        assert html.count('class="home-reactor-desc"') == 1
 
 
 def test_homepage_msr_subtitle_is_not_a_title_duplicate():
-    """MSR card meta must be distinct from the title, not a near-repeat of it."""
+    """MSR card's one line must be distinct from the title, not a near-repeat of it."""
     at = make_app_test(default_timeout=300)
     at.session_state["app_view"] = "home"
     at.run()
@@ -160,11 +161,11 @@ def test_homepage_msr_subtitle_is_not_a_title_duplicate():
     )
     assert msr_html, "MSR homepage card missing"
     metas = re.findall(
-        r'class="home-reactor-meta">(.*?)</p>',
+        r'class="home-reactor-desc">(.*?)</p>',
         msr_html,
         flags=re.S,
     )
-    assert metas, "MSR card has no meta lines"
+    assert metas, "MSR card has no description line"
     title_dup = re.compile(r"molten[\s\-]*salt[\s\-]*reactor", re.I)
     offenders = [m for m in metas if title_dup.search(m)]
     assert not offenders, (
@@ -174,17 +175,19 @@ def test_homepage_msr_subtitle_is_not_a_title_duplicate():
 
 
 def test_homepage_all_four_cards_render_required_fields():
-    """All four twin cards expose title, distinct meta/power story, and description."""
+    """All four cards expose title + the one-line description (Phase H); PWR power is read live."""
+    from physics import constants as PC
+
     at = make_app_test(default_timeout=300)
     at.session_state["app_view"] = "home"
     at.run()
     assert not at.exception
 
     expected = {
-        "Pressurized Water Reactor": ("1060", "ODE"),
-        "Molten Salt Reactor": ("8.0 MWth", "3.52", "Circulating"),
+        "Pressurized Water Reactor": (f"{PC.rated_thermal_power_MWth:,.0f} MWth", "SCRAM"),
+        "Molten Salt Reactor": ("circulates", "thorium"),
         "Tokamak (Magnetic Fusion)": ("ITER", "0D"),
-        "Field-Reversed Configuration": ("D–He", "Bosch"),
+        "Field-Reversed Configuration": ("Helion-class", "break even"),
     }
     found = {}
     for m in at.markdown:

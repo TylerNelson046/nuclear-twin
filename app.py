@@ -19,7 +19,7 @@ from ui.app_sections import (
 from ui.theme import inject_dark_theme
 
 st.set_page_config(
-    page_title="Nuclear Reactor Digital Twin",
+    page_title="Nuclear Reactor Simulators",
     layout="wide",
     initial_sidebar_state="expanded",
 )

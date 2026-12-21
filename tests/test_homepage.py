@@ -1,10 +1,11 @@
-# tests/test_homepage.py — Homepage content + wiring.
+# tests/test_homepage.py — Homepage wiring + the equation catalog it links to.
 #
-# The homepage is the project's front door and had NO test coverage before this file.
-# Its highest risk is not a crash — it is drifting out of sync with the physics: claiming
-# an equation the code does not solve, or dropping one it does. The label-integrity tests
-# below pin the catalog to the specs AND to the real implementations, so the page cannot
-# quietly start lying about the model.
+# Phase H moved the science / equations / assumptions off the homepage onto the
+# "Models & Validation" view (ui/models_validation.py). The catalog's highest risk is not a
+# crash — it is drifting out of sync with the physics: claiming an equation the code does
+# not solve, or dropping one it does. The label-integrity tests below pin the catalog to the
+# specs AND to the real implementations, and the rendering tests pin it to the page where it
+# now lives, so that page cannot quietly start lying about the model.
 
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 from conftest import make_app_test  # noqa: E402
 from ui.equations_guide import REACTOR_EQUATIONS, SPEC_SOURCES, equation_count
 from tests.support import all_labels
-from ui.homepage import (  # noqa: E402
+from ui.models_validation import (  # noqa: E402
     SCIENCE_FRC,
     SCIENCE_MSR,
     SCIENCE_PWR,
@@ -27,15 +28,18 @@ from ui.homepage import (  # noqa: E402
 )
 from ui.info_blurbs import HOW_TO_USE_STEPS  # noqa: E402
 from ui.variables_guide import (  # noqa: E402
+    EQUATION_SYMBOLS,
+    EXTRA_SYMBOLS,
     HELION_SYMBOLS,
     MSR_SYMBOLS,
-    NOTATION,
     PWR_SYMBOLS,
     REACTOR_SYMBOLS,
     UNIVERSAL_SYMBOLS,
     _fmt,
+    find_symbol,
+    key_constants_for,
     resolve_value,
-    symbol_count,
+    symbols_for_equation,
 )
 from ui.model_assumptions import (  # noqa: E402
     HELION_ASSUMPTIONS,
@@ -176,7 +180,7 @@ def test_pwr_core_physics_is_documented():
 
 
 def test_msr_signature_physics_is_documented():
-    """The MSR's defining behaviours (MSRSpec §1) must each be explained on the homepage."""
+    """The MSR's defining behaviours (MSRSpec §1) must each be explained on Models & Validation."""
     labels = " ".join(all_labels("MSR"))
     for required in (
         "[M-4]",        # circulating-fuel delayed-neutron loss
@@ -321,51 +325,44 @@ def _home() -> AppTest:
     return at
 
 
+def _models() -> AppTest:
+    at = make_app_test(default_timeout=240)
+    at.session_state["app_view"] = "models"
+    at.run()
+    return at
+
+
+_FAMILY_TITLES = (
+    "Pressurized Water Reactor", "Molten Salt Reactor",
+    "Tokamak (Magnetic Fusion)", "Field-Reversed Configuration",
+)
+_FAMILY_DROPDOWNS = (
+    "How it works", "Equations (", "Assumptions (", "Limitations and validity envelope",
+    "Key constants",
+)
+
+
 def test_homepage_renders():
     at = _home()
     assert not at.exception
-    assert any("Nuclear Reactor Digital Twin" in m.value for m in at.markdown)
+    assert any("Nuclear Reactor Simulators" in m.value for m in at.markdown)
 
 
-def test_homepage_has_every_dropdown():
-    """4 science + 4 equations + 1 symbol reference (+ nested glossary sections)."""
-    labels = [e.label for e in _home().expander]
+def test_homepage_has_no_dropdowns_and_models_page_has_every_section():
+    """Homepage: no documentation dropdowns at all. Models page: 5 dropdowns × 4 families, in order."""
+    assert [e.label for e in _home().expander] == []
+    at = _models()
+    assert not at.exception
+    assert [h.value for h in at.header][:4] == list(_FAMILY_TITLES)
+    labels = [e.label for e in at.expander]
     assert "How to use the program" not in labels
-    assert any(lbl.startswith("Symbol reference") for lbl in labels)
-    for name in (
-        "Pressurized Water Reactor", "Molten Salt Reactor",
-        "Tokamak (Magnetic Fusion)", "Field-Reversed Configuration",
-    ):
-        assert name in labels, f"missing science dropdown: {name}"
-        assert any(lbl.startswith(f"{name} — ") and "equations" in lbl for lbl in labels), (
-            f"missing equations dropdown: {name}"
-        )
-    # Nested glossary sections inside Symbol reference
-    for prefix in (
-        "Reading the maths (",
-        "Used everywhere (",
-        "Pressurized Water Reactor (",
-        "Molten Salt Reactor (",
-        "Tokamak (Magnetic Fusion) (",
-        "Field-Reversed Configuration (",
-    ):
-        assert any(lbl.startswith(prefix) for lbl in labels), (
-            f"missing nested glossary dropdown: {prefix}"
-        )
-    top_level = [
-        lbl for lbl in labels
-        if not any(
-            lbl.startswith(p) for p in (
-                "Reading the maths (",
-                "Used everywhere (",
-                "Pressurized Water Reactor (",
-                "Molten Salt Reactor (",
-                "Tokamak (Magnetic Fusion) (",
-                "Field-Reversed Configuration (",
-            )
-        )
-    ]
-    assert len(top_level) == 9
+    assert len(labels) == 5 * len(_FAMILY_TITLES)
+    for i, reactor in enumerate(REACTORS):
+        block = labels[5 * i: 5 * i + 5]
+        for lbl, prefix in zip(block, _FAMILY_DROPDOWNS):
+            assert lbl.startswith(prefix), (reactor, block)
+        assert block[1] == f"Equations ({equation_count(reactor)})"
+        assert block[2] == f"Assumptions ({len(assumptions_for(reactor))})"
 
 
 def test_how_the_program_works_section_is_gone():
@@ -378,11 +375,14 @@ def test_how_the_program_works_section_is_gone():
 
 
 def test_homepage_opens_each_reactor_twin():
-    """Every entry button routes to its own twin — the page's actual job."""
+    """Every card's single button routes to its own family — the page's actual job."""
+    from ui.reactor_cards import REACTORS as CARDS
+
     for reactor in ("PWR", "MSR", "Tokamak", "Helion"):
         at = _home()
         buttons = [b for b in at.button if b.key == f"home_open_{reactor}"]
-        assert buttons, f"no entry button for {reactor}"
+        assert len(buttons) == 1, f"expected exactly one click target for {reactor}"
+        assert buttons[0].label == CARDS[reactor]["name"]
         buttons[0].click().run()
         assert not at.exception, (reactor, at.exception)
         assert at.session_state["app_view"] == reactor
@@ -478,18 +478,43 @@ def test_multiline_formulas_split_cleanly():
 # ── Variables & constants ────────────────────────────────────────────────────
 
 def test_symbol_reference_is_complete():
-    """Notation primer + shared symbols + all four reactors."""
-    assert symbol_count() == (
-        len(NOTATION) + len(UNIVERSAL_SYMBOLS)
+    """Shared symbols + all four reactors + per-family supplements feed the per-equation lists."""
+    total = (
+        len(UNIVERSAL_SYMBOLS)
         + sum(len(s) for _, s in REACTOR_SYMBOLS.values())
+        + sum(len(s) for s in EXTRA_SYMBOLS.values())
     )
-    assert symbol_count() >= 100
+    assert total >= 100
     assert set(REACTOR_SYMBOLS) == set(REACTORS)
+    assert set(EXTRA_SYMBOLS) == set(REACTORS)
+
+
+@pytest.mark.parametrize("reactor", REACTORS)
+def test_every_equation_defines_its_symbols(reactor):
+    """
+    Each equation card carries its own variable definitions (Phase H replaces the glossary).
+
+    Every listed symbol must resolve to a real definition, and every equation must list some.
+    """
+    for _, entries in REACTOR_EQUATIONS[reactor]:
+        for doc in entries:
+            listed = EQUATION_SYMBOLS.get(doc.label, ())
+            assert listed, f"{reactor} {doc.label}: no variable definitions"
+            missing = [s for s in listed if find_symbol(reactor, s) is None]
+            assert not missing, f"{reactor} {doc.label}: undefined symbols {missing}"
+            assert len(symbols_for_equation(reactor, doc.label)) == len(listed)
+
+
+def test_equation_symbol_map_has_no_orphans():
+    """A definitions list for a label the catalog does not contain is a copy-paste slip."""
+    labels = {doc.label for r in REACTORS for _, es in REACTOR_EQUATIONS[r] for doc in es}
+    assert set(EQUATION_SYMBOLS) == labels
 
 
 def test_every_symbol_entry_is_populated():
-    groups = [("notation", NOTATION), ("universal", UNIVERSAL_SYMBOLS)]
+    groups = [("universal", UNIVERSAL_SYMBOLS)]
     groups += [(k, s) for k, (_, s) in REACTOR_SYMBOLS.items()]
+    groups += [(f"{k} extra", s) for k, s in EXTRA_SYMBOLS.items()]
     for group, items in groups:
         for doc in items:
             assert doc.symbol.strip(), f"{group}: empty symbol"
@@ -510,6 +535,9 @@ def test_every_config_backed_value_resolves():
             assert isinstance(value, str) and value.strip(), f"{title} {doc.symbol}: empty value"
     for doc in UNIVERSAL_SYMBOLS:
         assert resolve_value(doc).strip()
+    for reactor, items in EXTRA_SYMBOLS.items():
+        for doc in items:
+            assert resolve_value(doc).strip(), f"{reactor} extra {doc.symbol}: empty value"
 
 
 def test_values_match_config_not_the_spec_prose():
@@ -528,13 +556,14 @@ def test_values_match_config_not_the_spec_prose():
 
 def test_symbols_are_unicode_not_latex():
     """
-    The glossary renders inside an HTML table, where LaTeX never reaches the math renderer.
+    Definitions render inside raw HTML, where LaTeX never reaches the math renderer.
 
-    Unicode is used instead — and KaTeX draws \\rho as ρ anyway, so the glossary still
-    matches the typeset equations character for character.
+    Unicode is used instead — and KaTeX draws \\rho as ρ anyway, so the definitions still
+    match the typeset equations character for character.
     """
-    all_syms = [d.symbol for d in NOTATION] + [d.symbol for d in UNIVERSAL_SYMBOLS]
+    all_syms = [d.symbol for d in UNIVERSAL_SYMBOLS]
     all_syms += [d.symbol for _, s in REACTOR_SYMBOLS.values() for d in s]
+    all_syms += [d.symbol for s in EXTRA_SYMBOLS.values() for d in s]
     for sym in all_syms:
         assert "\\" not in sym, f"symbol {sym!r} still contains LaTeX"
         assert "$" not in sym, f"symbol {sym!r} contains a math delimiter"
@@ -559,9 +588,9 @@ def test_fmt_handles_the_ranges_config_actually_contains():
 
 # ── Rendering ────────────────────────────────────────────────────────────────
 
-def test_homepage_renders_typeset_equations():
-    """Every formula line reaches the page as a real st.latex element."""
-    at = _home()
+def test_models_page_renders_typeset_equations():
+    """Every formula line reaches the Models & Validation page as a real st.latex element."""
+    at = _models()
     assert not at.exception
     expected = sum(
         len(doc.formula.split("\n"))
@@ -570,22 +599,51 @@ def test_homepage_renders_typeset_equations():
         for doc in entries
     )
     assert len(at.get("latex")) == expected
+    assert len(_home().get("latex")) == 0
 
 
-def test_homepage_has_the_variables_dropdown_last():
-    """The glossary is a reference — it belongs at the foot of the page."""
-    labels = [e.label for e in _home().expander]
-    nested_prefixes = (
-        "Reading the maths (",
-        "Used everywhere (",
-        "Pressurized Water Reactor (",
-        "Molten Salt Reactor (",
-        "Tokamak (Magnetic Fusion) (",
-        "Field-Reversed Configuration (",
-    )
-    top_level = [
-        lbl for lbl in labels
-        if not any(lbl.startswith(p) for p in nested_prefixes)
-    ]
-    assert top_level[-1].startswith("Symbol reference")
-    assert str(symbol_count()) in top_level[-1]
+def test_models_page_cards_carry_labels_chips_and_definitions():
+    """Spec label, calibration chip, per-equation definitions and spec source all render in place."""
+    from ui.equations_guide import CALIBRATION_CHIPS
+
+    body = " ".join(m.value for m in _models().markdown)
+    for reactor in REACTORS:
+        for _, entries in REACTOR_EQUATIONS[reactor]:
+            for doc in entries:
+                assert f'<span class="eq-label">{doc.label}</span>' in body, doc.label
+                for chip in CALIBRATION_CHIPS.get(doc.label, ()):
+                    assert chip in body, f"{doc.label}: chip missing: {chip}"
+    assert body.count('<ul class="var-eq-list">') == sum(equation_count(r) for r in REACTORS)
+    import config as c
+    assert f"{c.ALPHA_DOPPLER * 1e5:.1f} pcm/°C" in body   # live config value in an I.1.2 definition
+    captions = " ".join(cap.value for cap in _models().caption)
+    for reactor in REACTORS:
+        assert SPEC_SOURCES[reactor] in captions
+
+
+def test_key_constants_render_live_from_config():
+    """Each family's Key constants table shows the config-backed values, read at render time."""
+    body = " ".join(m.value for m in _models().markdown)
+    for reactor in REACTORS:
+        consts = key_constants_for(reactor)
+        assert len(consts) >= 3, reactor
+        for doc in consts:
+            assert callable(doc.value)
+            assert f'<td class="var-val">{resolve_value(doc)}</td>' in body, (reactor, doc.symbol)
+
+
+def test_no_standalone_glossary_anywhere():
+    """The symbol reference / variables glossary is gone as a surface on both pages (Phase H)."""
+    import ui.variables_guide as vg
+
+    assert not hasattr(vg, "render_variables_reference")
+    assert not hasattr(vg, "NOTATION")
+    for at in (_home(), _models()):
+        assert not at.exception
+        labels = [e.label for e in at.expander]
+        for banned in ("Symbol reference", "Reading the maths", "Used everywhere", "Variables & constants"):
+            assert not any(lbl.startswith(banned) for lbl in labels), (banned, labels)
+        text = " ".join(m.value for m in at.markdown) + " ".join(c.value for c in at.caption)
+        for sentence in ("Values are read live from", "values are read live from",
+                         "Symbols are defined in", "Every equation this twin"):
+            assert sentence not in text, sentence

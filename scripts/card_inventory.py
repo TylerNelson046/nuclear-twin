@@ -291,11 +291,11 @@ def _render() -> str:
         n_cards += len(seen)
     from ui.reactor_cards import REACTORS
 
-    out += ["## Homepage — reactor cards (static descriptive cards, not KPICards)", "",
-            "| Card | Type | Power line | Value/status/threshold |", "|---|---|---|---|"]
+    out += ["## Homepage — reactor cards (whole card is one navigation button, not KPICards)", "",
+            "| Card | One line | Click target | Value/status/threshold |", "|---|---|---|---|"]
     for k, info in REACTORS.items():
-        out.append(f"| {info['name']} | {info.get('type', '')} | {' '.join(str(info['power']).split())} | "
-                   "none — static facts; no status, no limit |")
+        out.append(f"| {info['name']} | {' '.join(str(info['line']).split())} | `home_open_{k}` (whole card) | "
+                   "none — static text; no status, no limit |")
     out += ["", "## Helion — Mode 1 KPICards + record `st.metric` + Mode 2 readout metrics", "",
             "Mode 1 playhead cards are `KPICard`s (`render_kpi_grid`). Mode 2 live Q / combined / "
             "distance are `st.metric`. Record ledger metrics remain `st.metric`. If a surface "
