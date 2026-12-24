@@ -77,6 +77,11 @@ _HOMEPAGE_CSS = """
 [class*="st-key-home_card_"] .home-reactor-card {
     pointer-events: none;
 }
+/* Streamlit gives markdown a -1rem bottom margin, which lets the card overflow its
+   container (and so the stretched button) by 1rem at the bottom. */
+[class*="st-key-home_card_"] [data-testid="stMarkdownContainer"] {
+    margin-bottom: 0;
+}
 [class*="st-key-home_card_"] [class*="st-key-home_open_"] {
     position: absolute;
     inset: 0;
