@@ -938,6 +938,18 @@ def _fmt_req(val: float, *, kind: str) -> str:
     return f"{val:.4g}"
 
 
+def _resend_to_browser(key: str) -> None:
+    """Rewrite a slider's session value (unchanged) just before the slider is drawn.
+
+    Streamlit only sends a keyed widget's session value to the browser when that key was
+    written in the current run; a value seeded on an earlier run (Mode 1) is otherwise
+    dropped and the browser shows the slider minimum while the server computes with the
+    seeded value. Rewriting the current value never resets a value the user has moved.
+    """
+    if key in st.session_state:
+        st.session_state[key] = st.session_state[key]
+
+
 def render_mode2_sliders(ceilings: GapCeilingBundle) -> Mode2Settings:
     """Exactly five Mode 2 dials with required-value captions."""
     st.subheader("What would it take")
@@ -947,6 +959,7 @@ def render_mode2_sliders(ceilings: GapCeilingBundle) -> Mode2Settings:
     )
 
     # 1. Equipartition multiplier
+    _resend_to_browser(KEY_EQ)
     ranged_slider(
         "Equipartition multiplier [—]",
         float(cfg.EQUIPARTITION_MULTIPLIER_FLOOR),
@@ -965,6 +978,7 @@ def render_mode2_sliders(ceilings: GapCeilingBundle) -> Mode2Settings:
     )
 
     # 2. Confinement multiplier
+    _resend_to_browser(KEY_CONF)
     ranged_slider(
         "Confinement multiplier [—]",
         float(cfg.CONFINEMENT_MULTIPLIER_FLOOR),
@@ -1045,6 +1059,7 @@ def render_mode2_sliders(ceilings: GapCeilingBundle) -> Mode2Settings:
     e_cap_def_mj = float(cfg.HELION_E_CAP) / 1e6
     if KEY_E_CAP not in st.session_state:
         st.session_state[KEY_E_CAP] = e_cap_def_mj
+    _resend_to_browser(KEY_E_CAP)
     ranged_slider(
         "E_cap — accounting only [MJ]",
         e_cap_lo_mj,
